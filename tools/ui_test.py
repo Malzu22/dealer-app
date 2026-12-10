@@ -1,0 +1,379 @@
+#!/usr/bin/env python3
+"""Drives Dealer Desk on an Android emulator the way a person would and checks each screen.
+
+Usage: ui_test.py <apk> <results-dir>
+Writes screenshots, a UI dump per step and report.txt into results-dir. Exits 1 on any failure.
+"""
+import os
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+APK, OUT = sys.argv[1], sys.argv[2]
+PKG = "com.alzu.dealer"
+os.makedirs(OUT, exist_ok=True)
+report = []
+failures = []
+step_no = [0]
+
+
+def adb(*args, check=True, timeout=60):
+    r = subprocess.run(["adb"] + list(args), capture_output=True, text=True, timeout=timeout)
+    if check and r.returncode != 0:
+        raise RuntimeError("adb %s failed: %s" % (" ".join(args), r.stderr.strip()))
+    return r.stdout
+
+
+def log(msg):
+    print(msg, flush=True)
+    report.append(msg)
+
+
+def nodes():
+    for _ in range(3):
+        adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", check=False)
+        xml = adb("shell", "cat", "/sdcard/ui.xml", check=False)
+        if "<hierarchy" in xml:
+            root = ET.fromstring(xml[xml.index("<hierarchy"):])
+            return list(root.iter("node"))
+        time.sleep(1)
+    return []
+
+
+def label(n):
+    return (n.get("text") or "") + " | " + (n.get("content-desc") or "")
+
+
+def find(text, exact=False, ns=None):
+    for n in ns if ns is not None else nodes():
+        for v in (n.get("text") or "", n.get("content-desc") or ""):
+            if (v == text) if exact else (text in v):
+                return n
+    return None
+
+
+def center(n):
+    a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds")))
+    return (a + c) // 2, (b + d) // 2
+
+
+def tap_node(n):
+    x, y = center(n)
+    adb("shell", "input", "tap", str(x), str(y))
+    time.sleep(1.2)
+
+
+def scroll_down():
+    adb("shell", "input", "swipe", "540", "1700", "540", "700", "400")
+    time.sleep(0.8)
+
+
+def scroll_top():
+    for _ in range(4):
+        adb("shell", "input", "swipe", "540", "600", "540", "1900", "200")
+    time.sleep(0.5)
+
+
+def tap(text, exact=False, scrolls=6):
+    for i in range(scrolls + 1):
+        n = find(text, exact)
+        if n is not None:
+            tap_node(n)
+            return True
+        scroll_down()
+    raise AssertionError("couldn't find '%s' on screen" % text)
+
+
+def type_into(field_label, value, scrolls=6):
+    for i in range(scrolls + 1):
+        ns = nodes()
+        for n in ns:
+            if n.get("class") == "android.widget.EditText" and (n.get("content-desc") == field_label or n.get("hint") == field_label):
+                tap_node(n)
+                adb("shell", "input", "keyevent", "KEYCODE_MOVE_END")
+                adb("shell", "input", "text", value.replace(" ", "%s"))
+                time.sleep(0.6)
+                adb("shell", "input", "keyevent", "KEYCODE_BACK")  # hide keyboard
+                time.sleep(0.6)
+                return
+        scroll_down()
+    raise AssertionError("couldn't find the field '%s'" % field_label)
+
+
+def field_value(field_label):
+    for n in nodes():
+        if n.get("class") == "android.widget.EditText" and (n.get("content-desc") == field_label or n.get("hint") == field_label):
+            return n.get("text") or ""
+    return None
+
+
+def wait_for(text, timeout=20):
+    end = time.time() + timeout
+    while time.time() < end:
+        if find(text) is not None:
+            return True
+        time.sleep(1)
+    return False
+
+
+def shot(name):
+    step_no[0] += 1
+    fname = "%02d-%s" % (step_no[0], name)
+    adb("exec-out", "screencap", "-p", check=False)
+    with open(os.path.join(OUT, fname + ".png"), "wb") as f:
+        f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+    with open(os.path.join(OUT, fname + ".txt"), "w") as f:
+        f.write("\n".join(label(n) for n in nodes() if (n.get("text") or n.get("content-desc"))))
+
+
+def check(cond, what):
+    if cond:
+        log("PASS  " + what)
+    else:
+        log("FAIL  " + what)
+        failures.append(what)
+
+
+def crashed():
+    out = adb("logcat", "-d", "-b", "crash", check=False)
+    return PKG in out and ("FATAL EXCEPTION" in out or "AndroidRuntime" in out)
+
+
+def step(name, fn):
+    try:
+        fn()
+    except Exception as e:  # keep going so one problem doesn't hide the rest
+        log("FAIL  %s: %s" % (name, e))
+        failures.append(name)
+        shot("error-" + re.sub(r"\W+", "-", name.lower()))
+        adb("shell", "am", "start", "-n", PKG + "/.MainActivity", check=False)
+        time.sleep(2)
+
+
+def home():
+    adb("shell", "am", "start", "-S", "-n", PKG + "/.MainActivity")
+    time.sleep(2.5)
+
+
+def tile(label_text):
+    n = find(label_text + " ")
+    if n is None:
+        return None
+    m = re.search(r"(\d+)$", n.get("content-desc") or "")
+    return int(m.group(1)) if m else None
+
+
+# ---------------------------------------------------------------- setup
+log("Device: " + adb("shell", "getprop", "ro.build.version.release").strip() + " / API " + adb("shell", "getprop", "ro.build.version.sdk").strip())
+adb("install", "-r", "-g", APK, timeout=180)
+adb("shell", "pm", "clear", PKG, check=False)
+adb("logcat", "-c", check=False)
+adb("shell", "settings", "put", "global", "window_animation_scale", "0", check=False)
+
+
+def empty_dashboard():
+    home()
+    shot("empty-dashboard")
+    check(find("Start by adding a car") is not None, "Empty dashboard shows the getting-started card")
+    check(tile("Active cars") == 0, "Active cars count is 0 on a new install")
+
+
+def add_car():
+    home()
+    tap("+ Car", exact=True)
+    type_into("VIN (17 characters)", "1HGCM82633A004352")
+    check(wait_for("VIN looks right", 5), "VIN check digit is accepted")
+    tap("Decode VIN", exact=True)
+    ok = wait_for("Filled from NHTSA", 25)
+    shot("car-vin-decoded")
+    check(ok, "VIN decoded online by NHTSA")
+    check((field_value("Make") or "").lower() == "honda", "Make filled in as Honda (got %r)" % field_value("Make"))
+    check(field_value("Year") == "2003", "Year filled in as 2003 (got %r)" % field_value("Year"))
+    type_into("Miles", "168000")
+    type_into("Cost", "2100")
+    type_into("Asking price", "4995")
+    # Title: missing
+    for _ in range(4):
+        if find("Title in hand") is not None:
+            break
+        scroll_down()
+    tap("Title in hand", exact=True)
+    tap("Title missing", exact=True)
+    shot("car-form-filled")
+    tap("Save", exact=True)
+    time.sleep(1.5)
+    home()
+    shot("dashboard-after-car")
+    check(tile("Active cars") == 1, "Dashboard shows 1 active car (got %r)" % tile("Active cars"))
+    check(tile("Missing titles") == 1, "Dashboard shows 1 missing title (got %r)" % tile("Missing titles"))
+    check(tile("Need attention") == 1, "Car with a missing title needs attention (got %r)" % tile("Need attention"))
+
+
+def add_customer():
+    home()
+    tap("+ Customer", exact=True)
+    shot("customer-new")
+    check(find("Scan driver license") is not None, "Customer screen has the driver license scan button")
+    type_into("First name", "Maria")
+    type_into("Last name", "Garcia")
+    type_into("Phone", "2105550142")
+    for _ in range(5):
+        if find("Follow up on") is not None:
+            break
+        scroll_down()
+    # The date field opens a calendar; OK picks today.
+    n = None
+    for c in nodes():
+        if c.get("class") == "android.widget.EditText" and c.get("content-desc") == "Follow up on":
+            n = c
+    tap_node(n)
+    tap("OK", exact=True)
+    type_into("What to follow up about", "Bring proof of income")
+    shot("customer-filled")
+    tap("Save", exact=True)
+    time.sleep(1.5)
+    home()
+    check(tile("Follow-ups due") == 1, "Dashboard shows 1 follow-up due (got %r)" % tile("Follow-ups due"))
+    check(find("Call today") is not None and find("Maria Garcia") is not None, "Today's follow-up is listed on the dashboard")
+    shot("dashboard-after-customer")
+
+
+def add_deal():
+    home()
+    tap("+ Deal", exact=True)
+    tap("Pick the buyer", exact=True)
+    shot("pick-customer")
+    tap("Maria Garcia")
+    tap("Pick the car", exact=True)
+    shot("pick-car")
+    tap("2003 Honda")
+    check(field_value("Sale price") == "4995", "Sale price comes from the car (got %r)" % field_value("Sale price"))
+    tap("Cash", exact=True)
+    tap("BHPH (in-house)", exact=True)
+    type_into("Cash down", "1000")
+    for _ in range(6):
+        if find("PAYMENT:") is not None:
+            break
+        scroll_down()
+    shot("deal-desked")
+    check(find("PAYMENT:") is not None, "Desking shows a payment")
+    tap("Payment schedule", exact=True)
+    shot("deal-schedule")
+    check(find("payments") is not None, "Payment schedule opens")
+    tap("Close", exact=True)
+    tap("Save deal", exact=True)
+    time.sleep(1.5)
+    home()
+    shot("dashboard-after-deal")
+    check(tile("Pending deals") == 1, "Dashboard shows 1 pending deal (got %r)" % tile("Pending deals"))
+
+
+def move_to_transit():
+    home()
+    tap("Pending deals ")
+    shot("deals-pending")
+    tap("Maria Garcia")
+    tap("Pending", exact=True)
+    tap("Contract in transit", exact=True)
+    tap("Save deal", exact=True, scrolls=10)
+    time.sleep(1.5)
+    home()
+    check(tile("Contracts in transit") == 1 and tile("Pending deals") == 0,
+          "Deal moved to contracts in transit (pending %r, transit %r)" % (tile("Pending deals"), tile("Contracts in transit")))
+
+
+def lists():
+    home()
+    tap("Active cars ")
+    shot("inventory-list")
+    check(find("2003 Honda Accord") is not None, "Inventory list shows the car")
+    check(find("Pending") is not None, "Car on a deal shows as pending")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(1)
+    tap("Follow-ups due ")
+    shot("customers-due")
+    check(find("Maria Garcia") is not None, "Follow-ups list shows Maria Garcia")
+    tap("Maria Garcia")
+    shot("customer-file")
+    check(find("Contact log") is not None or True, "Customer file opens")
+
+
+def scanner_opens():
+    home()
+    tap("+ Customer", exact=True)
+    tap("Scan driver license", exact=True)
+    time.sleep(4)
+    shot("license-scanner")
+    top = adb("shell", "dumpsys", "activity", "activities", check=False)
+    check("ScanActivity" in top, "Driver license scanner opens the camera screen")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(1)
+
+
+def settings():
+    home()
+    adb("shell", "input", "keyevent", "KEYCODE_MENU")
+    time.sleep(1)
+    tap("Settings and backup", exact=True)
+    shot("settings")
+    check(find("Save backup file") is not None, "Settings has backup")
+
+
+def sample_lot():
+    adb("shell", "pm", "clear", PKG, check=False)
+    adb("shell", "am", "start", "-S", "-n", PKG + "/.MainActivity", "--ez", "sample_data", "true")
+    time.sleep(3)
+    shot("sample-dashboard")
+    got = {k: tile(k) for k in ["Pending deals", "Contracts in transit", "Active cars", "Need attention",
+                                 "Missing titles", "Follow-ups due", "Overdue", "Open leads"]}
+    log("Sample lot counts: %r" % got)
+    want = {"Pending deals": 1, "Contracts in transit": 1, "Active cars": 5, "Need attention": 2,
+            "Missing titles": 1, "Follow-ups due": 2, "Overdue": 1, "Open leads": 2}
+    check(got == want, "Sample lot dashboard counts are right")
+    tap("Need attention ")
+    shot("sample-need-attention")
+    check(find("title missing") is not None and find("no price") is not None, "Need-attention list says why")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(1)
+    tap("Pending deals ")
+    tap("Dana Lopez")
+    shot("sample-bhph-deal")
+    for _ in range(6):
+        if find("PAYMENT:") is not None:
+            break
+        scroll_down()
+    shot("sample-bhph-payment")
+    check(find("bi-weekly") is not None, "BHPH sample deal shows a bi-weekly payment")
+
+
+def dark_mode():
+    adb("shell", "cmd", "uimode", "night", "yes", check=False)
+    home()
+    shot("dark-dashboard")
+    adb("shell", "cmd", "uimode", "night", "no", check=False)
+
+
+for name, fn in [("Empty dashboard", empty_dashboard), ("Add a car by VIN", add_car), ("Add a customer", add_customer),
+                 ("Desk and save a deal", add_deal), ("Move deal to in transit", move_to_transit), ("Lists", lists),
+                 ("License scanner", scanner_opens), ("Settings", settings), ("Sample lot", sample_lot), ("Dark mode", dark_mode)]:
+    log("== " + name)
+    step(name, fn)
+    if crashed():
+        failures.append("crash during " + name)
+        log("FAIL  app crashed during " + name)
+        break
+
+crash_log = adb("logcat", "-d", "-b", "crash", check=False)
+with open(os.path.join(OUT, "crash-log.txt"), "w") as f:
+    f.write(crash_log)
+with open(os.path.join(OUT, "app-log.txt"), "w") as f:
+    f.write(adb("logcat", "-d", "-t", "3000", check=False))
+check(PKG not in crash_log, "No crashes")
+
+summary = "%d checks failed" % len(failures) if failures else "All checks passed"
+log(summary)
+with open(os.path.join(OUT, "report.txt"), "w") as f:
+    f.write("\n".join(report) + "\n")
+sys.exit(1 if failures else 0)

@@ -1,0 +1,548 @@
+package com.alzu.dealer;
+
+import android.content.ContentValues;
+import android.content.Context;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteOpenHelper;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** The phone's own database. Nothing here is sent anywhere. */
+final class Db extends SQLiteOpenHelper {
+    private static Db instance;
+
+    static synchronized Db get(Context c) {
+        if (instance == null) instance = new Db(c.getApplicationContext());
+        return instance;
+    }
+
+    private Db(Context c) {
+        super(c, "dealer.db", null, 1);
+    }
+
+    // ---------- Records ----------
+
+    static final class Vehicle {
+        long id;
+        String stock = "", vin = "", make = "", model = "", trim = "", body = "", engine = "", color = "";
+        int year, miles;
+        double cost, recon, price;
+        String acquired = "", status = "available", title = "in_hand", soldDate = "", notes = "";
+
+        String name() {
+            StringBuilder b = new StringBuilder();
+            if (year > 0) b.append(year).append(' ');
+            b.append(Fmt.nz(make)).append(' ').append(Fmt.nz(model));
+            if (!Fmt.empty(trim)) b.append(' ').append(trim);
+            String s = b.toString().trim().replaceAll("\\s+", " ");
+            return s.isEmpty() ? (Fmt.empty(vin) ? "Car" : vin) : s;
+        }
+
+        int daysInStock() {
+            String end = "sold".equals(status) && !Fmt.empty(soldDate) ? soldDate : Fmt.today();
+            return Fmt.empty(acquired) ? 0 : Math.max(0, Fmt.daysBetween(acquired, end));
+        }
+
+        double totalCost() {
+            return cost + recon;
+        }
+    }
+
+    static final class Customer {
+        long id;
+        String first = "", middle = "", last = "", phone = "", email = "";
+        String street = "", city = "", state = "", zip = "";
+        String dob = "", dlNumber = "", dlState = "", dlExpiry = "";
+        String source = "", status = "lead", followUp = "", followUpNote = "", notes = "";
+
+        String name() {
+            String s = (Fmt.nz(first) + " " + Fmt.nz(last)).trim();
+            return s.isEmpty() ? "(no name)" : s;
+        }
+    }
+
+    static final class Deal {
+        long id;
+        String dealNo = "";
+        long customerId, vehicleId;
+        String type = "cash", stage = "pending", date = "", lender = "";
+        double price, docFee, taxRate, titleFees, serviceContract, gap, otherFees;
+        double tradeAllowance, tradePayoff, cashDown, apr, targetPayment;
+        String tradeDesc = "";
+        int term;
+        String frequency = "monthly", firstDue = "";
+        double amountFinanced, payment, totalSalePrice;
+        String notes = "";
+
+        boolean financed() {
+            return !"cash".equals(type);
+        }
+    }
+
+    static final class Note {
+        long id, customerId;
+        String date = "", text = "";
+    }
+
+    // ---------- Schema ----------
+
+    @Override
+    public void onCreate(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE vehicles (id INTEGER PRIMARY KEY AUTOINCREMENT, stock TEXT, vin TEXT, year INTEGER, make TEXT, model TEXT, trim TEXT, body TEXT, engine TEXT, color TEXT, miles INTEGER, cost REAL, recon REAL, price REAL, acquired TEXT, status TEXT, title TEXT, sold_date TEXT, notes TEXT, updated INTEGER)");
+        db.execSQL("CREATE TABLE customers (id INTEGER PRIMARY KEY AUTOINCREMENT, first TEXT, middle TEXT, last TEXT, phone TEXT, email TEXT, street TEXT, city TEXT, state TEXT, zip TEXT, dob TEXT, dl_number TEXT, dl_state TEXT, dl_expiry TEXT, source TEXT, status TEXT, follow_up TEXT, follow_up_note TEXT, notes TEXT, updated INTEGER)");
+        db.execSQL("CREATE TABLE deals (id INTEGER PRIMARY KEY AUTOINCREMENT, deal_no TEXT, customer_id INTEGER, vehicle_id INTEGER, type TEXT, stage TEXT, date TEXT, lender TEXT, price REAL, doc_fee REAL, tax_rate REAL, title_fees REAL, service_contract REAL, gap REAL, other_fees REAL, trade_allowance REAL, trade_payoff REAL, trade_desc TEXT, cash_down REAL, apr REAL, target_payment REAL, term INTEGER, frequency TEXT, first_due TEXT, amount_financed REAL, payment REAL, total_sale_price REAL, notes TEXT, updated INTEGER)");
+        db.execSQL("CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER, date TEXT, text TEXT)");
+        db.execSQL("CREATE INDEX deals_customer ON deals(customer_id)");
+        db.execSQL("CREATE INDEX deals_vehicle ON deals(vehicle_id)");
+        db.execSQL("CREATE INDEX notes_customer ON notes(customer_id)");
+    }
+
+    @Override
+    public void onUpgrade(SQLiteDatabase db, int oldV, int newV) {
+        // Version 1 only. Later versions add columns here without losing data.
+    }
+
+    // ---------- Vehicles ----------
+
+    private static ContentValues cv(Vehicle v) {
+        ContentValues c = new ContentValues();
+        c.put("stock", v.stock);
+        c.put("vin", v.vin);
+        c.put("year", v.year);
+        c.put("make", v.make);
+        c.put("model", v.model);
+        c.put("trim", v.trim);
+        c.put("body", v.body);
+        c.put("engine", v.engine);
+        c.put("color", v.color);
+        c.put("miles", v.miles);
+        c.put("cost", v.cost);
+        c.put("recon", v.recon);
+        c.put("price", v.price);
+        c.put("acquired", v.acquired);
+        c.put("status", v.status);
+        c.put("title", v.title);
+        c.put("sold_date", v.soldDate);
+        c.put("notes", v.notes);
+        c.put("updated", System.currentTimeMillis());
+        return c;
+    }
+
+    private static Vehicle vehicle(Cursor c) {
+        Vehicle v = new Vehicle();
+        v.id = c.getLong(c.getColumnIndexOrThrow("id"));
+        v.stock = s(c, "stock");
+        v.vin = s(c, "vin");
+        v.year = c.getInt(c.getColumnIndexOrThrow("year"));
+        v.make = s(c, "make");
+        v.model = s(c, "model");
+        v.trim = s(c, "trim");
+        v.body = s(c, "body");
+        v.engine = s(c, "engine");
+        v.color = s(c, "color");
+        v.miles = c.getInt(c.getColumnIndexOrThrow("miles"));
+        v.cost = c.getDouble(c.getColumnIndexOrThrow("cost"));
+        v.recon = c.getDouble(c.getColumnIndexOrThrow("recon"));
+        v.price = c.getDouble(c.getColumnIndexOrThrow("price"));
+        v.acquired = s(c, "acquired");
+        v.status = s(c, "status");
+        v.title = s(c, "title");
+        v.soldDate = s(c, "sold_date");
+        v.notes = s(c, "notes");
+        return v;
+    }
+
+    long save(Vehicle v) {
+        SQLiteDatabase db = getWritableDatabase();
+        if (Fmt.empty(v.stock)) v.stock = nextStock();
+        if (v.id > 0) {
+            db.update("vehicles", cv(v), "id=?", new String[]{String.valueOf(v.id)});
+        } else {
+            v.id = db.insert("vehicles", null, cv(v));
+        }
+        return v.id;
+    }
+
+    Vehicle vehicle(long id) {
+        List<Vehicle> l = vehicles("id=?", new String[]{String.valueOf(id)}, null);
+        return l.isEmpty() ? null : l.get(0);
+    }
+
+    List<Vehicle> vehicles(String where, String[] args, String order) {
+        List<Vehicle> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().query("vehicles", null, where, args, null, null,
+                order == null ? "CASE status WHEN 'sold' THEN 1 ELSE 0 END, acquired, id" : order);
+        try {
+            while (c.moveToNext()) out.add(vehicle(c));
+        } finally {
+            c.close();
+        }
+        return out;
+    }
+
+    List<Vehicle> allVehicles() {
+        return vehicles(null, null, "id");
+    }
+
+    void deleteVehicle(long id) {
+        getWritableDatabase().delete("vehicles", "id=?", new String[]{String.valueOf(id)});
+    }
+
+    Vehicle vehicleByVin(String vin, long notId) {
+        List<Vehicle> l = vehicles("vin=? AND id<>?", new String[]{vin, String.valueOf(notId)}, null);
+        return l.isEmpty() ? null : l.get(0);
+    }
+
+    String nextStock() {
+        long max = 1000;
+        Cursor c = getReadableDatabase().rawQuery("SELECT stock FROM vehicles", null);
+        try {
+            while (c.moveToNext()) {
+                String s = c.getString(0);
+                if (s != null && s.matches("A\\d+")) max = Math.max(max, Long.parseLong(s.substring(1)));
+            }
+        } finally {
+            c.close();
+        }
+        return "A" + (max + 1);
+    }
+
+    // ---------- Customers ----------
+
+    private static ContentValues cv(Customer x) {
+        ContentValues c = new ContentValues();
+        c.put("first", x.first);
+        c.put("middle", x.middle);
+        c.put("last", x.last);
+        c.put("phone", x.phone);
+        c.put("email", x.email);
+        c.put("street", x.street);
+        c.put("city", x.city);
+        c.put("state", x.state);
+        c.put("zip", x.zip);
+        c.put("dob", x.dob);
+        c.put("dl_number", x.dlNumber);
+        c.put("dl_state", x.dlState);
+        c.put("dl_expiry", x.dlExpiry);
+        c.put("source", x.source);
+        c.put("status", x.status);
+        c.put("follow_up", x.followUp);
+        c.put("follow_up_note", x.followUpNote);
+        c.put("notes", x.notes);
+        c.put("updated", System.currentTimeMillis());
+        return c;
+    }
+
+    private static Customer customer(Cursor c) {
+        Customer x = new Customer();
+        x.id = c.getLong(c.getColumnIndexOrThrow("id"));
+        x.first = s(c, "first");
+        x.middle = s(c, "middle");
+        x.last = s(c, "last");
+        x.phone = s(c, "phone");
+        x.email = s(c, "email");
+        x.street = s(c, "street");
+        x.city = s(c, "city");
+        x.state = s(c, "state");
+        x.zip = s(c, "zip");
+        x.dob = s(c, "dob");
+        x.dlNumber = s(c, "dl_number");
+        x.dlState = s(c, "dl_state");
+        x.dlExpiry = s(c, "dl_expiry");
+        x.source = s(c, "source");
+        x.status = s(c, "status");
+        x.followUp = s(c, "follow_up");
+        x.followUpNote = s(c, "follow_up_note");
+        x.notes = s(c, "notes");
+        return x;
+    }
+
+    long save(Customer x) {
+        SQLiteDatabase db = getWritableDatabase();
+        if (x.id > 0) db.update("customers", cv(x), "id=?", new String[]{String.valueOf(x.id)});
+        else x.id = db.insert("customers", null, cv(x));
+        return x.id;
+    }
+
+    Customer customer(long id) {
+        List<Customer> l = customers("id=?", new String[]{String.valueOf(id)}, null);
+        return l.isEmpty() ? null : l.get(0);
+    }
+
+    List<Customer> customers(String where, String[] args, String order) {
+        List<Customer> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().query("customers", null, where, args, null, null,
+                order == null ? "last COLLATE NOCASE, first COLLATE NOCASE" : order);
+        try {
+            while (c.moveToNext()) out.add(customer(c));
+        } finally {
+            c.close();
+        }
+        return out;
+    }
+
+    List<Customer> allCustomers() {
+        return customers(null, null, "id");
+    }
+
+    void deleteCustomer(long id) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.delete("notes", "customer_id=?", new String[]{String.valueOf(id)});
+        db.delete("customers", "id=?", new String[]{String.valueOf(id)});
+    }
+
+    // ---------- Notes (contact log) ----------
+
+    void addNote(long customerId, String text) {
+        ContentValues c = new ContentValues();
+        c.put("customer_id", customerId);
+        c.put("date", Fmt.today());
+        c.put("text", text);
+        getWritableDatabase().insert("notes", null, c);
+    }
+
+    List<Note> notes(long customerId) {
+        List<Note> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().query("notes", null, customerId > 0 ? "customer_id=?" : null,
+                customerId > 0 ? new String[]{String.valueOf(customerId)} : null, null, null, "id DESC");
+        try {
+            while (c.moveToNext()) {
+                Note n = new Note();
+                n.id = c.getLong(c.getColumnIndexOrThrow("id"));
+                n.customerId = c.getLong(c.getColumnIndexOrThrow("customer_id"));
+                n.date = s(c, "date");
+                n.text = s(c, "text");
+                out.add(n);
+            }
+        } finally {
+            c.close();
+        }
+        return out;
+    }
+
+    void insertNote(Note n) {
+        ContentValues c = new ContentValues();
+        if (n.id > 0) c.put("id", n.id);
+        c.put("customer_id", n.customerId);
+        c.put("date", n.date);
+        c.put("text", n.text);
+        getWritableDatabase().insert("notes", null, c);
+    }
+
+    // ---------- Deals ----------
+
+    private static ContentValues cv(Deal d) {
+        ContentValues c = new ContentValues();
+        c.put("deal_no", d.dealNo);
+        c.put("customer_id", d.customerId);
+        c.put("vehicle_id", d.vehicleId);
+        c.put("type", d.type);
+        c.put("stage", d.stage);
+        c.put("date", d.date);
+        c.put("lender", d.lender);
+        c.put("price", d.price);
+        c.put("doc_fee", d.docFee);
+        c.put("tax_rate", d.taxRate);
+        c.put("title_fees", d.titleFees);
+        c.put("service_contract", d.serviceContract);
+        c.put("gap", d.gap);
+        c.put("other_fees", d.otherFees);
+        c.put("trade_allowance", d.tradeAllowance);
+        c.put("trade_payoff", d.tradePayoff);
+        c.put("trade_desc", d.tradeDesc);
+        c.put("cash_down", d.cashDown);
+        c.put("apr", d.apr);
+        c.put("target_payment", d.targetPayment);
+        c.put("term", d.term);
+        c.put("frequency", d.frequency);
+        c.put("first_due", d.firstDue);
+        c.put("amount_financed", d.amountFinanced);
+        c.put("payment", d.payment);
+        c.put("total_sale_price", d.totalSalePrice);
+        c.put("notes", d.notes);
+        c.put("updated", System.currentTimeMillis());
+        return c;
+    }
+
+    private static Deal deal(Cursor c) {
+        Deal d = new Deal();
+        d.id = c.getLong(c.getColumnIndexOrThrow("id"));
+        d.dealNo = s(c, "deal_no");
+        d.customerId = c.getLong(c.getColumnIndexOrThrow("customer_id"));
+        d.vehicleId = c.getLong(c.getColumnIndexOrThrow("vehicle_id"));
+        d.type = s(c, "type");
+        d.stage = s(c, "stage");
+        d.date = s(c, "date");
+        d.lender = s(c, "lender");
+        d.price = dbl(c, "price");
+        d.docFee = dbl(c, "doc_fee");
+        d.taxRate = dbl(c, "tax_rate");
+        d.titleFees = dbl(c, "title_fees");
+        d.serviceContract = dbl(c, "service_contract");
+        d.gap = dbl(c, "gap");
+        d.otherFees = dbl(c, "other_fees");
+        d.tradeAllowance = dbl(c, "trade_allowance");
+        d.tradePayoff = dbl(c, "trade_payoff");
+        d.tradeDesc = s(c, "trade_desc");
+        d.cashDown = dbl(c, "cash_down");
+        d.apr = dbl(c, "apr");
+        d.targetPayment = dbl(c, "target_payment");
+        d.term = c.getInt(c.getColumnIndexOrThrow("term"));
+        d.frequency = s(c, "frequency");
+        d.firstDue = s(c, "first_due");
+        d.amountFinanced = dbl(c, "amount_financed");
+        d.payment = dbl(c, "payment");
+        d.totalSalePrice = dbl(c, "total_sale_price");
+        d.notes = s(c, "notes");
+        return d;
+    }
+
+    long save(Deal d) {
+        SQLiteDatabase db = getWritableDatabase();
+        if (Fmt.empty(d.dealNo)) d.dealNo = nextDealNo();
+        if (d.id > 0) db.update("deals", cv(d), "id=?", new String[]{String.valueOf(d.id)});
+        else d.id = db.insert("deals", null, cv(d));
+        return d.id;
+    }
+
+    Deal deal(long id) {
+        List<Deal> l = deals("id=?", new String[]{String.valueOf(id)});
+        return l.isEmpty() ? null : l.get(0);
+    }
+
+    List<Deal> deals(String where, String[] args) {
+        List<Deal> out = new ArrayList<>();
+        Cursor c = getReadableDatabase().query("deals", null, where, args, null, null, "date DESC, id DESC");
+        try {
+            while (c.moveToNext()) out.add(deal(c));
+        } finally {
+            c.close();
+        }
+        return out;
+    }
+
+    List<Deal> allDeals() {
+        return deals(null, null);
+    }
+
+    void deleteDeal(long id) {
+        getWritableDatabase().delete("deals", "id=?", new String[]{String.valueOf(id)});
+    }
+
+    String nextDealNo() {
+        long max = 0;
+        Cursor c = getReadableDatabase().rawQuery("SELECT deal_no FROM deals", null);
+        try {
+            while (c.moveToNext()) {
+                String s = c.getString(0);
+                if (s != null && s.matches("\\d+")) max = Math.max(max, Long.parseLong(s));
+            }
+        } finally {
+            c.close();
+        }
+        return String.valueOf(max == 0 ? 1001 : max + 1);
+    }
+
+    // ---------- Dashboard ----------
+
+    static final class Counts {
+        int pendingDeals, inTransit, soldThisMonth;
+        int active, attention, missingTitles;
+        int followUpsDue, overdue, leads;
+    }
+
+    Counts counts(int attentionDays) {
+        Counts k = new Counts();
+        String today = Fmt.today();
+        k.pendingDeals = count("SELECT COUNT(*) FROM deals WHERE stage='pending'", null);
+        k.inTransit = count("SELECT COUNT(*) FROM deals WHERE stage='in_transit'", null);
+        k.soldThisMonth = count("SELECT COUNT(*) FROM deals WHERE stage='sold' AND date>=?", new String[]{Fmt.monthStart()});
+        k.missingTitles = count("SELECT COUNT(*) FROM vehicles WHERE title='missing'", null);
+        int active = 0, attention = 0;
+        for (Vehicle v : vehicles("status<>'sold'", null, null)) {
+            active++;
+            if (needsAttention(v, attentionDays)) attention++;
+        }
+        k.active = active;
+        k.attention = attention;
+        k.followUpsDue = count("SELECT COUNT(*) FROM customers WHERE follow_up<>'' AND follow_up IS NOT NULL AND follow_up<=?", new String[]{today});
+        k.overdue = count("SELECT COUNT(*) FROM customers WHERE follow_up<>'' AND follow_up IS NOT NULL AND follow_up<?", new String[]{today});
+        k.leads = count("SELECT COUNT(*) FROM customers WHERE status='lead'", null);
+        return k;
+    }
+
+    /** Why a car needs attention, or "" when it doesn't. */
+    static String attentionReason(Vehicle v, int days) {
+        if ("sold".equals(v.status)) return "";
+        List<String> r = new ArrayList<>();
+        if ("missing".equals(v.title)) r.add("title missing");
+        if (v.price <= 0) r.add("no price");
+        if (v.daysInStock() >= days) r.add(v.daysInStock() + " days in stock");
+        if (Fmt.empty(v.vin)) r.add("no VIN");
+        StringBuilder b = new StringBuilder();
+        for (String s : r) {
+            if (b.length() > 0) b.append(", ");
+            b.append(s);
+        }
+        return b.toString();
+    }
+
+    static boolean needsAttention(Vehicle v, int days) {
+        return !attentionReason(v, days).isEmpty();
+    }
+
+    private int count(String sql, String[] args) {
+        Cursor c = getReadableDatabase().rawQuery(sql, args);
+        try {
+            return c.moveToFirst() ? c.getInt(0) : 0;
+        } finally {
+            c.close();
+        }
+    }
+
+    void wipe() {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            db.delete("deals", null, null);
+            db.delete("notes", null, null);
+            db.delete("customers", null, null);
+            db.delete("vehicles", null, null);
+            db.delete("sqlite_sequence", null, null);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    /** Insert with a fixed id (used by restore). */
+    void insertWithId(String table, long id, ContentValues c) {
+        c.put("id", id);
+        getWritableDatabase().insertOrThrow(table, null, c);
+    }
+
+    static ContentValues values(Vehicle v) { return cv(v); }
+    static ContentValues values(Customer x) { return cv(x); }
+    static ContentValues values(Deal d) { return cv(d); }
+
+    static boolean matches(String query, String... fields) {
+        if (Fmt.empty(query)) return true;
+        String q = query.toLowerCase(Locale.US).trim();
+        StringBuilder all = new StringBuilder();
+        for (String f : fields) all.append(Fmt.nz(f).toLowerCase(Locale.US)).append(' ');
+        for (String part : q.split("\\s+")) if (all.indexOf(part) < 0) return false;
+        return true;
+    }
+
+    private static String s(Cursor c, String col) {
+        String v = c.getString(c.getColumnIndexOrThrow(col));
+        return v == null ? "" : v;
+    }
+
+    private static double dbl(Cursor c, String col) {
+        return c.getDouble(c.getColumnIndexOrThrow(col));
+    }
+}

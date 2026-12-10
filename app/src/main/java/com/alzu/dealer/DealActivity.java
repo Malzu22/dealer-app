@@ -1,0 +1,427 @@
+package com.alzu.dealer;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.view.View;
+import android.widget.AdapterView;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.List;
+import java.util.Locale;
+
+/** Deal with a desking calculator: price, fees, Texas tax, trade, down, APR, term and payment. */
+public class DealActivity extends Activity {
+
+    private Db db;
+    private Prefs prefs;
+    private Db.Deal d;
+    private Db.Customer customer;
+    private Db.Vehicle vehicle;
+    private Button pickCustomer, pickVehicle;
+    private Spinner type, stage, freq;
+    private EditText dealNo, date, lender, price, docFee, taxRate, titleFees, service, gap, other;
+    private EditText tradeDesc, tradeAllow, tradePayoff, down, apr, term, fixedPay, firstDue, notes;
+    private LinearLayout financeBox;
+    private TextView result;
+    private Finance.Result last;
+    private String originalStage;
+    private long originalVehicle;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        db = Db.get(this);
+        prefs = new Prefs(this);
+        long id = getIntent().getLongExtra("id", 0);
+        d = id > 0 ? db.deal(id) : null;
+        boolean isNew = d == null;
+        if (isNew) {
+            d = new Db.Deal();
+            d.date = Fmt.today();
+            d.docFee = prefs.docFee();
+            d.taxRate = prefs.taxRate();
+            d.titleFees = prefs.titleFees();
+            d.apr = prefs.defaultApr();
+            d.term = 36;
+            d.firstDue = Fmt.addDays(Fmt.today(), 30);
+            d.customerId = getIntent().getLongExtra("customer_id", 0);
+            d.vehicleId = getIntent().getLongExtra("vehicle_id", 0);
+        }
+        originalStage = isNew ? "" : d.stage;
+        originalVehicle = d.vehicleId;
+        customer = d.customerId > 0 ? db.customer(d.customerId) : null;
+        vehicle = d.vehicleId > 0 ? db.vehicle(d.vehicleId) : null;
+        if (isNew && vehicle != null) d.price = vehicle.price;
+        setTitle(isNew ? "New deal" : "Deal #" + d.dealNo);
+
+        LinearLayout page = Ui.page(this);
+
+        LinearLayout who = Ui.card(this);
+        who.addView(Ui.text(this, "Buyer and car", 16, true));
+        pickCustomer = Ui.button(this, "", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivityForResult(new Intent(DealActivity.this, ListActivity.class)
+                        .putExtra("mode", "customers").putExtra("pick", true), Ui.REQ_PICK_CUSTOMER);
+            }
+        });
+        pickVehicle = Ui.button(this, "", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivityForResult(new Intent(DealActivity.this, ListActivity.class)
+                        .putExtra("mode", "vehicles").putExtra("pick", true), Ui.REQ_PICK_VEHICLE);
+            }
+        });
+        who.addView(pickCustomer);
+        who.addView(pickVehicle);
+        showPicks();
+        LinearLayout r1 = Ui.row(this);
+        dealNo = Ui.field(r1, "Deal #", Fmt.empty(d.dealNo) ? db.nextDealNo() : d.dealNo, Ui.PLAIN);
+        date = Ui.dateField(r1, "Deal date", d.date);
+        who.addView(r1);
+        LinearLayout r2 = Ui.row(this);
+        type = Ui.choice(r2, "Deal type", Ui.DEAL_TYPE_L, Ui.indexOf(Ui.DEAL_TYPE, d.type));
+        stage = Ui.choice(r2, "Stage", Ui.STAGE_L, Ui.indexOf(Ui.STAGE, d.stage));
+        who.addView(r2);
+        lender = Ui.field(who, "Lender (for outside finance)", d.lender, Ui.TEXT);
+        page.addView(who);
+
+        LinearLayout desk = Ui.card(this);
+        desk.addView(Ui.text(this, "Desk the deal", 16, true));
+        LinearLayout p1 = Ui.row(this);
+        price = Ui.field(p1, "Sale price", Ui.money(d.price), Ui.MONEY);
+        docFee = Ui.field(p1, "Doc fee", Ui.money(d.docFee), Ui.MONEY);
+        desk.addView(p1);
+        LinearLayout p2 = Ui.row(this);
+        taxRate = Ui.field(p2, "Sales tax %", Fmt.num(d.taxRate), Ui.MONEY);
+        titleFees = Ui.field(p2, "Title and license", Ui.money(d.titleFees), Ui.MONEY);
+        desk.addView(p2);
+        LinearLayout p3 = Ui.row(this);
+        service = Ui.field(p3, "Service contract", Ui.money(d.serviceContract), Ui.MONEY);
+        gap = Ui.field(p3, "GAP", Ui.money(d.gap), Ui.MONEY);
+        other = Ui.field(p3, "Other fees", Ui.money(d.otherFees), Ui.MONEY);
+        desk.addView(p3);
+        tradeDesc = Ui.field(desk, "Trade-in (year make model)", d.tradeDesc, Ui.TEXT);
+        LinearLayout p4 = Ui.row(this);
+        tradeAllow = Ui.field(p4, "Trade allowance", Ui.money(d.tradeAllowance), Ui.MONEY);
+        tradePayoff = Ui.field(p4, "Trade payoff", Ui.money(d.tradePayoff), Ui.MONEY);
+        desk.addView(p4);
+        down = Ui.field(desk, "Cash down", Ui.money(d.cashDown), Ui.MONEY);
+
+        financeBox = new LinearLayout(this);
+        financeBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout f1 = Ui.row(this);
+        apr = Ui.field(f1, "APR %", Fmt.num(d.apr), Ui.MONEY);
+        term = Ui.field(f1, "Number of payments", d.term > 0 ? String.valueOf(d.term) : "", Ui.NUMBER);
+        financeBox.addView(f1);
+        LinearLayout f2 = Ui.row(this);
+        freq = Ui.choice(f2, "Paid", Finance.FREQ_LABELS, Ui.indexOf(Finance.FREQ_KEYS, d.frequency));
+        firstDue = Ui.dateField(f2, "First payment due", d.firstDue);
+        financeBox.addView(f2);
+        fixedPay = Ui.field(financeBox, "Fixed payment (optional: works out the number of payments)", Ui.money(d.targetPayment), Ui.MONEY);
+        desk.addView(financeBox);
+
+        result = Ui.text(this, "", 15, false);
+        result.setPadding(0, Ui.dp(this, 10), 0, 0);
+        result.setLineSpacing(0, 1.15f);
+        desk.addView(result);
+        desk.addView(Ui.button(this, "Payment schedule", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showSchedule();
+            }
+        }));
+        page.addView(desk);
+
+        notes = Ui.field(page, "Deal notes", d.notes, Ui.MULTI);
+
+        LinearLayout actions = Ui.row(this);
+        actions.addView(Ui.primary(this, "Save deal", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                save();
+            }
+        }), Ui.weight(1));
+        page.addView(actions);
+
+        setContentView(Ui.scroll(this, page));
+
+        TextWatcher w = new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b2, int c) {}
+            public void onTextChanged(CharSequence s, int a, int b2, int c) {}
+            public void afterTextChanged(Editable s) {
+                recalc();
+            }
+        };
+        for (EditText e : new EditText[]{price, docFee, taxRate, titleFees, service, gap, other, tradeAllow, tradePayoff, down, apr, term, fixedPay}) {
+            e.addTextChangedListener(w);
+        }
+        AdapterView.OnItemSelectedListener sel = new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                recalc();
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {}
+        };
+        type.setOnItemSelectedListener(sel);
+        freq.setOnItemSelectedListener(sel);
+        recalc();
+    }
+
+    private void showPicks() {
+        pickCustomer.setText(customer == null ? "Pick the buyer" : "Buyer: " + customer.name()
+                + (Fmt.empty(customer.phone) ? "" : "  ·  " + customer.phone));
+        pickVehicle.setText(vehicle == null ? "Pick the car" : "Car: #" + vehicle.stock + "  " + vehicle.name());
+    }
+
+    private Finance.Input input() {
+        Finance.Input in = new Finance.Input();
+        in.cashPrice = Ui.num(price);
+        in.docFee = Ui.num(docFee);
+        in.taxRate = Ui.num(taxRate);
+        in.titleFees = Ui.num(titleFees);
+        in.serviceContract = Ui.num(service);
+        in.gap = Ui.num(gap);
+        in.otherFees = Ui.num(other);
+        in.tradeAllowance = Ui.num(tradeAllow);
+        in.tradePayoff = Ui.num(tradePayoff);
+        in.cashDown = Ui.num(down);
+        in.apr = Ui.num(apr);
+        in.term = (int) Ui.num(term);
+        in.frequency = Finance.FREQ_KEYS[freq.getSelectedItemPosition()];
+        in.targetPayment = Ui.num(fixedPay);
+        in.financed = !"cash".equals(Ui.DEAL_TYPE[type.getSelectedItemPosition()]);
+        return in;
+    }
+
+    private void recalc() {
+        if (result == null || freq == null) return;
+        Finance.Input in = input();
+        financeBox.setVisibility(in.financed ? View.VISIBLE : View.GONE);
+        lender.setVisibility("finance".equals(Ui.DEAL_TYPE[type.getSelectedItemPosition()]) ? View.VISIBLE : View.GONE);
+        Finance.Result r = Finance.desk(in);
+        last = r;
+        StringBuilder s = new StringBuilder();
+        s.append("Sales tax: ").append(Fmt.money(r.salesTax)).append('\n');
+        s.append("Total cash price: ").append(Fmt.money(r.totalCashPrice)).append('\n');
+        if (r.negativeEquity > 0) s.append("Negative equity rolled in: ").append(Fmt.money(r.negativeEquity)).append('\n');
+        s.append("Total down: ").append(Fmt.money(r.totalDown)).append('\n');
+        if (in.financed && r.amountFinanced > 0) {
+            s.append("Amount financed: ").append(Fmt.money(r.amountFinanced)).append('\n');
+            if (r.paymentTooLow) s.append("That fixed payment doesn't cover the interest. Showing the payment for the number of payments instead.\n");
+            s.append("PAYMENT: ").append(Fmt.money(r.payment)).append(' ')
+                    .append(Finance.freqLabel(in.frequency).toLowerCase(Locale.US)).append(" × ").append(r.term);
+            if (Math.abs(r.lastPayment - r.payment) >= 0.01) s.append(" (last one ").append(Fmt.money(r.lastPayment)).append(')');
+            s.append('\n');
+            s.append("Finance charge: ").append(Fmt.money(r.financeCharge)).append('\n');
+            s.append("Total of payments: ").append(Fmt.money(r.totalOfPayments)).append('\n');
+            s.append("Total sale price: ").append(Fmt.money(r.totalSalePrice)).append('\n');
+        } else {
+            s.append("Balance due at signing: ").append(Fmt.money(Math.max(0, r.amountFinanced))).append('\n');
+        }
+        if (vehicle != null) {
+            double gross = in.cashPrice - vehicle.cost - vehicle.recon;
+            s.append("Front gross on the car: ").append(Fmt.money0(gross));
+        }
+        result.setText(s.toString().trim());
+    }
+
+    private void showSchedule() {
+        Finance.Input in = input();
+        if (!in.financed || last == null || last.amountFinanced <= 0) {
+            Toast.makeText(this, "No payments on a cash deal.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        List<Finance.Row> rows = Finance.amortize(last.amountFinanced, in.apr, last.term, in.frequency, last.payment);
+        StringBuilder s = new StringBuilder();
+        String due = Fmt.empty(Ui.str(firstDue)) ? Fmt.addDays(Fmt.today(), 30) : Ui.str(firstDue);
+        for (Finance.Row r : rows) {
+            s.append(String.format(Locale.US, "%3d  %s  %s  bal %s%n", r.n, Fmt.nice(dueDate(due, in.frequency, r.n - 1)),
+                    Fmt.money(r.payment), Fmt.money(r.balance)));
+        }
+        TextView t = new TextView(this);
+        t.setTypeface(android.graphics.Typeface.MONOSPACE);
+        t.setTextSize(12);
+        t.setText(s.toString());
+        int p = Ui.dp(this, 16);
+        t.setPadding(p, p, p, p);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(t);
+        new AlertDialog.Builder(this).setTitle(rows.size() + " payments").setView(sv).setPositiveButton("Close", null).show();
+    }
+
+    /** Same due-date rules as the In-House Finance app. */
+    static String dueDate(String first, String freq, int i) {
+        if ("weekly".equals(freq)) return Fmt.addDays(first, 7 * i);
+        if ("biweekly".equals(freq)) return Fmt.addDays(first, 14 * i);
+        java.util.Date f = Fmt.parseIso(first);
+        if (f == null) return first;
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.setTime(f);
+        int anchor = c.get(java.util.Calendar.DAY_OF_MONTH);
+        int months = "semimonthly".equals(freq) ? i / 2 : i;
+        java.util.Calendar t = java.util.Calendar.getInstance();
+        t.clear();
+        t.set(c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), 1);
+        t.add(java.util.Calendar.MONTH, months);
+        t.set(java.util.Calendar.DAY_OF_MONTH, Math.min(anchor, t.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)));
+        String base = Fmt.iso(t.getTime());
+        if ("semimonthly".equals(freq) && i % 2 == 1) return Fmt.addDays(base, 15);
+        return base;
+    }
+
+    private void save() {
+        if (customer == null || vehicle == null) {
+            Toast.makeText(this, "Pick the buyer and the car first.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String newStage = Ui.STAGE[stage.getSelectedItemPosition()];
+        if (!"cancelled".equals(newStage) && "sold".equals(vehicle.status) && vehicle.id != originalVehicle) {
+            Toast.makeText(this, "That car is already sold. Pick another car.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Finance.Input in = input();
+        Finance.Result r = Finance.desk(in);
+        d.customerId = customer.id;
+        d.vehicleId = vehicle.id;
+        d.dealNo = Ui.str(dealNo);
+        d.date = Fmt.empty(Ui.str(date)) ? Fmt.today() : Ui.str(date);
+        d.type = Ui.DEAL_TYPE[type.getSelectedItemPosition()];
+        d.stage = newStage;
+        d.lender = Ui.str(lender);
+        d.price = in.cashPrice;
+        d.docFee = in.docFee;
+        d.taxRate = in.taxRate;
+        d.titleFees = in.titleFees;
+        d.serviceContract = in.serviceContract;
+        d.gap = in.gap;
+        d.otherFees = in.otherFees;
+        d.tradeDesc = Ui.str(tradeDesc);
+        d.tradeAllowance = in.tradeAllowance;
+        d.tradePayoff = in.tradePayoff;
+        d.cashDown = in.cashDown;
+        d.apr = in.apr;
+        d.targetPayment = in.targetPayment;
+        d.term = in.financed ? r.term : 0;
+        d.frequency = in.frequency;
+        d.firstDue = Ui.str(firstDue);
+        d.amountFinanced = in.financed ? r.amountFinanced : 0;
+        d.payment = in.financed ? r.payment : 0;
+        d.totalSalePrice = in.financed && r.amountFinanced > 0 ? r.totalSalePrice : r.totalCashPrice + r.negativeEquity;
+        d.notes = Ui.str(notes);
+        db.save(d);
+        syncStatuses();
+        Toast.makeText(this, "Deal #" + d.dealNo + " saved", Toast.LENGTH_SHORT).show();
+        finish();
+    }
+
+    /** Keep the car and buyer in step with the deal's stage. */
+    private void syncStatuses() {
+        // If the car was swapped, free the old one.
+        if (originalVehicle > 0 && originalVehicle != vehicle.id) {
+            Db.Vehicle old = db.vehicle(originalVehicle);
+            if (old != null && !"sold".equals(old.status)) {
+                old.status = "available";
+                db.save(old);
+            }
+        }
+        if ("sold".equals(d.stage)) {
+            vehicle.status = "sold";
+            if (Fmt.empty(vehicle.soldDate)) vehicle.soldDate = d.date;
+            customer.status = "sold";
+        } else if ("cancelled".equals(d.stage)) {
+            if (!"cancelled".equals(originalStage) && !otherOpenDeal(vehicle.id)) {
+                vehicle.status = "available";
+                vehicle.soldDate = "";
+            }
+        } else {
+            vehicle.status = "pending";
+            vehicle.soldDate = "";
+            if ("lead".equals(customer.status)) customer.status = "active";
+        }
+        db.save(vehicle);
+        db.save(customer);
+    }
+
+    private boolean otherOpenDeal(long vehicleId) {
+        for (Db.Deal o : db.deals("vehicle_id=? AND id<>?", new String[]{String.valueOf(vehicleId), String.valueOf(d.id)})) {
+            if (!"cancelled".equals(o.stage)) return true;
+        }
+        return false;
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (res != RESULT_OK || data == null) return;
+        long id = data.getLongExtra("id", 0);
+        if (req == Ui.REQ_PICK_CUSTOMER) {
+            customer = db.customer(id);
+        } else if (req == Ui.REQ_PICK_VEHICLE) {
+            vehicle = db.vehicle(id);
+            if (vehicle != null && vehicle.price > 0) price.setText(Fmt.num(vehicle.price));
+        }
+        showPicks();
+        recalc();
+    }
+
+    private String summaryText() {
+        StringBuilder s = new StringBuilder();
+        s.append(prefs.dealerName()).append(" · Deal #").append(Ui.str(dealNo)).append('\n');
+        if (vehicle != null) s.append(vehicle.name()).append(Fmt.empty(vehicle.vin) ? "" : " · VIN " + vehicle.vin).append('\n');
+        s.append(result.getText());
+        return s.toString();
+    }
+
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        menu.add(0, 1, 0, "Share payment quote");
+        if (d.id > 0) menu.add(0, 2, 0, "Delete deal");
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == 1) {
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_TEXT, summaryText());
+            startActivity(Intent.createChooser(send, "Share quote"));
+            return true;
+        }
+        if (item.getItemId() == 2) {
+            new AlertDialog.Builder(this)
+                    .setMessage("Delete deal #" + d.dealNo + "? The car goes back to available if it isn't sold.")
+                    .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(DialogInterface di, int w) {
+                            Db.Vehicle v = db.vehicle(d.vehicleId);
+                            db.deleteDeal(d.id);
+                            if (v != null && "pending".equals(v.status) && !otherOpenDeal(v.id)) {
+                                v.status = "available";
+                                db.save(v);
+                            }
+                            finish();
+                        }
+                    })
+                    .setNegativeButton("Keep", null)
+                    .show();
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
+    }
+}

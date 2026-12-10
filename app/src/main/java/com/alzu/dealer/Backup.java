@@ -1,0 +1,170 @@
+package com.alzu.dealer;
+
+import android.content.ContentValues;
+import android.database.sqlite.SQLiteDatabase;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.Iterator;
+import java.util.List;
+
+/** Full backup to one file the user saves where they choose, plus CSV spreadsheets. */
+final class Backup {
+    private Backup() {}
+
+    static String toJson(Db db) throws JSONException {
+        JSONObject root = new JSONObject();
+        root.put("app", "Dealer Desk");
+        root.put("version", 1);
+        root.put("saved", Fmt.today());
+        root.put("vehicles", rows(db.allVehicles().size(), new Rows() {
+            public void fill(JSONArray a) throws JSONException {
+                for (Db.Vehicle v : db.allVehicles()) a.put(obj(v.id, Db.values(v)));
+            }
+        }));
+        root.put("customers", rows(0, new Rows() {
+            public void fill(JSONArray a) throws JSONException {
+                for (Db.Customer c : db.allCustomers()) a.put(obj(c.id, Db.values(c)));
+            }
+        }));
+        root.put("deals", rows(0, new Rows() {
+            public void fill(JSONArray a) throws JSONException {
+                for (Db.Deal d : db.allDeals()) a.put(obj(d.id, Db.values(d)));
+            }
+        }));
+        JSONArray notes = new JSONArray();
+        for (Db.Note n : db.notes(0)) {
+            JSONObject o = new JSONObject();
+            o.put("id", n.id);
+            o.put("customer_id", n.customerId);
+            o.put("date", n.date);
+            o.put("text", n.text);
+            notes.put(o);
+        }
+        root.put("notes", notes);
+        return root.toString(1);
+    }
+
+    private interface Rows {
+        void fill(JSONArray a) throws JSONException;
+    }
+
+    private static JSONArray rows(int unused, Rows r) throws JSONException {
+        JSONArray a = new JSONArray();
+        r.fill(a);
+        return a;
+    }
+
+    private static JSONObject obj(long id, ContentValues cv) throws JSONException {
+        JSONObject o = new JSONObject();
+        o.put("id", id);
+        for (String k : cv.keySet()) {
+            Object v = cv.get(k);
+            o.put(k, v == null ? JSONObject.NULL : v);
+        }
+        return o;
+    }
+
+    /** Replaces everything on the phone with the backup. Returns a short summary. */
+    static String restore(Db db, String json) throws JSONException {
+        JSONObject root = new JSONObject(json);
+        if (!root.has("vehicles") || !root.has("customers") || !root.has("deals")) {
+            throw new JSONException("This file isn't a Dealer Desk backup.");
+        }
+        SQLiteDatabase w = db.getWritableDatabase();
+        w.beginTransaction();
+        try {
+            db.wipe();
+            int v = load(db, "vehicles", root.getJSONArray("vehicles"));
+            int c = load(db, "customers", root.getJSONArray("customers"));
+            int d = load(db, "deals", root.getJSONArray("deals"));
+            if (root.has("notes")) load(db, "notes", root.getJSONArray("notes"));
+            w.setTransactionSuccessful();
+            return v + " cars, " + c + " customers and " + d + " deals restored";
+        } finally {
+            w.endTransaction();
+        }
+    }
+
+    private static int load(Db db, String table, JSONArray a) throws JSONException {
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.getJSONObject(i);
+            ContentValues cv = new ContentValues();
+            Iterator<String> keys = o.keys();
+            while (keys.hasNext()) {
+                String k = keys.next();
+                if ("id".equals(k)) continue;
+                Object val = o.get(k);
+                if (val == JSONObject.NULL) cv.putNull(k);
+                else if (val instanceof Integer) cv.put(k, (Integer) val);
+                else if (val instanceof Long) cv.put(k, (Long) val);
+                else if (val instanceof Double) cv.put(k, (Double) val);
+                else if (val instanceof Boolean) cv.put(k, (Boolean) val);
+                else cv.put(k, String.valueOf(val));
+            }
+            db.insertWithId(table, o.getLong("id"), cv);
+        }
+        return a.length();
+    }
+
+    // ---------- CSV ----------
+
+    static String csvVehicles(Db db, int attentionDays) {
+        StringBuilder b = new StringBuilder();
+        line(b, "Stock", "VIN", "Year", "Make", "Model", "Trim", "Body", "Engine", "Color", "Miles", "Cost", "Recon", "Price",
+                "Date in stock", "Days in stock", "Status", "Title", "Needs attention", "Sold date", "Notes");
+        for (Db.Vehicle v : db.allVehicles()) {
+            line(b, v.stock, v.vin, v.year > 0 ? String.valueOf(v.year) : "", v.make, v.model, v.trim, v.body, v.engine, v.color,
+                    String.valueOf(v.miles), Fmt.num(v.cost), Fmt.num(v.recon), Fmt.num(v.price), v.acquired,
+                    String.valueOf(v.daysInStock()), Ui.label(Ui.VEHICLE_STATUS, Ui.VEHICLE_STATUS_L, v.status),
+                    Ui.label(Ui.TITLE, Ui.TITLE_L, v.title), Db.attentionReason(v, attentionDays), v.soldDate, v.notes);
+        }
+        return b.toString();
+    }
+
+    static String csvCustomers(Db db) {
+        StringBuilder b = new StringBuilder();
+        line(b, "First", "Middle", "Last", "Phone", "Email", "Street", "City", "State", "ZIP", "Date of birth",
+                "License #", "License state", "License expires", "Lead source", "Status", "Follow up on", "Follow-up note", "Notes");
+        for (Db.Customer c : db.allCustomers()) {
+            line(b, c.first, c.middle, c.last, c.phone, c.email, c.street, c.city, c.state, c.zip, c.dob, c.dlNumber, c.dlState,
+                    c.dlExpiry, c.source, Ui.label(Ui.CUST_STATUS, Ui.CUST_STATUS_L, c.status), c.followUp, c.followUpNote, c.notes);
+        }
+        return b.toString();
+    }
+
+    static String csvDeals(Db db) {
+        StringBuilder b = new StringBuilder();
+        line(b, "Deal #", "Date", "Stage", "Type", "Lender", "Customer", "Phone", "Stock", "Car", "VIN", "Sale price", "Doc fee",
+                "Tax %", "Title and license", "Service contract", "GAP", "Other fees", "Trade", "Trade allowance", "Trade payoff",
+                "Cash down", "Amount financed", "APR", "Payments", "Frequency", "Payment", "First due", "Total sale price", "Front gross", "Notes");
+        List<Db.Deal> deals = db.allDeals();
+        for (Db.Deal d : deals) {
+            Db.Customer c = db.customer(d.customerId);
+            Db.Vehicle v = db.vehicle(d.vehicleId);
+            double gross = v == null ? 0 : d.price - v.cost - v.recon;
+            line(b, d.dealNo, d.date, Ui.label(Ui.STAGE, Ui.STAGE_L, d.stage), Ui.label(Ui.DEAL_TYPE, Ui.DEAL_TYPE_L, d.type), d.lender,
+                    c == null ? "" : c.name(), c == null ? "" : c.phone, v == null ? "" : v.stock, v == null ? "" : v.name(),
+                    v == null ? "" : v.vin, Fmt.num(d.price), Fmt.num(d.docFee), Fmt.num(d.taxRate), Fmt.num(d.titleFees),
+                    Fmt.num(d.serviceContract), Fmt.num(d.gap), Fmt.num(d.otherFees), d.tradeDesc, Fmt.num(d.tradeAllowance),
+                    Fmt.num(d.tradePayoff), Fmt.num(d.cashDown), Fmt.num(d.amountFinanced), Fmt.num(d.apr),
+                    d.term > 0 ? String.valueOf(d.term) : "", d.financed() ? Finance.freqLabel(d.frequency) : "",
+                    Fmt.num(d.payment), d.firstDue, Fmt.num(d.totalSalePrice), Fmt.num(gross), d.notes);
+        }
+        return b.toString();
+    }
+
+    private static void line(StringBuilder b, String... cells) {
+        for (int i = 0; i < cells.length; i++) {
+            if (i > 0) b.append(',');
+            String s = cells[i] == null ? "" : cells[i];
+            // Keep spreadsheet apps from treating a cell as a formula.
+            if (!s.isEmpty() && "=+-@".indexOf(s.charAt(0)) >= 0 && !s.matches("-?\\d+(\\.\\d+)?")) s = "'" + s;
+            if (s.contains(",") || s.contains("\"") || s.contains("\n")) s = "\"" + s.replace("\"", "\"\"") + "\"";
+            b.append(s);
+        }
+        b.append("\r\n");
+    }
+}

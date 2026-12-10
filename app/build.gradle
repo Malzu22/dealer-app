@@ -1,0 +1,51 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "com.alzu.dealer"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.alzu.dealer"
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    signingConfigs {
+        release {
+            // Same key every build, so new versions install over old ones.
+            storeFile file("dealer-release.jks")
+            storePassword "dealerapp"
+            keyAlias "dealer"
+            keyPassword "dealerapp"
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+dependencies {
+    // Barcode scanning on the phone (Apache 2.0). Reads VIN and driver license barcodes.
+    implementation "com.journeyapps:zxing-android-embedded:4.3.0"
+    implementation "com.google.zxing:core:3.4.1"
+    testImplementation "junit:junit:4.13.2"
+    testImplementation "org.json:json:20231013"
+}

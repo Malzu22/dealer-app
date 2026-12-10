@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- simple car -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M34,60 L38,48 Q40,43 46,43 L62,43 Q68,43 70,48 L74,60 Q78,61 78,65 L78,70 L72,70 Q72,76 66,76 Q60,76 60,70 L48,70 Q48,76 42,76 Q36,76 36,70 L30,70 L30,65 Q30,61 34,60 Z M41,59 L67,59 L64,49 Q63,47 61,47 L47,47 Q45,47 44,49 Z" />
+    <path android:fillColor="#1F6FEB"
+        android:pathData="M42,68 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0 M66,68 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+</vector>
