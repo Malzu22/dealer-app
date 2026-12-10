@@ -46,6 +46,8 @@ dependencies {
     // Barcode scanning on the phone (Apache 2.0). Reads VIN and driver license barcodes.
     implementation "com.journeyapps:zxing-android-embedded:4.3.0"
     implementation "com.google.zxing:core:3.4.1"
+    // The scanner calls androidx ContextCompat to ask for camera permission.
+    implementation "androidx.core:core:1.12.0"
     testImplementation "junit:junit:4.13.2"
     testImplementation "org.json:json:20231013"
 }
