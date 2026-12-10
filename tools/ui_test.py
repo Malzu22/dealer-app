@@ -121,7 +121,6 @@ def wait_for(text, timeout=20):
 def shot(name):
     step_no[0] += 1
     fname = "%02d-%s" % (step_no[0], name)
-    adb("exec-out", "screencap", "-p", check=False)
     with open(os.path.join(OUT, fname + ".png"), "wb") as f:
         f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
     with open(os.path.join(OUT, fname + ".txt"), "w") as f:
@@ -147,7 +146,10 @@ def step(name, fn):
     except Exception as e:  # keep going so one problem doesn't hide the rest
         log("FAIL  %s: %s" % (name, e))
         failures.append(name)
-        shot("error-" + re.sub(r"\W+", "-", name.lower()))
+        try:
+            shot("error-" + re.sub(r"\W+", "-", name.lower()))
+        except Exception as e2:
+            log("      (no screenshot: %s)" % e2)
         adb("shell", "am", "start", "-n", PKG + "/.MainActivity", check=False)
         time.sleep(2)
 
