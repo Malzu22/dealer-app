@@ -340,15 +340,51 @@ def lists():
 
 
 def scanner_opens():
+    adb("shell", "pm", "grant", PKG, "android.permission.CAMERA", check=False)
     home()
     tap("+ Customer", exact=True)
     tap("Scan driver license", exact=True)
     time.sleep(4)
     shot("license-scanner")
     top = adb("shell", "dumpsys", "activity", "activities", check=False)
-    check("ScanActivity" in top, "Driver license scanner opens the camera screen")
+    check("ScanActivity" in top and find("Scan driver license") is not None and find("Scan a photo") is not None,
+          "Driver license scanner opens the live camera screen")
+    tap("Close scanner", exact=True)
+    time.sleep(1)
+    home()
+    tap("+ Car", exact=True)
+    tap("Scan VIN", exact=True)
+    time.sleep(4)
+    shot("vin-scanner")
+    check(find("printed VIN") is not None and find("Type it", exact=True) is not None,
+          "VIN scanner opens and reads barcodes or the printed VIN")
+    tap("Type it", exact=True)
+    time.sleep(1)
+    check(find("VIN (17 characters)") is not None, "Type it goes back to the VIN box")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     time.sleep(1)
+
+
+def scanner_reading():
+    """ML Kit reads a printed VIN, VIN barcodes and a license barcode (pictures drawn by the test)."""
+    test_apk = os.path.join(os.path.dirname(os.path.abspath(APK)), "DealerDesk-test.apk")
+    if not os.path.exists(test_apk):
+        check(False, "Scanner test APK is there")
+        return
+    adb("install", "-r", "-g", test_apk, timeout=180)
+    out = adb("shell", "am", "instrument", "-w", "-r", PKG + ".test/androidx.test.runner.AndroidJUnitRunner",
+              check=False, timeout=600)
+    with open(os.path.join(OUT, "scanner-tests.txt"), "w") as f:
+        f.write(out)
+    names = re.findall(r"INSTRUMENTATION_STATUS: test=(\w+)", out)
+    for n in sorted(set(names)):
+        log("  scanner test ran: " + n)
+    ok = "OK (" in out and "FAILURES" not in out
+    if not ok:
+        for line in out.splitlines():
+            if "Error" in line or "expected" in line or "Exception" in line:
+                log("  " + line.strip()[:300])
+    check(ok and len(set(names)) >= 5, "Scanner reads a printed VIN, VIN barcodes and a license barcode on the phone")
 
 
 def settings():
@@ -510,7 +546,7 @@ def dark_mode():
 
 for name, fn in [("Empty dashboard", empty_dashboard), ("Add a car by VIN", add_car), ("Add a customer", add_customer),
                  ("Desk and save a deal", add_deal), ("Move deal to in transit", move_to_transit), ("Lists", lists),
-                 ("License scanner", scanner_opens), ("Settings", settings), ("Sample lot", sample_lot), ("Documents", documents), ("Dark mode", dark_mode)]:
+                 ("Scanners", scanner_opens), ("Scanner reading", scanner_reading), ("Settings", settings), ("Sample lot", sample_lot), ("Documents", documents), ("Dark mode", dark_mode)]:
     log("== " + name)
     step(name, fn)
     if crashed():

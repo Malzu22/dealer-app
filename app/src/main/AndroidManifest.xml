@@ -5,6 +5,7 @@
     <!-- Only used to decode a VIN with NHTSA's free service. Customer data never leaves the phone. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!-- So the app can find a camera app for car photos on Android 11 and later. -->
     <queries>
@@ -52,9 +53,7 @@
         <activity
             android:name=".ScanActivity"
             android:exported="false"
-            android:screenOrientation="fullSensor"
-            android:stateNotNeeded="true"
-            android:theme="@style/zxing_CaptureTheme"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
             android:windowSoftInputMode="stateAlwaysHidden" />
     </application>
 </manifest>

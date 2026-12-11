@@ -21,12 +21,18 @@ jobs:
         run: gradle :app:testReleaseUnitTest --no-daemon
       - name: Build signed APK
         run: gradle :app:assembleRelease --no-daemon
+      - name: Build the scanner tests
+        run: gradle :app:assembleReleaseAndroidTest --no-daemon
       - name: Rename
-        run: cp app/build/outputs/apk/release/app-release.apk DealerDesk.apk
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk DealerDesk.apk
+          cp app/build/outputs/apk/androidTest/release/app-release-androidTest.apk DealerDesk-test.apk
       - uses: actions/upload-artifact@v4
         with:
           name: DealerDesk-apk
-          path: DealerDesk.apk
+          path: |
+            DealerDesk.apk
+            DealerDesk-test.apk
 
   emulator-test:
     needs: build

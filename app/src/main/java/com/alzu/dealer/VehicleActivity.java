@@ -89,8 +89,8 @@ public class VehicleActivity extends Activity {
         vinButtons.addView(Ui.iconButton(this, "Scan VIN", R.drawable.ic_camera, new View.OnClickListener() {
             @Override
             public void onClick(View x) {
-                Ui.scan(VehicleActivity.this, Ui.REQ_SCAN_VIN, "CODE_39,CODE_128,DATA_MATRIX,QR_CODE",
-                        "Scan the VIN barcode on the door jamb or windshield");
+                Ui.scan(VehicleActivity.this, Ui.REQ_SCAN_VIN, ScanActivity.MODE_VIN,
+                        "Point at the VIN barcode or the printed VIN on the door, dash or title");
             }
         }), Ui.weight(1));
         vinButtons.addView(Ui.iconButton(this, "Decode VIN", R.drawable.ic_search, new View.OnClickListener() {

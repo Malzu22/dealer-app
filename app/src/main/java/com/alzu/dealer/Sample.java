@@ -7,10 +7,10 @@ final class Sample {
     static void load(android.content.Context ctx, Db db, Prefs prefs) {
         String t = Fmt.today();
         Db.Vehicle a = car(db, "1HGCM82633A004352", 2003, "Honda", "Accord", "EX", "Sedan", "Silver", 168000, 2100, 450, 4995, Fmt.addDays(t, -12), "in_hand");
-        Db.Vehicle b = car(db, "1FTFW1ET5DFC10312", 2013, "Ford", "F-150", "XLT", "Pickup", "White", 142000, 9800, 900, 14995, Fmt.addDays(t, -75), "missing");
-        Db.Vehicle c = car(db, "5YJ3E1EA7KF317000", 2019, "Tesla", "Model 3", "", "Sedan", "Black", 61000, 18500, 0, 0, Fmt.addDays(t, -3), "at_dmv");
-        Db.Vehicle d = car(db, "2T3ZFREV5JW475930", 2018, "Toyota", "RAV4", "LE", "SUV", "Blue", 88000, 13200, 650, 17995, Fmt.addDays(t, -30), "in_hand");
-        Db.Vehicle e = car(db, "3VW2B7AJ5HM296000", 2017, "Volkswagen", "Jetta", "S", "Sedan", "Gray", 99000, 5200, 300, 8495, Fmt.addDays(t, -20), "in_hand");
+        Db.Vehicle b = car(db, "1FTFW1ET9DFC10312", 2013, "Ford", "F-150", "XLT", "Pickup", "White", 142000, 9800, 900, 14995, Fmt.addDays(t, -75), "missing");
+        Db.Vehicle c = car(db, "5YJ3E1EA2KF317000", 2019, "Tesla", "Model 3", "", "Sedan", "Black", 61000, 18500, 0, 0, Fmt.addDays(t, -3), "at_dmv");
+        Db.Vehicle d = car(db, "2T3ZFREV1JW475930", 2018, "Toyota", "RAV4", "LE", "SUV", "Blue", 88000, 13200, 650, 17995, Fmt.addDays(t, -30), "in_hand");
+        Db.Vehicle e = car(db, "3VW2B7AJ7HM296000", 2017, "Volkswagen", "Jetta", "S", "Sedan", "Gray", 99000, 5200, 300, 8495, Fmt.addDays(t, -20), "in_hand");
         // Placeholder pictures, labeled as samples, so the photo screens have something to show.
         Db.Vehicle[] cars = {a, b, c, d, e};
         int[] colors = {0xFF64748B, 0xFF2563EB, 0xFF111827, 0xFF0D9488, 0xFF7C3AED};

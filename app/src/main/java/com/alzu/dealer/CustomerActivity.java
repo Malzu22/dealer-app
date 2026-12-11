@@ -46,7 +46,7 @@ public class CustomerActivity extends Activity {
         scan.addView(Ui.button(this, "Scan driver license", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                Ui.scan(CustomerActivity.this, Ui.REQ_SCAN_LICENSE, "PDF_417", "Scan the wide barcode on the back of the license");
+                Ui.scan(CustomerActivity.this, Ui.REQ_SCAN_LICENSE, ScanActivity.MODE_LICENSE, "Scan the wide barcode on the back of the license");
             }
         }));
         dlNote = Ui.muted(this, "");

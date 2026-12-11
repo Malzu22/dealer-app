@@ -787,21 +787,17 @@ final class Ui {
         return Fmt.parse(e.getText().toString());
     }
 
-    // ---------- Barcode scanning (on the phone, ZXing) ----------
+    // ---------- Scanning (on the phone, Google ML Kit) ----------
 
-    static void scan(Activity a, int request, String formats, String prompt) {
+    static void scan(Activity a, int request, String mode, String prompt) {
         Intent i = new Intent(a, ScanActivity.class);
-        i.setAction("com.google.zxing.client.android.SCAN");
-        i.putExtra("SCAN_FORMATS", formats);
-        i.putExtra("PROMPT_MESSAGE", prompt);
-        i.putExtra("SCAN_ORIENTATION_LOCKED", false);
-        i.putExtra("BEEP_ENABLED", true);
-        i.putExtra("TRY_HARDER", true);
+        i.putExtra(ScanActivity.EXTRA_MODE, mode);
+        i.putExtra(ScanActivity.EXTRA_PROMPT, prompt);
         a.startActivityForResult(i, request);
     }
 
     static String scanResult(Intent data) {
-        return data == null ? null : data.getStringExtra("SCAN_RESULT");
+        return data == null ? null : data.getStringExtra(ScanActivity.RESULT);
     }
 
     // ---------- Labels ----------

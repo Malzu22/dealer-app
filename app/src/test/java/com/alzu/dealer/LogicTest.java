@@ -173,4 +173,26 @@ public class LogicTest {
         assertEquals("2027-03-02", Fmt.addDays("2027-02-28", 2));
         assertEquals(1234.5, Fmt.parse("$1,234.50"), 0.001);
     }
+
+    @Test
+    public void findsPrintedVin() {
+        java.util.List<String> l = java.util.Arrays.asList("MFD BY HONDA 05/03", "VIN: 1HGCM82633A004352", "GVWR 4200 LB");
+        assertEquals("1HGCM82633A004352", VinText.find(l));
+        // Camera read O for 0 and I for 1, and printed in groups
+        assertEquals("1HGCM82633A004352", VinText.find(java.util.Arrays.asList("1HGCM8 2633A OO4352")));
+        assertEquals("2T3ZFREV1JW475930", VinText.find(java.util.Arrays.asList("VIN2T3ZFREV1JW475930")));
+        // Split over two lines
+        assertEquals("5YJ3E1EA2KF317000", VinText.find(java.util.Arrays.asList("5YJ3E1EA2", "KF317000")));
+        assertEquals("1FTFW1ET9DFC10312", VinText.find(java.util.Arrays.asList("1FTFW1ET9DFC1O3I2")));
+        // S read for 5 in the serial number
+        assertEquals("1HGCM82633A004352", VinText.find(java.util.Arrays.asList("1HGCM82633A0043S2")));
+    }
+
+    @Test
+    public void ignoresTextThatIsNotAVin() {
+        assertEquals(null, VinText.find(java.util.Arrays.asList("VEHICLE IDENTIFICATION NUMBER", "TIRE PRESSURE 35 PSI COLD")));
+        // One wrong character fails the check digit
+        assertEquals(null, VinText.find(java.util.Arrays.asList("1HGCM82633A004353")));
+        assertEquals(null, VinText.find(null));
+    }
 }
