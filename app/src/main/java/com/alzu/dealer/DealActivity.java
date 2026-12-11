@@ -119,8 +119,8 @@ public class DealActivity extends Activity {
             }
         });
         who.addView(carTile);
-        View gap = new View(this);
-        who.addView(gap, new LinearLayout.LayoutParams(1, Ui.dp(this, 8)));
+        View spacer = new View(this);
+        who.addView(spacer, new LinearLayout.LayoutParams(1, Ui.dp(this, 8)));
         showPicks();
         LinearLayout r1 = Ui.row(this);
         dealNo = Ui.field(r1, "Deal #", Fmt.empty(d.dealNo) ? db.nextDealNo() : d.dealNo, Ui.PLAIN);
