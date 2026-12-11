@@ -33,6 +33,7 @@ def log(msg):
 
 def nodes():
     for _ in range(3):
+        adb("shell", "rm", "-f", "/sdcard/ui.xml", check=False)
         adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", check=False)
         xml = adb("shell", "cat", "/sdcard/ui.xml", check=False)
         if "<hierarchy" in xml:
@@ -372,10 +373,23 @@ def settings():
 
 def sample_lot():
     adb("shell", "pm", "clear", PKG, check=False)
-    adb("shell", "am", "start", "-S", "-n", PKG + "/.MainActivity", "--ez", "sample_data", "true")
-    time.sleep(3)
-    wait_for("This month", 30)
     time.sleep(2)
+    adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity", "--ez", "sample_data", "true")
+    # The dashboard is ready once the sample cars are counted, not when the first frame shows.
+    ready = False
+    for attempt in range(3):
+        end = time.time() + 40
+        while time.time() < end:
+            if find("Active cars 5") is not None or find("Pending deals 1") is not None:
+                ready = True
+                break
+            time.sleep(1.5)
+        if ready:
+            break
+        log("Sample lot: dashboard not ready yet, bringing the app forward again")
+        shot("sample-waiting")
+        adb("shell", "am", "start", "-n", PKG + "/.MainActivity", check=False)
+    time.sleep(1)
     shot("sample-dashboard")
     got = {k: tile(k) for k in ["Pending deals", "Contracts in transit", "Active cars", "Need attention",
                                  "Missing titles", "Follow-ups due", "Overdue", "Open leads"]}

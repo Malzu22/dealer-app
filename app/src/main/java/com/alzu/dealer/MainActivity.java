@@ -39,7 +39,20 @@ public class MainActivity extends Activity {
         // Test builds and first-time tours can ask for sample cars. Only when the app is empty.
         if (getIntent() != null && getIntent().getBooleanExtra("sample_data", false)
                 && db.allVehicles().isEmpty() && db.allCustomers().isEmpty()) {
-            Sample.load(this, db, prefs);
+            // Drawing the sample photos takes a few seconds on slow phones, so do it off the screen thread.
+            final android.content.Context app = getApplicationContext();
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    Sample.load(app, db, prefs);
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (!isFinishing()) render();
+                        }
+                    });
+                }
+            }).start();
         }
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
