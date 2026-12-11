@@ -539,6 +539,14 @@ def documents():
     tap("Active cars ")
     time.sleep(1)
     shot("inventory-photos")
+    pic = find("Car photo")
+    h = 0
+    if pic is not None:
+        a, b, c2, d = map(int, re.findall(r"\d+", pic.get("bounds")))
+        h, w = d - b, c2 - a
+        log("Inventory photo size: %dx%d" % (w, h))
+    check(pic is not None and h >= 380, "Inventory cards show a big car photo (%d px tall)" % h)
+    check(find("VIN ") is not None and find("Stock ") is not None, "Inventory cards show the full VIN and stock number")
     tap("2018 Toyota RAV4")
     time.sleep(1)
     shot("car-with-photo")

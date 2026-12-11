@@ -25,7 +25,7 @@ final class Photos {
     private Photos() {}
 
     private static final int MAX_SIDE = 1600;
-    private static final LruCache<String, Bitmap> CACHE = new LruCache<String, Bitmap>(12 * 1024 * 1024) {
+    private static final LruCache<String, Bitmap> CACHE = new LruCache<String, Bitmap>(32 * 1024 * 1024) {
         @Override
         protected int sizeOf(String key, Bitmap value) {
             return value.getByteCount();
@@ -85,6 +85,24 @@ final class Photos {
         if (!f.exists()) return null;
         b = decode(f, sizePx);
         if (b != null) CACHE.put(key, b);
+        return b;
+    }
+
+    /** A photo scaled to fit a card's width, for the big inventory pictures. */
+    static Bitmap wide(Context c, String name, int widthPx) {
+        if (!safeName(name) || widthPx <= 0) return null;
+        String key = name + "#w" + widthPx;
+        Bitmap b = CACHE.get(key);
+        if (b != null) return b;
+        File f = file(c, name);
+        if (!f.exists()) return null;
+        b = decode(f, widthPx);
+        if (b == null) return null;
+        if (b.getWidth() > widthPx) {
+            int h = Math.max(1, Math.round(b.getHeight() * (widthPx / (float) b.getWidth())));
+            b = Bitmap.createScaledBitmap(b, widthPx, h, true);
+        }
+        CACHE.put(key, b);
         return b;
     }
 

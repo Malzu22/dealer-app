@@ -515,7 +515,7 @@ final class Db extends SQLiteOpenHelper {
         List<String> r = new ArrayList<>();
         if ("missing".equals(v.title)) r.add("title missing");
         if (v.price <= 0) r.add("no price");
-        if (v.daysInStock() >= days) r.add(v.daysInStock() + " days in stock");
+        if (v.daysInStock() >= days) r.add(Fmt.days(v.daysInStock()) + " in stock");
         if (Fmt.empty(v.vin)) r.add("no VIN");
         StringBuilder b = new StringBuilder();
         for (String s : r) {

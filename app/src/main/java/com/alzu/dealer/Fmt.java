@@ -71,6 +71,11 @@ final class Fmt {
         return iso(c.getTime());
     }
 
+    /** "1 day", "3 days". */
+    static String days(int n) {
+        return n + (n == 1 ? " day" : " days");
+    }
+
     /** Whole days from a to b (b - a). */
     static int daysBetween(String a, String b) {
         Date da = parseIso(a), db = parseIso(b);

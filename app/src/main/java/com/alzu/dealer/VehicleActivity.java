@@ -206,7 +206,7 @@ public class VehicleActivity extends Activity {
         if (p > 0) b.append("  ·  gross at asking ").append(Fmt.money0(p - c - r));
         if (!Fmt.empty(v.acquired) || !Fmt.empty(Ui.str(acquired))) {
             String start = Fmt.empty(Ui.str(acquired)) ? v.acquired : Ui.str(acquired);
-            b.append("  ·  ").append(Math.max(0, Fmt.daysBetween(start, Fmt.today()))).append(" days in stock");
+            b.append("  ·  ").append(Fmt.days(Math.max(0, Fmt.daysBetween(start, Fmt.today())))).append(" in stock");
         }
         numbers.setText(b.toString());
     }

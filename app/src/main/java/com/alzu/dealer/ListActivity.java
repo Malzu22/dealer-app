@@ -39,6 +39,9 @@ public class ListActivity extends Activity {
         long id;
         String title, line2, badge, right, photo, avatar;
         int badgeColor, icon, iconColor;
+        // Inventory cards only
+        String specs, vin, titleStatus;
+        int titleColor;
     }
 
     @Override
@@ -217,10 +220,17 @@ public class ListActivity extends Activity {
             it.title = v.name();
             it.photo = v.mainPhoto();
             it.right = v.price > 0 ? Fmt.money0(v.price) : null;
-            String vin = Fmt.empty(v.vin) ? "no VIN" : "…" + v.vin.substring(Math.max(0, v.vin.length() - 8));
-            it.line2 = "#" + v.stock + "  ·  " + vin + "  ·  " + (v.miles > 0 ? String.format(java.util.Locale.US, "%,d mi", v.miles) : "miles not set")
-                    + "\n" + (v.price > 0 ? "" : "No price  ·  ") + v.daysInStock() + " days"
-                    + ("sold".equals(v.status) ? "" : "  ·  " + Ui.label(Ui.TITLE, Ui.TITLE_L, v.title));
+            if (v.price <= 0) it.right = "No price";
+            StringBuilder sp = new StringBuilder();
+            sp.append(v.miles > 0 ? String.format(java.util.Locale.US, "%,d mi", v.miles) : "Miles not set");
+            if (!Fmt.empty(v.stock)) sp.append("   ·   Stock ").append(v.stock);
+            if (!"sold".equals(v.status)) sp.append("   ·   ").append(Fmt.days(v.daysInStock()));
+            it.specs = sp.toString();
+            it.vin = Fmt.empty(v.vin) ? "No VIN" : "VIN " + v.vin;
+            if (!"sold".equals(v.status)) {
+                it.titleStatus = Ui.label(Ui.TITLE, Ui.TITLE_L, v.title);
+                it.titleColor = "missing".equals(v.title) ? Ui.RED : "in_hand".equals(v.title) ? Ui.GREEN : Ui.ORANGE;
+            }
             String reason = Db.attentionReason(v, days);
             if ("sold".equals(v.status)) {
                 it.badge = "Sold";
@@ -229,7 +239,7 @@ public class ListActivity extends Activity {
                 it.badge = "Pending";
                 it.badgeColor = Ui.PURPLE;
             } else if (!reason.isEmpty()) {
-                it.badge = reason;
+                it.badge = Character.toUpperCase(reason.charAt(0)) + reason.substring(1);
                 it.badgeColor = "missing".equals(v.title) ? Ui.RED : Ui.ORANGE;
             }
             total += v.price;
@@ -355,6 +365,7 @@ public class ListActivity extends Activity {
         public View getView(int i, View convert, ViewGroup parent) {
             Item it = items.get(i);
             ListActivity c = ListActivity.this;
+            if ("vehicles".equals(mode)) return carCard(c, it);
             LinearLayout card = Ui.card(c);
             card.setPadding(Ui.dp(c, 12), Ui.dp(c, 12), Ui.dp(c, 12), Ui.dp(c, 12));
             LinearLayout row = new LinearLayout(c);
@@ -397,6 +408,113 @@ public class ListActivity extends Activity {
             card.setBackground(Ui.pressable(c, card.getBackground(), 16));
             LinearLayout wrap = new LinearLayout(c);
             wrap.setPadding(Ui.dp(c, 2), Ui.dp(c, 2), Ui.dp(c, 2), Ui.dp(c, 8));
+            wrap.addView(card, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            return wrap;
+        }
+
+        /** Inventory card: a big photo on top, then the car, price and a few clean lines. */
+        private View carCard(ListActivity c, Item it) {
+            LinearLayout card = Ui.card(c);
+            int pad = Ui.dp(c, 10);
+            card.setPadding(pad, pad, pad, Ui.dp(c, 14));
+
+            android.widget.FrameLayout pic = new android.widget.FrameLayout(c);
+            int photoH = Ui.dp(c, 190);
+            int widthPx = c.getResources().getDisplayMetrics().widthPixels - Ui.dp(c, 52);
+            android.graphics.Bitmap bm = Fmt.empty(it.photo) ? null : Photos.wide(c, it.photo, widthPx);
+            if (bm != null) {
+                android.widget.ImageView img = new android.widget.ImageView(c);
+                img.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                img.setImageBitmap(bm);
+                img.setBackground(Ui.round(c, 0xFF000000, 14));
+                img.setClipToOutline(true);
+                img.setContentDescription("Car photo");
+                pic.addView(img, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, photoH));
+            } else {
+                photoH = Ui.dp(c, 120);
+                android.widget.FrameLayout empty = new android.widget.FrameLayout(c);
+                empty.setBackground(Ui.round(c, Ui.tint(Ui.BLUE, Ui.dark(c) ? 0x33 : 0x14), 14));
+                empty.setContentDescription("No photo yet");
+                android.widget.ImageView ic = Ui.icon(c, R.drawable.ic_car, Ui.tint(Ui.accent(c), 0xB0), 48);
+                empty.addView(ic, new android.widget.FrameLayout.LayoutParams(Ui.dp(c, 48), Ui.dp(c, 48), android.view.Gravity.CENTER));
+                pic.addView(empty, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, photoH));
+            }
+            if (it.badge != null) {
+                TextView b = Ui.text(c, it.badge, 12, true);
+                b.setTextColor(0xFFFFFFFF);
+                int ph = Ui.dp(c, 10), pv = Ui.dp(c, 4);
+                b.setPadding(ph, pv, ph, pv);
+                b.setBackground(Ui.round(c, (it.badgeColor & 0x00FFFFFF) | 0xE6000000, 20));
+                b.setMaxLines(1);
+                b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                android.widget.FrameLayout.LayoutParams blp = new android.widget.FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP | android.view.Gravity.START);
+                blp.setMargins(Ui.dp(c, 10), Ui.dp(c, 10), Ui.dp(c, 10), 0);
+                pic.addView(b, blp);
+            }
+            card.addView(pic, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, photoH));
+
+            LinearLayout body = new LinearLayout(c);
+            body.setOrientation(LinearLayout.VERTICAL);
+            body.setPadding(Ui.dp(c, 6), Ui.dp(c, 12), Ui.dp(c, 6), 0);
+
+            LinearLayout top = new LinearLayout(c);
+            top.setOrientation(LinearLayout.HORIZONTAL);
+            top.setGravity(android.view.Gravity.TOP);
+            TextView title = Ui.text(c, it.title, 18, true);
+            title.setMaxLines(2);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            if (it.right != null) {
+                boolean noPrice = "No price".equals(it.right);
+                TextView r = Ui.text(c, it.right, noPrice ? 14 : 18, true);
+                r.setTextColor(noPrice ? Ui.sub(c) : Ui.accent(c));
+                r.setPadding(Ui.dp(c, 10), noPrice ? Ui.dp(c, 3) : 0, 0, 0);
+                top.addView(r);
+            }
+            body.addView(top);
+
+            TextView specs = Ui.text(c, it.specs, 14, false);
+            specs.setTextColor(Ui.sub(c));
+            specs.setPadding(0, Ui.dp(c, 4), 0, 0);
+            body.addView(specs);
+
+            View hr = new View(c);
+            hr.setBackgroundColor(Ui.line(c));
+            LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(c, 1)));
+            hlp.topMargin = Ui.dp(c, 12);
+            hlp.bottomMargin = Ui.dp(c, 10);
+            body.addView(hr, hlp);
+
+            LinearLayout foot = new LinearLayout(c);
+            foot.setOrientation(LinearLayout.HORIZONTAL);
+            foot.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            if (it.titleStatus != null) {
+                View dot = new View(c);
+                dot.setBackground(Ui.oval(Ui.dark(c) ? Ui.lighten(it.titleColor) : it.titleColor));
+                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(Ui.dp(c, 8), Ui.dp(c, 8));
+                dlp.rightMargin = Ui.dp(c, 7);
+                foot.addView(dot, dlp);
+                TextView ts = Ui.text(c, it.titleStatus, 13, false);
+                ts.setTextColor(Ui.ink(c));
+                ts.setMaxLines(1);
+                foot.addView(ts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            } else {
+                foot.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
+            }
+            TextView vin = Ui.text(c, it.vin, 12, false);
+            vin.setTextColor(Ui.sub(c));
+            vin.setTypeface(android.graphics.Typeface.MONOSPACE);
+            vin.setLetterSpacing(0.02f);
+            vin.setMaxLines(1);
+            vin.setPadding(Ui.dp(c, 8), 0, 0, 0);
+            foot.addView(vin);
+            body.addView(foot);
+
+            card.addView(body);
+            card.setBackground(Ui.pressable(c, card.getBackground(), 22));
+            LinearLayout wrap = new LinearLayout(c);
+            wrap.setPadding(Ui.dp(c, 2), Ui.dp(c, 2), Ui.dp(c, 2), Ui.dp(c, 6));
             wrap.addView(card, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             return wrap;
         }
