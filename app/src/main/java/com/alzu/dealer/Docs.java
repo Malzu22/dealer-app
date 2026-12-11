@@ -960,6 +960,8 @@ final class Docs {
         float y;
         int n;
         String footer;
+        /** The footer of the page being drawn, kept so the next form's footer doesn't land on it. */
+        private String pageFooter;
         /** Blank forms: amounts of zero print as empty space to fill by hand. */
         boolean blank;
         private final Typeface regular = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL);
@@ -984,6 +986,7 @@ final class Docs {
 
         void newPage() {
             finishPage();
+            pageFooter = footer;
             n++;
             page = doc.startPage(new PdfDocument.PageInfo.Builder((int) W, (int) H, n).create());
             cv = page.getCanvas();
@@ -992,10 +995,10 @@ final class Docs {
 
         void finishPage() {
             if (page == null) return;
-            if (footer != null) {
+            if (pageFooter != null) {
                 Paint f = font(7.5f, false);
                 f.setColor(0xFF555555);
-                cv.drawText(footer, L, H - 24, f);
+                cv.drawText(pageFooter, L, H - 24, f);
             }
             doc.finishPage(page);
             page = null;
