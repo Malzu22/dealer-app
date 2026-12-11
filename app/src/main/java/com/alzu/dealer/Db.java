@@ -20,7 +20,7 @@ final class Db extends SQLiteOpenHelper {
     }
 
     private Db(Context c) {
-        super(c, "dealer.db", null, 1);
+        super(c, "dealer.db", null, 2);
     }
 
     // ---------- Records ----------
@@ -31,6 +31,14 @@ final class Db extends SQLiteOpenHelper {
         int year, miles;
         double cost, recon, price;
         String acquired = "", status = "available", title = "in_hand", soldDate = "", notes = "";
+        /** Photo file names, comma separated; the first is the main photo. */
+        String photos = "";
+        /** What the Buyers Guide says: as_is or implied. */
+        String warranty = "as_is";
+
+        String mainPhoto() {
+            return Photos.main(photos);
+        }
 
         String name() {
             StringBuilder b = new StringBuilder();
@@ -91,7 +99,7 @@ final class Db extends SQLiteOpenHelper {
 
     @Override
     public void onCreate(SQLiteDatabase db) {
-        db.execSQL("CREATE TABLE vehicles (id INTEGER PRIMARY KEY AUTOINCREMENT, stock TEXT, vin TEXT, year INTEGER, make TEXT, model TEXT, trim TEXT, body TEXT, engine TEXT, color TEXT, miles INTEGER, cost REAL, recon REAL, price REAL, acquired TEXT, status TEXT, title TEXT, sold_date TEXT, notes TEXT, updated INTEGER)");
+        db.execSQL("CREATE TABLE vehicles (id INTEGER PRIMARY KEY AUTOINCREMENT, stock TEXT, vin TEXT, year INTEGER, make TEXT, model TEXT, trim TEXT, body TEXT, engine TEXT, color TEXT, miles INTEGER, cost REAL, recon REAL, price REAL, acquired TEXT, status TEXT, title TEXT, sold_date TEXT, notes TEXT, updated INTEGER, photos TEXT, warranty TEXT)");
         db.execSQL("CREATE TABLE customers (id INTEGER PRIMARY KEY AUTOINCREMENT, first TEXT, middle TEXT, last TEXT, phone TEXT, email TEXT, street TEXT, city TEXT, state TEXT, zip TEXT, dob TEXT, dl_number TEXT, dl_state TEXT, dl_expiry TEXT, source TEXT, status TEXT, follow_up TEXT, follow_up_note TEXT, notes TEXT, updated INTEGER)");
         db.execSQL("CREATE TABLE deals (id INTEGER PRIMARY KEY AUTOINCREMENT, deal_no TEXT, customer_id INTEGER, vehicle_id INTEGER, type TEXT, stage TEXT, date TEXT, lender TEXT, price REAL, doc_fee REAL, tax_rate REAL, title_fees REAL, service_contract REAL, gap REAL, other_fees REAL, trade_allowance REAL, trade_payoff REAL, trade_desc TEXT, cash_down REAL, apr REAL, target_payment REAL, term INTEGER, frequency TEXT, first_due TEXT, amount_financed REAL, payment REAL, total_sale_price REAL, notes TEXT, updated INTEGER)");
         db.execSQL("CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER, date TEXT, text TEXT)");
@@ -102,7 +110,11 @@ final class Db extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldV, int newV) {
-        // Version 1 only. Later versions add columns here without losing data.
+        // Add new columns without losing anything already on the phone.
+        if (oldV < 2) {
+            db.execSQL("ALTER TABLE vehicles ADD COLUMN photos TEXT");
+            db.execSQL("ALTER TABLE vehicles ADD COLUMN warranty TEXT");
+        }
     }
 
     // ---------- Vehicles ----------
@@ -127,6 +139,8 @@ final class Db extends SQLiteOpenHelper {
         c.put("title", v.title);
         c.put("sold_date", v.soldDate);
         c.put("notes", v.notes);
+        c.put("photos", v.photos);
+        c.put("warranty", v.warranty);
         c.put("updated", System.currentTimeMillis());
         return c;
     }
@@ -152,6 +166,8 @@ final class Db extends SQLiteOpenHelper {
         v.title = s(c, "title");
         v.soldDate = s(c, "sold_date");
         v.notes = s(c, "notes");
+        v.photos = s(c, "photos");
+        v.warranty = Fmt.empty(s(c, "warranty")) ? "as_is" : s(c, "warranty");
         return v;
     }
 
@@ -472,6 +488,25 @@ final class Db extends SQLiteOpenHelper {
         k.overdue = count("SELECT COUNT(*) FROM customers WHERE follow_up<>'' AND follow_up IS NOT NULL AND follow_up<?", new String[]{today});
         k.leads = count("SELECT COUNT(*) FROM customers WHERE status='lead'", null);
         return k;
+    }
+
+    /** Sale price minus cost and recon, for deals sold on or after the date. */
+    double frontGrossSince(String date) {
+        Cursor c = getReadableDatabase().rawQuery(
+                "SELECT SUM(d.price - IFNULL(v.cost,0) - IFNULL(v.recon,0)) FROM deals d LEFT JOIN vehicles v ON v.id=d.vehicle_id WHERE d.stage='sold' AND d.date>=?",
+                new String[]{date});
+        try {
+            return c.moveToFirst() ? c.getDouble(0) : 0;
+        } finally {
+            c.close();
+        }
+    }
+
+    /** Saves just the photo list, so photos stick even before the rest of the form is saved. */
+    void setPhotos(long vehicleId, String photos) {
+        ContentValues c = new ContentValues();
+        c.put("photos", photos);
+        getWritableDatabase().update("vehicles", c, "id=?", new String[]{String.valueOf(vehicleId)});
     }
 
     /** Why a car needs attention, or "" when it doesn't. */

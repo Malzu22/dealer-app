@@ -1,0 +1,917 @@
+package com.alzu.dealer;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.pdf.PdfDocument;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Deal documents drawn on the phone as PDFs, filled from the deal, car, customer and dealership settings.
+ * Signature lines and the odometer boxes are left blank for the people signing.
+ */
+final class Docs {
+    private Docs() {}
+
+    static final String BUYERS_GUIDE = "buyers_guide";
+    static final String BILL_OF_SALE = "bill_of_sale";
+    static final String ODOMETER = "odometer";
+    static final String CONTRACT = "contract";
+    static final String SCHEDULE = "schedule";
+    static final String TITLE_WORKSHEET = "title_worksheet";
+    static final String RECAP = "recap";
+    static final String PACKET = "packet";
+
+    /** {key, title, short description} for the deal's Documents card. */
+    static List<String[]> forDeal(Db.Deal d) {
+        List<String[]> l = new ArrayList<>();
+        l.add(new String[]{BUYERS_GUIDE, "Buyers Guide", "FTC window form, as-is or implied warranty"});
+        l.add(new String[]{BILL_OF_SALE, "Buyer's order and bill of sale", "Price, fees, tax, trade and what's due"});
+        l.add(new String[]{ODOMETER, "Odometer disclosure", "Federal mileage statement, boxes left for the seller"});
+        if ("bhph".equals(d.type)) {
+            l.add(new String[]{CONTRACT, "Retail installment contract", "In-house financing with Truth in Lending box"});
+            l.add(new String[]{SCHEDULE, "Payment schedule", "Every payment with its due date"});
+        }
+        l.add(new String[]{TITLE_WORKSHEET, "Title worksheet", "Details to enter in webDEALER or on Form 130-U"});
+        l.add(new String[]{RECAP, "Deal recap", "Internal: cost, gross and numbers (not for the buyer)"});
+        return l;
+    }
+
+    static String fileTitle(String key) {
+        switch (key) {
+            case BUYERS_GUIDE: return "Buyers Guide";
+            case BILL_OF_SALE: return "Bill of sale";
+            case ODOMETER: return "Odometer disclosure";
+            case CONTRACT: return "Installment contract";
+            case SCHEDULE: return "Payment schedule";
+            case TITLE_WORKSHEET: return "Title worksheet";
+            case RECAP: return "Deal recap";
+            default: return "Deal packet";
+        }
+    }
+
+    static File dir(Context c) {
+        File d = new File(c.getCacheDir(), "docs");
+        if (!d.exists()) d.mkdirs();
+        return d;
+    }
+
+    /** Makes one document (or the packet for the buyer to sign) and returns the PDF file. */
+    static File make(Context c, String key, Db.Deal d, Db.Vehicle v, Db.Customer cu, Prefs prefs) throws Exception {
+        P p = new P();
+        Data x = new Data(d, v, cu, prefs);
+        switch (key) {
+            case BUYERS_GUIDE: buyersGuide(p, x); break;
+            case BILL_OF_SALE: billOfSale(p, x); break;
+            case ODOMETER: odometer(p, x); break;
+            case CONTRACT: contract(p, x); break;
+            case SCHEDULE: schedule(p, x); break;
+            case TITLE_WORKSHEET: titleWorksheet(p, x); break;
+            case RECAP: recap(p, x); break;
+            default:
+                buyersGuide(p, x);
+                billOfSale(p, x);
+                odometer(p, x);
+                if (d != null && "bhph".equals(d.type)) {
+                    contract(p, x);
+                    schedule(p, x);
+                }
+        }
+        String tag = d != null ? "deal-" + safe(d.dealNo) : "stock-" + safe(v == null ? "" : v.stock);
+        File f = new File(dir(c), key.replace('_', '-') + "-" + tag + ".pdf");
+        p.writeTo(f);
+        return f;
+    }
+
+    /** Buyers Guide for a car on the lot, before there's a deal. */
+    static File buyersGuide(Context c, Db.Vehicle v, Prefs prefs) throws Exception {
+        return make(c, BUYERS_GUIDE, null, v, null, prefs);
+    }
+
+    private static String safe(String s) {
+        String t = Fmt.nz(s).replaceAll("[^A-Za-z0-9-]", "");
+        return t.isEmpty() ? "new" : t;
+    }
+
+    // ---------- What the documents are filled from ----------
+
+    static final class Data {
+        final Db.Deal d;
+        final Db.Vehicle v;
+        final Db.Customer c;
+        final Prefs p;
+        final Finance.Input in;
+        final Finance.Result r;
+
+        Data(Db.Deal d, Db.Vehicle v, Db.Customer c, Prefs p) {
+            this.d = d;
+            this.v = v == null ? new Db.Vehicle() : v;
+            this.c = c == null ? new Db.Customer() : c;
+            this.p = p;
+            if (d != null) {
+                in = new Finance.Input();
+                in.cashPrice = d.price;
+                in.docFee = d.docFee;
+                in.taxRate = d.taxRate;
+                in.titleFees = d.titleFees;
+                in.serviceContract = d.serviceContract;
+                in.gap = d.gap;
+                in.otherFees = d.otherFees;
+                in.tradeAllowance = d.tradeAllowance;
+                in.tradePayoff = d.tradePayoff;
+                in.cashDown = d.cashDown;
+                in.apr = d.apr;
+                in.term = Math.max(1, d.term);
+                in.frequency = d.frequency;
+                in.targetPayment = d.targetPayment;
+                in.financed = d.financed();
+                r = Finance.desk(in);
+            } else {
+                in = null;
+                r = null;
+            }
+        }
+
+        String dealNo() { return d == null ? "" : d.dealNo; }
+        String date() { return d == null ? Fmt.nice(Fmt.today()) : Fmt.nice(d.date); }
+
+        String buyerName() {
+            String n = (Fmt.nz(c.first) + " " + Fmt.nz(c.middle) + " " + Fmt.nz(c.last)).trim().replaceAll("\\s+", " ");
+            return n;
+        }
+
+        String buyerCity() {
+            StringBuilder b = new StringBuilder();
+            if (!Fmt.empty(c.city)) b.append(c.city);
+            if (!Fmt.empty(c.state)) b.append(b.length() > 0 ? ", " : "").append(c.state);
+            if (!Fmt.empty(c.zip)) b.append(' ').append(c.zip);
+            return b.toString().trim();
+        }
+
+        String buyerAddress() {
+            String a = Fmt.nz(c.street);
+            String city = buyerCity();
+            return (a + (a.isEmpty() || city.isEmpty() ? "" : ", ") + city).trim();
+        }
+
+        String dealerAddress() {
+            String a = p.street();
+            String city = p.cityLine();
+            return (a + (a.isEmpty() || city.isEmpty() ? "" : ", ") + city).trim();
+        }
+
+        String miles() {
+            return v.miles > 0 ? String.format(Locale.US, "%,d", v.miles) : "";
+        }
+
+        String yearStr() {
+            return v.year > 0 ? String.valueOf(v.year) : "";
+        }
+
+        String freq() {
+            return d == null ? "" : Finance.freqLabel(d.frequency).toLowerCase(Locale.US);
+        }
+
+        String firstDue() {
+            return d == null || Fmt.empty(d.firstDue) ? Fmt.addDays(d == null ? Fmt.today() : d.date, 30) : d.firstDue;
+        }
+    }
+
+    // ---------- Buyers Guide (16 CFR Part 455) ----------
+
+    static void buyersGuide(P p, Data x) {
+        p.footer = null;
+        p.newPage();
+        p.text("BUYERS GUIDE", 32, true);
+        p.gap(4);
+        p.flow(P.L, P.CW, 9.5f, "**IMPORTANT:** Spoken promises are difficult to enforce. Ask the dealer to put all promises in writing. Keep this form.");
+        p.gap(6);
+        p.boxes(new String[]{"VEHICLE MAKE", "MODEL", "YEAR", "VEHICLE IDENTIFICATION NUMBER (VIN)"},
+                new String[]{x.v.make, x.v.model + (Fmt.empty(x.v.trim) ? "" : " " + x.v.trim), x.yearStr(), x.v.vin},
+                new float[]{0.2f, 0.27f, 0.11f, 0.42f});
+        p.boxes(new String[]{"DEALER STOCK NUMBER (Optional)"}, new String[]{x.v.stock}, new float[]{0.4f});
+        p.gap(8);
+        p.bar("WARRANTIES FOR THIS VEHICLE:");
+        boolean implied = "implied".equals(x.v.warranty);
+        if (implied) {
+            p.check(true, 12, "**IMPLIED WARRANTIES ONLY**");
+            p.indentFlow(10, "This means that the dealer does not make any specific promises to fix things that need repair when you buy the vehicle or after the time of sale. But, state law “implied warranties” may give you some rights to have the dealer take care of serious problems that were not apparent when you bought the vehicle.");
+        } else {
+            p.check(true, 13, "**AS IS – NO DEALER WARRANTY**");
+            p.indentFlow(10.5f, "**THE DEALER DOES NOT PROVIDE A WARRANTY FOR ANY REPAIRS AFTER SALE.**");
+        }
+        p.gap(6);
+        p.check(false, 13, "**DEALER WARRANTY**");
+        p.indentCheck(false, 9.5f, "**FULL WARRANTY.**");
+        p.indentCheck(false, 9.5f, "**LIMITED WARRANTY.** The dealer will pay ____% of the labor and ____% of the parts for the covered systems that fail during the warranty period. Ask the dealer for a copy of the warranty, and for any documents that explain warranty coverage, exclusions, and the dealer’s repair obligations. Implied warranties under your state’s laws may give you additional rights.");
+        p.boxes(new String[]{"SYSTEMS COVERED:", "DURATION:"}, new String[]{"", ""}, new float[]{0.6f, 0.4f});
+        p.gap(8);
+        p.bar("NON-DEALER WARRANTIES FOR THIS VEHICLE:");
+        p.check(false, 9.5f, "**MANUFACTURER’S WARRANTY STILL APPLIES.** The manufacturer’s original warranty has not expired on some components of the vehicle.");
+        p.check(false, 9.5f, "**MANUFACTURER’S USED VEHICLE WARRANTY APPLIES.**");
+        p.check(false, 9.5f, "**OTHER USED VEHICLE WARRANTY APPLIES.**");
+        p.indentFlow(9, "Ask the dealer for a copy of the warranty document and an explanation of warranty coverage, exclusions, and repair obligations.");
+        p.gap(4);
+        p.check(x.p.serviceContracts(), 9.5f, "**SERVICE CONTRACT.** A service contract on this vehicle is available for an extra charge. Ask for details about coverage, deductible, price, and exclusions. If you buy a service contract within 90 days of your purchase of this vehicle, implied warranties under your state’s laws may give you additional rights.");
+        p.gap(8);
+        p.flow(P.L, P.CW, 10, "**ASK THE DEALER IF YOUR MECHANIC CAN INSPECT THE VEHICLE ON OR OFF THE LOT.**");
+        p.gap(5);
+        p.flow(P.L, P.CW, 9.5f, "**OBTAIN A VEHICLE HISTORY REPORT AND CHECK FOR OPEN SAFETY RECALLS.** For information on how to obtain a vehicle history report, visit ftc.gov/usedcars. To check for open safety recalls, visit safercar.gov. You will need the vehicle identification number (VIN) shown above to make the best use of the resources on these sites.");
+        p.gap(5);
+        p.flow(P.L, P.CW, 9.5f, "**SEE OTHER SIDE** for important additional information, including a list of major defects that may occur in used motor vehicles.");
+        p.gap(5);
+        p.flow(P.L, P.CW, 9.5f, "**Si el concesionario gestiona la venta en español, pídale una copia de la Guía del Comprador en español.**");
+
+        // Back side
+        p.newPage();
+        p.flow(P.L, P.CW, 11, "**Here is a list of some major defects that may occur in used vehicles.**");
+        p.gap(6);
+        String[][] left = {
+                {"Frame & Body", "Frame-cracks, corrective welds, or rusted through", "Dogtracks—bent or twisted frame"},
+                {"Engine", "Oil leakage, excluding normal seepage", "Cracked block or head", "Belts missing or inoperable",
+                        "Knocks or misses related to camshaft lifters and push rods", "Abnormal exhaust discharge"},
+                {"Transmission & Drive Shaft", "Improper fluid level or leakage, excluding normal seepage",
+                        "Cracked or damaged case which is visible", "Abnormal noise or vibration caused by faulty transmission or drive shaft",
+                        "Improper shifting or functioning in any gear", "Manual clutch slips or chatters"},
+                {"Differential", "Improper fluid level or leakage, excluding normal seepage", "Cracked or damaged housing which is visible",
+                        "Abnormal noise or vibration caused by faulty differential"},
+                {"Cooling System", "Leakage including radiator", "Improperly functioning water pump"},
+                {"Electrical System", "Battery leakage", "Improperly functioning alternator, generator, battery, or starter"},
+                {"Fuel System", "Visible leakage"},
+                {"Inoperable Accessories", "Gauges or warning devices", "Air conditioner", "Heater & Defroster"}};
+        String[][] right = {
+                {"Brake System", "Failure warning light broken", "Pedal not firm under pressure (DOT spec.)",
+                        "Not enough pedal reserve (DOT spec.)", "Does not stop vehicle in straight line (DOT spec.)", "Hoses damaged",
+                        "Drum or rotor too thin (Mfgr. Specs)", "Lining or pad thickness less than 1/32 inch",
+                        "Power unit not operating or leaking", "Structural or mechanical parts damaged"},
+                {"Steering System", "Too much free play at steering wheel (DOT specs.)", "Free play in linkage more than 1/4 inch",
+                        "Steering gear binds or jams", "Front wheels aligned incorrectly (DOT specs.)", "Power unit belts cracked or slipping",
+                        "Power unit fluid level improper"},
+                {"Suspension System", "Ball joint seals damaged", "Structural parts bent or damaged", "Stabilizer bar disconnected",
+                        "Spring broken", "Shock absorber mounting loose", "Rubber bushings damaged or missing", "Radius rod damaged or missing",
+                        "Shock absorber leaking or functioning improperly"},
+                {"Tires", "Tread depth less than 2/32 inch", "Sizes mismatched", "Visible damage"},
+                {"Wheels", "Visible cracks, damage or repairs", "Mounting bolts loose or missing"},
+                {"Exhaust System", "Leakage"}};
+        float top = p.y;
+        float colW = (P.CW - 20) / 2f;
+        defectColumn(p, left, P.L, colW);
+        float yl = p.y;
+        p.y = top;
+        defectColumn(p, right, P.L + colW + 20, colW);
+        p.y = Math.max(yl, p.y) + 10;
+        p.boxes(new String[]{"DEALER NAME", "ADDRESS"}, new String[]{x.p.dealerName(), x.dealerAddress()}, new float[]{0.4f, 0.6f});
+        p.boxes(new String[]{"TELEPHONE", "EMAIL"}, new String[]{x.p.phone(), x.p.email()}, new float[]{0.4f, 0.6f});
+        String complaints = Fmt.empty(x.p.complaints()) ? "" : x.p.complaints();
+        p.boxes(new String[]{"FOR COMPLAINTS AFTER SALE, CONTACT:"}, new String[]{complaints}, new float[]{1f});
+        p.gap(8);
+        p.flow(P.L, P.CW, 9.5f, "**IMPORTANT:** The information on this form is part of any contract to buy this vehicle. Removal of this label before consumer purchase (except for purpose of test-driving) violates federal law (16 C.F.R. 455).");
+    }
+
+    private static void defectColumn(P p, String[][] groups, float x, float w) {
+        for (String[] g : groups) {
+            p.flow(x, w, 9.5f, "**" + g[0] + "**");
+            for (int i = 1; i < g.length; i++) p.flow(x + 8, w - 8, 8.5f, g[i]);
+            p.gap(3);
+        }
+    }
+
+    // ---------- Buyer's order and bill of sale ----------
+
+    static void billOfSale(P p, Data x) {
+        p.footer = x.p.dealerName() + "  ·  Deal #" + x.dealNo() + "  ·  Buyer's order and bill of sale";
+        p.newPage();
+        dealerHeader(p, x, "BUYER'S ORDER AND BILL OF SALE");
+        p.bar("BUYER");
+        p.boxes(new String[]{"BUYER NAME", "PHONE", "EMAIL"}, new String[]{x.buyerName(), x.c.phone, x.c.email}, new float[]{0.45f, 0.22f, 0.33f});
+        p.boxes(new String[]{"ADDRESS", "DRIVER LICENSE # / STATE"},
+                new String[]{x.buyerAddress(), (Fmt.nz(x.c.dlNumber) + (Fmt.empty(x.c.dlState) ? "" : " / " + x.c.dlState)).trim()},
+                new float[]{0.65f, 0.35f});
+        p.boxes(new String[]{"CO-BUYER NAME", "CO-BUYER ADDRESS"}, new String[]{"", ""}, new float[]{0.45f, 0.55f});
+        p.gap(6);
+        p.bar("VEHICLE");
+        vehicleBoxes(p, x);
+        if (!Fmt.empty(x.d.tradeDesc) || x.d.tradeAllowance > 0) {
+            p.gap(6);
+            p.bar("TRADE-IN");
+            p.boxes(new String[]{"TRADE-IN (YEAR, MAKE, MODEL)", "ALLOWANCE", "PAYOFF"},
+                    new String[]{x.d.tradeDesc, Fmt.money(x.d.tradeAllowance), Fmt.money(x.d.tradePayoff)}, new float[]{0.56f, 0.22f, 0.22f});
+        }
+        p.gap(6);
+        p.bar("PRICE AND PAYMENT");
+        Finance.Result r = x.r;
+        p.money("Cash price of vehicle", x.d.price);
+        if (x.d.docFee > 0) p.money("Documentary fee", x.d.docFee);
+        if (x.d.tradeAllowance > 0) p.money("Less trade-in allowance (for tax)", -x.d.tradeAllowance);
+        p.money(String.format(Locale.US, "Sales tax (%s%% of %s)", Fmt.num(x.d.taxRate), Fmt.money(Math.max(0, x.d.price - x.d.tradeAllowance))), r.salesTax);
+        if (x.d.titleFees > 0) p.money("Title, license and registration fees", x.d.titleFees);
+        if (x.d.serviceContract > 0) p.money("Service contract", x.d.serviceContract);
+        if (x.d.gap > 0) p.money("GAP", x.d.gap);
+        if (x.d.otherFees > 0) p.money("Other fees", x.d.otherFees);
+        p.moneyBold("Total cash price", r.totalCashPrice);
+        if (r.negativeEquity > 0) p.money("Plus trade-in payoff above allowance", r.negativeEquity);
+        if (x.d.tradeAllowance > 0) p.money("Less net trade-in (allowance minus payoff)", -Math.max(0, x.d.tradeAllowance - x.d.tradePayoff));
+        if (x.d.cashDown > 0) p.money("Less cash down payment", -x.d.cashDown);
+        double balance = Math.max(0, r.amountFinanced);
+        if (x.d.financed()) {
+            p.moneyBold("Unpaid balance to be financed", balance);
+            String how = "bhph".equals(x.d.type) ? "Financed by the dealer under a separate retail installment contract."
+                    : "Financed through " + (Fmt.empty(x.d.lender) ? "a lender" : x.d.lender) + " under a separate contract.";
+            p.gap(2);
+            p.flow(P.L, P.CW, 9, how);
+        } else {
+            p.moneyBold("Balance due at signing", balance);
+        }
+        p.gap(8);
+        if (x.d.docFee > 0) {
+            p.flow(P.L, P.CW, 9, "**A documentary fee is not an official fee.** A documentary fee is not required by law, but may be charged to buyers for handling documents relating to the sale. A documentary fee may not exceed a reasonable amount agreed to by the parties. This notice is required by law.");
+            p.gap(5);
+        }
+        p.flow(P.L, P.CW, 9, warrantyLine(x));
+        p.gap(5);
+        p.flow(P.L, P.CW, 9, "The information you see on the window form for this vehicle is part of this contract. Information on the window form overrides any contrary provisions in the contract of sale.");
+        p.gap(5);
+        p.flow(P.L, P.CW, 9, "I hereby acknowledge receipt of the Buyers Guide at the closing of this sale.");
+        p.gap(4);
+        p.signatures("Buyer", "Date", "Co-buyer", "Date");
+        p.signatures("Dealer representative", "Date", "Printed name and title", "");
+    }
+
+    private static String warrantyLine(Data x) {
+        if ("implied".equals(x.v.warranty)) {
+            return "**Warranty:** The dealer gives no written warranty on this vehicle. Implied warranties under Texas law apply, as shown on the Buyers Guide.";
+        }
+        return "**Sold as is:** The dealer gives no warranty on this vehicle and the buyer will pay for any repairs after the sale, as shown on the Buyers Guide (\"As Is – No Dealer Warranty\").";
+    }
+
+    private static void dealerHeader(P p, Data x, String title) {
+        p.need(70);
+        float y0 = p.y;
+        p.text(x.p.dealerName(), 15, true);
+        String a = x.dealerAddress();
+        if (!a.isEmpty()) p.text(a, 9.5f, false);
+        String contact = (x.p.phone() + (Fmt.empty(x.p.phone()) || Fmt.empty(x.p.email()) ? "" : "  ·  ") + x.p.email()).trim();
+        if (!contact.isEmpty()) p.text(contact, 9.5f, false);
+        if (!Fmt.empty(x.p.license())) p.text("Dealer license (GDN): " + x.p.license(), 9.5f, false);
+        float yl = p.y;
+        p.y = y0;
+        p.textRight(title, 12, true);
+        if (!Fmt.empty(x.dealNo())) p.textRight("Deal #" + x.dealNo(), 9.5f, false);
+        p.textRight("Date: " + x.date(), 9.5f, false);
+        p.y = Math.max(yl, p.y) + 8;
+    }
+
+    private static void vehicleBoxes(P p, Data x) {
+        p.boxes(new String[]{"YEAR", "MAKE", "MODEL", "BODY", "COLOR"},
+                new String[]{x.yearStr(), x.v.make, x.v.model + (Fmt.empty(x.v.trim) ? "" : " " + x.v.trim), x.v.body, x.v.color},
+                new float[]{0.1f, 0.2f, 0.3f, 0.2f, 0.2f});
+        p.boxes(new String[]{"VEHICLE IDENTIFICATION NUMBER (VIN)", "STOCK #", "ODOMETER (MILES)"},
+                new String[]{x.v.vin, x.v.stock, x.miles()}, new float[]{0.5f, 0.2f, 0.3f});
+    }
+
+    // ---------- Odometer disclosure (49 CFR 580) ----------
+
+    static void odometer(P p, Data x) {
+        p.footer = x.p.dealerName() + "  ·  " + (Fmt.empty(x.dealNo()) ? "" : "Deal #" + x.dealNo() + "  ·  ") + "Odometer disclosure statement";
+        p.newPage();
+        p.text("ODOMETER DISCLOSURE STATEMENT", 18, true);
+        p.gap(6);
+        p.flow(P.L, P.CW, 10, "Federal law (and State law, if applicable) requires that you state the mileage upon transfer of ownership. Failure to complete or providing a false statement may result in fines and/or imprisonment.");
+        p.gap(8);
+        p.flow(P.L, P.CW, 10.5f, "I state that the odometer now reads **" + (x.miles().isEmpty() ? "________" : x.miles())
+                + "** (no tenths) miles and to the best of my knowledge that it reflects the actual mileage of the vehicle described below, unless one of the following statements is checked.");
+        p.gap(6);
+        p.check(false, 10, "(1) I hereby certify that to the best of my knowledge the odometer reading reflects the amount of mileage in excess of its mechanical limits.");
+        p.check(false, 10, "(2) I hereby certify that the odometer reading is NOT the actual mileage. **WARNING – ODOMETER DISCREPANCY.**");
+        p.gap(8);
+        p.bar("VEHICLE");
+        vehicleBoxes(p, x);
+        p.gap(8);
+        p.bar("TRANSFEROR (SELLER)");
+        p.boxes(new String[]{"NAME", "ADDRESS"}, new String[]{x.p.dealerName(), x.dealerAddress()}, new float[]{0.4f, 0.6f});
+        p.signatures("Transferor's signature", "Date of statement", "Printed name", "");
+        p.gap(6);
+        p.bar("TRANSFEREE (BUYER)");
+        p.boxes(new String[]{"NAME", "ADDRESS"}, new String[]{x.buyerName(), x.buyerAddress()}, new float[]{0.4f, 0.6f});
+        p.signatures("Transferee's signature", "Date", "Printed name", "");
+        p.gap(10);
+        p.flow(P.L, P.CW, 8.5f, "The seller checks a box above only if it applies. Leave both boxes empty when the mileage shown is the actual mileage.");
+    }
+
+    // ---------- Retail installment contract (in-house / BHPH) ----------
+
+    static void contract(P p, Data x) {
+        Finance.Result r = x.r;
+        p.footer = x.p.dealerName() + "  ·  Deal #" + x.dealNo() + "  ·  Retail installment contract";
+        p.newPage();
+        dealerHeader(p, x, "RETAIL INSTALLMENT CONTRACT");
+        p.boxes(new String[]{"BUYER", "ADDRESS"}, new String[]{x.buyerName(), x.buyerAddress()}, new float[]{0.4f, 0.6f});
+        p.boxes(new String[]{"CO-BUYER", "SELLER-CREDITOR"}, new String[]{"", x.p.dealerName() + (x.dealerAddress().isEmpty() ? "" : ", " + x.dealerAddress())},
+                new float[]{0.4f, 0.6f});
+        p.gap(4);
+        p.flow(P.L, P.CW, 9, "You, the Buyer (and Co-Buyer, if any), may buy the vehicle below for cash or on credit. By signing this contract, you choose to buy the vehicle on credit under the agreements in this contract. You agree to pay the Seller-Creditor (called \"Seller\" in this contract) the Amount Financed and Finance Charge according to the payment schedule below.");
+        p.gap(4);
+        vehicleBoxes(p, x);
+        p.gap(6);
+        p.tila(new String[]{"ANNUAL PERCENTAGE RATE", "FINANCE CHARGE", "Amount Financed", "Total of Payments", "Total Sale Price"},
+                new String[]{"The cost of your credit as a yearly rate.", "The dollar amount the credit will cost you.",
+                        "The amount of credit provided to you or on your behalf.",
+                        "The amount you will have paid after you have made all payments as scheduled.",
+                        "The total cost of your purchase on credit, including your down payment of " + Fmt.money(r.totalDown) + "."},
+                new String[]{Fmt.num(x.d.apr) + " %", Fmt.money(r.financeCharge), Fmt.money(r.amountFinanced),
+                        Fmt.money(r.totalOfPayments), Fmt.money(r.totalSalePrice)});
+        p.gap(6);
+        p.flow(P.L, P.CW, 9.5f, "**Your payment schedule will be:**");
+        int regular = r.term;
+        boolean oddLast = Math.abs(r.lastPayment - r.payment) >= 0.01 && r.term > 1;
+        if (oddLast) regular = r.term - 1;
+        String first = Fmt.nice(x.firstDue());
+        p.boxes(new String[]{"NUMBER OF PAYMENTS", "AMOUNT OF PAYMENTS", "WHEN PAYMENTS ARE DUE"},
+                new String[]{String.valueOf(regular), Fmt.money(r.payment), capital(x.freq()) + ", beginning " + first},
+                new float[]{0.22f, 0.25f, 0.53f});
+        if (oddLast) {
+            String lastDue = Fmt.nice(DealActivity.dueDate(x.firstDue(), x.d.frequency, r.term - 1));
+            p.boxes(new String[]{"NUMBER OF PAYMENTS", "AMOUNT OF PAYMENTS", "WHEN PAYMENTS ARE DUE"},
+                    new String[]{"1", Fmt.money(r.lastPayment), "Final payment, " + lastDue}, new float[]{0.22f, 0.25f, 0.53f});
+        }
+        p.gap(4);
+        String late = x.p.lateFee() > 0 && x.p.lateDays() > 0
+                ? "If any payment is not received in full within " + x.p.lateDays() + " days after it is due, you will pay a late charge of " + Fmt.money(x.p.lateFee()) + "."
+                : "If any payment is not received in full within ______ days after it is due, you will pay a late charge of $________.";
+        p.flow(P.L, P.CW, 9, "**Late charge.** " + late);
+        p.flow(P.L, P.CW, 9, "**Prepayment.** You may pay all or part of the unpaid balance at any time without penalty.");
+        p.flow(P.L, P.CW, 9, "**Security interest.** You are giving a security interest in the vehicle being purchased.");
+        p.flow(P.L, P.CW, 9, "**Additional information:** See the rest of this contract for information about nonpayment, default, any required repayment in full before the scheduled date, and security interest.");
+        p.gap(6);
+
+        p.bar("ITEMIZATION OF AMOUNT FINANCED");
+        p.money("Cash price of vehicle", x.d.price);
+        p.money("Sales tax", r.salesTax);
+        if (x.d.docFee > 0) p.money("Documentary fee (not an official fee)", x.d.docFee);
+        p.moneyBold("1. Cash price (including sales tax and documentary fee)", x.d.price + r.salesTax + x.d.docFee);
+        p.money("Gross trade-in allowance", x.d.tradeAllowance);
+        p.money("Less pay-off made by Seller", x.d.tradePayoff);
+        p.money("Net trade-in (if negative, shown as zero; see line 4)", Math.max(0, x.d.tradeAllowance - x.d.tradePayoff));
+        p.money("Cash down payment", x.d.cashDown);
+        p.moneyBold("2. Total down payment", r.totalDown);
+        p.moneyBold("3. Unpaid balance of cash price (1 minus 2)", x.d.price + r.salesTax + x.d.docFee - r.totalDown);
+        p.money("Paid to public officials: title, license and registration", x.d.titleFees);
+        p.money("Service contract", x.d.serviceContract);
+        p.money("GAP waiver or contract", x.d.gap);
+        p.money("Other charges", x.d.otherFees);
+        if (r.negativeEquity > 0) p.money("Prior credit or lease balance (trade payoff above allowance)", r.negativeEquity);
+        p.moneyBold("4. Other charges, including amounts paid to others on your behalf", x.d.titleFees + x.d.serviceContract + x.d.gap + x.d.otherFees + r.negativeEquity);
+        p.moneyBold("5. Amount Financed (3 plus 4)", r.amountFinanced);
+        p.gap(8);
+
+        p.bar("OTHER TERMS");
+        p.flow(P.L, P.CW, 8.5f, "**Finance charge.** The Finance Charge is figured on the unpaid balance of the Amount Financed at the Annual Percentage Rate shown above. Payments are applied first to finance charge earned and then to the unpaid balance.");
+        p.flow(P.L, P.CW, 8.5f, "**Insurance.** You agree to keep the vehicle insured against loss and physical damage until this contract is paid in full, naming the Seller as loss payee. You may get this insurance from anyone you choose who is reasonably acceptable to the Seller.");
+        p.flow(P.L, P.CW, 8.5f, "**Default.** You will be in default if you do not pay any payment in full when it is due, or if you break any other promise in this contract. If you default, the Seller may use the remedies Texas law allows, including requiring you to pay the rest of what you owe at once and taking back the vehicle, after giving you any notice and chance to cure that the law requires.");
+        p.flow(P.L, P.CW, 8.5f, "**Title.** The Seller will be shown as lienholder on the vehicle's title until this contract is paid in full.");
+        p.gap(6);
+        p.box(8.5f, "**NOTICE: ANY HOLDER OF THIS CONSUMER CREDIT CONTRACT IS SUBJECT TO ALL CLAIMS AND DEFENSES WHICH THE DEBTOR COULD ASSERT AGAINST THE SELLER OF GOODS OR SERVICES OBTAINED PURSUANT HERETO OR WITH THE PROCEEDS HEREOF. RECOVERY HEREUNDER BY THE DEBTOR SHALL NOT EXCEED AMOUNTS PAID BY THE DEBTOR HEREUNDER.**");
+        p.gap(4);
+        p.flow(P.L, P.CW, 8.5f, warrantyLine(x) + " The information you see on the window form for this vehicle is part of this contract. Information on the window form overrides any contrary provisions in the contract of sale.");
+        p.gap(4);
+        String contact = x.p.dealerName() + (Fmt.empty(x.p.phone()) ? "" : " at " + x.p.phone());
+        p.flow(P.L, P.CW, 8.5f, "For questions or complaints about this contract, contact " + contact + ". The creditor is licensed and examined under Texas law by the Office of Consumer Credit Commissioner (OCCC), a state agency. If a complaint or question cannot be resolved by contacting the creditor, consumers can contact the OCCC to file a complaint or ask a general credit-related question. OCCC address: 2601 N. Lamar Blvd., Austin, Texas 78705. Phone: (800) 538-1579. Fax: (512) 936-7610. Website: occc.texas.gov. E-mail: consumer.complaints@occc.texas.gov.");
+        p.gap(4);
+        p.box(9, "**NOTICE TO THE BUYER:** (1) Do not sign this contract before you read it or if it contains any blank spaces. (2) You are entitled to an exact copy of the contract you sign. Keep it to protect your legal rights.");
+        p.gap(2);
+        p.signatures("Buyer signs", "Date", "Co-buyer signs", "Date");
+        p.signatures("Seller: " + x.p.dealerName() + "  By", "Title", "", "");
+    }
+
+    private static String capital(String s) {
+        return s == null || s.isEmpty() ? "" : Character.toUpperCase(s.charAt(0)) + s.substring(1);
+    }
+
+    // ---------- Payment schedule ----------
+
+    static void schedule(P p, Data x) {
+        Finance.Result r = x.r;
+        p.footer = x.p.dealerName() + "  ·  Deal #" + x.dealNo() + "  ·  Payment schedule";
+        p.newPage();
+        dealerHeader(p, x, "PAYMENT SCHEDULE");
+        p.boxes(new String[]{"BUYER", "VEHICLE", "VIN"},
+                new String[]{x.buyerName(), (x.yearStr() + " " + x.v.make + " " + x.v.model).trim(), x.v.vin}, new float[]{0.32f, 0.33f, 0.35f});
+        p.boxes(new String[]{"AMOUNT FINANCED", "APR", "PAYMENT", "NUMBER OF PAYMENTS"},
+                new String[]{Fmt.money(r.amountFinanced), Fmt.num(x.d.apr) + " %", Fmt.money(r.payment) + " " + x.freq(), String.valueOf(r.term)},
+                new float[]{0.25f, 0.15f, 0.35f, 0.25f});
+        p.gap(8);
+        List<Finance.Row> rows = Finance.amortize(r.amountFinanced, x.d.apr, r.term, x.d.frequency, r.payment);
+        float[] cols = {P.L, P.L + 40, P.L + 170, P.L + 270, P.L + 370, P.L + 470};
+        String[] head = {"#", "Due date", "Payment", "Interest", "Principal", "Balance"};
+        p.tableHead(cols, head);
+        String first = x.firstDue();
+        for (Finance.Row row : rows) {
+            if (p.need(13)) p.tableHead(cols, head);
+            p.tableRow(cols, new String[]{String.valueOf(row.n), Fmt.nice(DealActivity.dueDate(first, x.d.frequency, row.n - 1)),
+                    Fmt.money(row.payment), Fmt.money(row.interest), Fmt.money(row.principal), Fmt.money(row.balance)}, row.n % 2 == 0);
+        }
+        p.gap(8);
+        p.flow(P.L, P.CW, 8.5f, "Dates and amounts assume each payment is made on its due date. Paying early lowers the interest; paying late raises it.");
+    }
+
+    // ---------- Title worksheet (for webDEALER / Form 130-U) ----------
+
+    static void titleWorksheet(P p, Data x) {
+        p.footer = x.p.dealerName() + "  ·  Deal #" + x.dealNo() + "  ·  Title worksheet (internal)";
+        p.newPage();
+        dealerHeader(p, x, "TITLE APPLICATION WORKSHEET");
+        p.flow(P.L, P.CW, 9, "Worksheet for entering the title application in webDEALER or on the official Form 130-U from txdmv.gov. Check each item against the title and the buyer's ID. This page is not a state form.");
+        p.gap(6);
+        p.bar("VEHICLE");
+        p.kv("VIN", x.v.vin);
+        p.kv("Year / make / model", (x.yearStr() + " " + x.v.make + " " + x.v.model + " " + Fmt.nz(x.v.trim)).trim());
+        p.kv("Body style", x.v.body);
+        p.kv("Major color", x.v.color);
+        p.kv("Odometer reading", x.miles());
+        p.kv("Stock #", x.v.stock);
+        p.gap(6);
+        p.bar("APPLICANT (BUYER)");
+        p.kv("Name", x.buyerName());
+        p.kv("ID / driver license", (Fmt.nz(x.c.dlNumber) + (Fmt.empty(x.c.dlState) ? "" : " (" + x.c.dlState + ")")).trim());
+        p.kv("License expires", Fmt.nice(x.c.dlExpiry));
+        p.kv("Date of birth", Fmt.nice(x.c.dob));
+        p.kv("Mailing address", x.buyerAddress());
+        p.kv("Phone / email", (Fmt.nz(x.c.phone) + "  " + Fmt.nz(x.c.email)).trim());
+        p.gap(6);
+        p.bar("SALE AND TAX");
+        p.kv("Date of sale", x.date());
+        p.kv("Sales price", Fmt.money(x.d.price));
+        p.kv("Trade-in allowance", x.d.tradeAllowance > 0 ? Fmt.money(x.d.tradeAllowance) + "  (" + Fmt.nz(x.d.tradeDesc) + ")" : "None");
+        p.kv("Taxable amount", Fmt.money(Math.max(0, x.d.price - x.d.tradeAllowance)));
+        p.kv("Tax rate", Fmt.num(x.d.taxRate) + " %");
+        p.kv("Motor vehicle sales tax", Fmt.money(x.r.salesTax));
+        p.kv("Title and registration fees", Fmt.money(x.d.titleFees));
+        p.gap(6);
+        p.bar("LIENHOLDER");
+        if ("bhph".equals(x.d.type)) {
+            p.kv("First lienholder", x.p.dealerName());
+            p.kv("Lienholder address", x.dealerAddress());
+            p.kv("Date of lien", x.date());
+        } else if ("finance".equals(x.d.type)) {
+            p.kv("First lienholder", Fmt.empty(x.d.lender) ? "(lender's name and address from the contract)" : x.d.lender);
+            p.kv("Date of lien", x.date());
+        } else {
+            p.kv("First lienholder", "None (cash deal)");
+        }
+        p.gap(6);
+        p.bar("SELLER");
+        p.kv("Dealer", x.p.dealerName());
+        p.kv("Dealer license (GDN)", x.p.license());
+        p.kv("Address", x.dealerAddress());
+    }
+
+    // ---------- Deal recap (internal) ----------
+
+    static void recap(P p, Data x) {
+        Finance.Result r = x.r;
+        p.footer = x.p.dealerName() + "  ·  Deal #" + x.dealNo() + "  ·  Deal recap (internal, not for the buyer)";
+        p.newPage();
+        dealerHeader(p, x, "DEAL RECAP");
+        p.kv("Buyer", x.buyerName() + (Fmt.empty(x.c.phone) ? "" : "  ·  " + x.c.phone));
+        p.kv("Vehicle", ("#" + Fmt.nz(x.v.stock) + "  " + x.yearStr() + " " + x.v.make + " " + x.v.model).trim());
+        p.kv("Deal type", Ui.label(Ui.DEAL_TYPE, Ui.DEAL_TYPE_L, x.d.type) + (Fmt.empty(x.d.lender) ? "" : " (" + x.d.lender + ")"));
+        p.kv("Stage", Ui.label(Ui.STAGE, Ui.STAGE_L, x.d.stage));
+        p.kv("Days in stock", String.valueOf(x.v.daysInStock()));
+        p.gap(6);
+        p.bar("FRONT END");
+        p.money("Sale price", x.d.price);
+        p.money("Vehicle cost", -x.v.cost);
+        p.money("Recon / repairs", -x.v.recon);
+        p.moneyBold("Front gross", x.d.price - x.v.cost - x.v.recon);
+        if (x.d.tradeAllowance > 0) p.money("Trade allowance (" + Fmt.nz(x.d.tradeDesc) + ")", x.d.tradeAllowance);
+        p.money("Doc fee", x.d.docFee);
+        p.gap(6);
+        p.bar("PRODUCTS AND FINANCING");
+        p.money("Service contract (sale price)", x.d.serviceContract);
+        p.money("GAP (sale price)", x.d.gap);
+        p.money("Cash down", x.d.cashDown);
+        if (x.d.financed()) {
+            p.money("Amount financed", r.amountFinanced);
+            p.kv("APR / term", Fmt.num(x.d.apr) + " %  ·  " + r.term + " payments, " + x.freq());
+            p.money("Payment", r.payment);
+            p.money("Finance charge (interest over the term)", r.financeCharge);
+            p.money("Total of payments", r.totalOfPayments);
+        } else {
+            p.money("Total collected", r.totalCashPrice + r.negativeEquity);
+        }
+        if (!Fmt.empty(x.d.notes)) {
+            p.gap(6);
+            p.bar("NOTES");
+            p.flow(P.L, P.CW, 9.5f, x.d.notes);
+        }
+    }
+
+    // ---------- Drawing helper ----------
+
+    static final class P {
+        static final float W = 612, H = 792, L = 40, R = 572, CW = R - L, BOTTOM = H - 48;
+        final PdfDocument doc = new PdfDocument();
+        PdfDocument.Page page;
+        Canvas cv;
+        float y;
+        int n;
+        String footer;
+        private final Typeface regular = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL);
+        private final Typeface boldFace = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD);
+        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        P() {
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeWidth(0.8f);
+            stroke.setColor(0xFF000000);
+            fill.setStyle(Paint.Style.FILL);
+        }
+
+        Paint font(float size, boolean bold) {
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setTypeface(bold ? boldFace : regular);
+            p.setTextSize(size);
+            p.setColor(0xFF000000);
+            return p;
+        }
+
+        void newPage() {
+            finishPage();
+            n++;
+            page = doc.startPage(new PdfDocument.PageInfo.Builder((int) W, (int) H, n).create());
+            cv = page.getCanvas();
+            y = 42;
+        }
+
+        void finishPage() {
+            if (page == null) return;
+            if (footer != null) {
+                Paint f = font(7.5f, false);
+                f.setColor(0xFF555555);
+                cv.drawText(footer, L, H - 24, f);
+            }
+            doc.finishPage(page);
+            page = null;
+        }
+
+        /** Starts a new page if h points don't fit. Returns true when it did. */
+        boolean need(float h) {
+            if (page == null || y + h > BOTTOM) {
+                newPage();
+                return true;
+            }
+            return false;
+        }
+
+        void gap(float h) {
+            y += h;
+        }
+
+        void text(String s, float size, boolean bold) {
+            need(size * 1.4f);
+            y += size;
+            cv.drawText(s, L, y, font(size, bold));
+            y += size * 0.35f;
+        }
+
+        void textRight(String s, float size, boolean bold) {
+            Paint p = font(size, bold);
+            p.setTextAlign(Paint.Align.RIGHT);
+            y += size;
+            cv.drawText(s, R, y, p);
+            y += size * 0.35f;
+        }
+
+        /** Wrapped text. Parts between ** are bold. */
+        void flow(float x, float w, float size, String s) {
+            Paint reg = font(size, false), bold = font(size, true);
+            float lh = size * 1.32f;
+            List<String> words = new ArrayList<>();
+            List<Boolean> isBold = new ArrayList<>();
+            String[] parts = s.split("\\*\\*", -1);
+            for (int i = 0; i < parts.length; i++) {
+                for (String wd : parts[i].split(" ")) {
+                    if (wd.isEmpty()) continue;
+                    words.add(wd);
+                    isBold.add(i % 2 == 1);
+                }
+            }
+            float space = reg.measureText(" ");
+            int i = 0;
+            while (i < words.size()) {
+                float used = 0;
+                int j = i;
+                while (j < words.size()) {
+                    float ww = (isBold.get(j) ? bold : reg).measureText(words.get(j));
+                    float add = (j == i ? 0 : space) + ww;
+                    if (used + add > w && j > i) break;
+                    used += add;
+                    j++;
+                }
+                need(lh);
+                float xx = x;
+                float base = y + size;
+                for (int k = i; k < j; k++) {
+                    Paint pp = isBold.get(k) ? bold : reg;
+                    if (k > i) xx += space;
+                    cv.drawText(words.get(k), xx, base, pp);
+                    xx += pp.measureText(words.get(k));
+                }
+                y += lh;
+                i = j;
+            }
+        }
+
+        void indentFlow(float size, String s) {
+            flow(L + 18, CW - 18, size, s);
+        }
+
+        void bar(String s) {
+            need(26);
+            fill.setColor(0xFF1A1A1A);
+            cv.drawRect(L, y, R, y + 17, fill);
+            Paint t = font(9.5f, true);
+            t.setColor(0xFFFFFFFF);
+            cv.drawText(s, L + 6, y + 12.5f, t);
+            y += 22;
+        }
+
+        private void box(float x, float top, float size) {
+            cv.drawRect(x, top, x + size, top + size, stroke);
+        }
+
+        private void tick(float x, float top, float size) {
+            Paint t = new Paint(stroke);
+            t.setStrokeWidth(1.6f);
+            cv.drawLine(x + 2, top + 2, x + size - 2, top + size - 2, t);
+            cv.drawLine(x + size - 2, top + 2, x + 2, top + size - 2, t);
+        }
+
+        void check(boolean checked, float size, String s) {
+            checkAt(L, checked, size, s);
+        }
+
+        void indentCheck(boolean checked, float size, String s) {
+            checkAt(L + 18, checked, size, s);
+        }
+
+        private void checkAt(float x, boolean checked, float size, String s) {
+            need(size * 1.5f);
+            float bs = Math.max(9, size * 0.95f);
+            float top = y + 1;
+            box(x, top, bs);
+            if (checked) tick(x, top, bs);
+            flow(x + bs + 6, R - x - bs - 6, size, s);
+            y += 2;
+        }
+
+        /** A row of labeled boxes, like a printed form. */
+        void boxes(String[] labels, String[] values, float[] fractions) {
+            need(30);
+            float x = L;
+            Paint lab = font(6.5f, false);
+            Paint val = font(10, false);
+            for (int i = 0; i < labels.length; i++) {
+                float w = fractions[i] * CW;
+                cv.drawRect(x, y, x + w, y + 28, stroke);
+                cv.drawText(labels[i], x + 3, y + 8, lab);
+                String v = values[i] == null ? "" : values[i];
+                cv.drawText(fit(v, val, w - 6), x + 4, y + 22, val);
+                x += w;
+            }
+            y += 28;
+        }
+
+        private static String fit(String s, Paint p, float w) {
+            if (p.measureText(s) <= w) return s;
+            int n = p.breakText(s, true, w - p.measureText("…"), null);
+            return s.substring(0, Math.max(0, n)) + "…";
+        }
+
+        /** Truth in Lending box: five cells with heading, meaning and amount. */
+        void tila(String[] heads, String[] meanings, String[] values) {
+            float h = 92;
+            need(h + 4);
+            float w = CW / heads.length;
+            stroke.setStrokeWidth(1.6f);
+            cv.drawRect(L, y, R, y + h, stroke);
+            stroke.setStrokeWidth(0.8f);
+            for (int i = 0; i < heads.length; i++) {
+                float x = L + i * w;
+                if (i > 0) cv.drawLine(x, y, x, y + h, stroke);
+                float save = y;
+                flow(x + 4, w - 8, i < 2 ? 8.5f : 8, i < 2 ? "**" + heads[i] + "**" : "**" + heads[i] + "**");
+                flow(x + 4, w - 8, 7, meanings[i]);
+                y = save;
+                Paint v = font(11, true);
+                cv.drawText(values[i], x + 4, save + h - 8, v);
+            }
+            y += h;
+        }
+
+        void money(String label, double amount) {
+            moneyLine(label, amount, false);
+        }
+
+        void moneyBold(String label, double amount) {
+            moneyLine(label, amount, true);
+        }
+
+        private void moneyLine(String label, double amount, boolean bold) {
+            need(15);
+            Paint l = font(9.5f, bold);
+            Paint a = font(9.5f, bold);
+            a.setTextAlign(Paint.Align.RIGHT);
+            cv.drawText(fit(label, l, CW - 120), L + 4, y + 11, l);
+            String s = amount < 0 ? "(" + Fmt.money(-amount) + ")" : Fmt.money(amount);
+            cv.drawText(s, R - 4, y + 11, a);
+            Paint dots = new Paint(stroke);
+            dots.setColor(0xFFBBBBBB);
+            cv.drawLine(L, y + 14.5f, R, y + 14.5f, dots);
+            y += 15;
+        }
+
+        void kv(String label, String value) {
+            Paint l = font(9, false);
+            l.setColor(0xFF555555);
+            float save = y;
+            need(14);
+            if (y < save) save = y;
+            cv.drawText(label, L + 4, y + 10.5f, l);
+            float y0 = y;
+            flow(L + 170, CW - 170, 9.5f, value == null || value.isEmpty() ? "—" : value);
+            if (y < y0 + 14) y = y0 + 14;
+        }
+
+        /** Text in a ruled box, for notices. */
+        void box(float size, String s) {
+            float top = y;
+            need(size * 4);
+            if (y < top) top = y;
+            float start = y;
+            y += 5;
+            flow(L + 6, CW - 12, size, s);
+            y += 4;
+            cv.drawRect(L, start, R, y, stroke);
+            y += 2;
+        }
+
+        /** Two blank signature lines side by side, each with a date line. Labels only, never filled in. */
+        void signatures(String a, String aDate, String b, String bDate) {
+            need(42);
+            y += 26;
+            float half = (CW - 20) / 2f;
+            Paint lab = font(7.5f, false);
+            sig(L, half, a, aDate, lab);
+            if (!b.isEmpty()) sig(L + half + 20, half, b, bDate, lab);
+            y += 14;
+        }
+
+        private void sig(float x, float w, String label, String date, Paint lab) {
+            float lineW = date.isEmpty() ? w : w - 70;
+            cv.drawLine(x, y, x + lineW, y, stroke);
+            cv.drawText(label, x, y + 9, lab);
+            if (!date.isEmpty()) {
+                cv.drawLine(x + lineW + 10, y, x + w, y, stroke);
+                cv.drawText(date, x + lineW + 10, y + 9, lab);
+            }
+        }
+
+        void tableHead(float[] cols, String[] head) {
+            need(16);
+            fill.setColor(0xFFE6E6E6);
+            cv.drawRect(L, y, R, y + 14, fill);
+            Paint b = font(8.5f, true);
+            for (int i = 0; i < head.length; i++) cv.drawText(head[i], cols[i] + 3, y + 10, b);
+            y += 15;
+        }
+
+        void tableRow(float[] cols, String[] cells, boolean shade) {
+            if (shade) {
+                fill.setColor(0xFFF4F4F4);
+                cv.drawRect(L, y, R, y + 12.5f, fill);
+            }
+            Paint f = font(8.5f, false);
+            for (int i = 0; i < cells.length; i++) cv.drawText(cells[i], cols[i] + 3, y + 9.5f, f);
+            y += 12.5f;
+        }
+
+        void writeTo(File f) throws Exception {
+            finishPage();
+            FileOutputStream out = new FileOutputStream(f);
+            try {
+                doc.writeTo(out);
+            } finally {
+                out.close();
+                doc.close();
+            }
+        }
+    }
+}

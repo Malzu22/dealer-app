@@ -37,8 +37,8 @@ public class ListActivity extends Activity {
 
     private static final class Item {
         long id;
-        String title, line2, badge;
-        int badgeColor;
+        String title, line2, badge, right, photo, avatar;
+        int badgeColor, icon, iconColor;
     }
 
     @Override
@@ -52,14 +52,28 @@ public class ListActivity extends Activity {
         if (mode == null) mode = "vehicles";
         if (filter == null) filter = defaultFilter();
 
+        Ui.setup(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Ui.bg(this));
         int p = Ui.dp(this, 12);
-        root.setPadding(p, p / 2, p, 0);
+        root.setPadding(p, Ui.dp(this, 10), p, 0);
 
+        // Search box with an icon
+        LinearLayout sb = new LinearLayout(this);
+        sb.setOrientation(LinearLayout.HORIZONTAL);
+        sb.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        sb.setBackground(Ui.outlined(this, Ui.surface(this), Ui.line(this), 14));
+        sb.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 6), 0);
+        sb.addView(Ui.icon(this, R.drawable.ic_search, Ui.sub(this), 20));
         EditText search = new EditText(this);
         search.setHint(searchHint());
         search.setSingleLine(true);
+        search.setTextSize(15);
+        search.setTextColor(Ui.ink(this));
+        search.setHintTextColor(Ui.sub(this));
+        search.setBackground(null);
+        search.setPadding(Ui.dp(this, 10), Ui.dp(this, 12), 0, Ui.dp(this, 12));
         search.setContentDescription("Search");
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b2, int c) {}
@@ -69,21 +83,28 @@ public class ListActivity extends Activity {
                 refresh();
             }
         });
-        root.addView(search);
+        sb.addView(search, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        root.addView(sb);
 
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
-        chips = Ui.row(this);
+        chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        chips.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 2));
         hs.addView(chips);
         root.addView(hs);
 
         summary = Ui.muted(this, "");
-        summary.setPadding(Ui.dp(this, 4), Ui.dp(this, 6), 0, Ui.dp(this, 4));
+        summary.setPadding(Ui.dp(this, 4), Ui.dp(this, 6), 0, Ui.dp(this, 6));
         root.addView(summary);
 
         ListView list = new ListView(this);
         list.setAdapter(adapter);
+        list.setDivider(null);
         list.setDividerHeight(0);
+        list.setSelector(new android.graphics.drawable.ColorDrawable(0));
+        list.setClipToPadding(false);
+        list.setPadding(0, 0, 0, Ui.dp(this, 12));
         list.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             @Override
             public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
@@ -97,7 +118,7 @@ public class ListActivity extends Activity {
             }
         });
         root.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        setContentView(root);
+        setContentView(pick ? root : Ui.withTabs(this, root, mode));
     }
 
     @Override
@@ -146,10 +167,11 @@ public class ListActivity extends Activity {
             int ph = Ui.dp(this, 14), pv = Ui.dp(this, 7);
             t.setPadding(ph, pv, ph, pv);
             if (f[0].equals(filter)) {
-                t.setBackground(Ui.round(this, Ui.BLUE, 18));
+                t.setBackground(Ui.round(this, Ui.accent(this), 18));
                 t.setTextColor(0xFFFFFFFF);
             } else {
-                t.setBackground(Ui.round(this, Ui.CARD, 18));
+                t.setBackground(Ui.pressable(this, Ui.outlined(this, Ui.surface(this), Ui.line(this), 18), 18));
+                t.setTextColor(Ui.ink(this));
             }
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.rightMargin = Ui.dp(this, 6);
@@ -191,9 +213,11 @@ public class ListActivity extends Activity {
             Item it = new Item();
             it.id = v.id;
             it.title = v.name();
+            it.photo = v.mainPhoto();
+            it.right = v.price > 0 ? Fmt.money0(v.price) : null;
             String vin = Fmt.empty(v.vin) ? "no VIN" : "…" + v.vin.substring(Math.max(0, v.vin.length() - 8));
             it.line2 = "#" + v.stock + "  ·  " + vin + "  ·  " + (v.miles > 0 ? String.format(java.util.Locale.US, "%,d mi", v.miles) : "miles not set")
-                    + "\n" + (v.price > 0 ? Fmt.money0(v.price) : "No price") + "  ·  " + v.daysInStock() + " days"
+                    + "\n" + (v.price > 0 ? "" : "No price  ·  ") + v.daysInStock() + " days"
                     + ("sold".equals(v.status) ? "" : "  ·  " + Ui.label(Ui.TITLE, Ui.TITLE_L, v.title));
             String reason = Db.attentionReason(v, days);
             if ("sold".equals(v.status)) {
@@ -237,6 +261,7 @@ public class ListActivity extends Activity {
             Item it = new Item();
             it.id = d.id;
             it.title = "#" + d.dealNo + "  " + cn;
+            it.icon = "bhph".equals(d.type) ? R.drawable.ic_money : "finance".equals(d.type) ? R.drawable.ic_trend : R.drawable.ic_doc;
             String money = d.financed() && d.payment > 0
                     ? Fmt.money(d.payment) + " " + Finance.freqLabel(d.frequency).toLowerCase(java.util.Locale.US) + " × " + d.term
                     : Fmt.money0(d.totalSalePrice);
@@ -244,7 +269,8 @@ public class ListActivity extends Activity {
                     + "  ·  " + money + "  ·  " + Fmt.nice(d.date);
             it.badge = Ui.label(Ui.STAGE, Ui.STAGE_L, d.stage);
             it.badgeColor = "sold".equals(d.stage) ? Ui.GREEN : "in_transit".equals(d.stage) ? Ui.PURPLE
-                    : "cancelled".equals(d.stage) ? 0xFF888888 : Ui.BLUE;
+                    : "cancelled".equals(d.stage) ? Ui.GRAY : Ui.BLUE;
+            it.iconColor = it.badgeColor;
             out.add(it);
         }
         summary.setText(out.size() + (out.size() == 1 ? " deal" : " deals"));
@@ -268,6 +294,7 @@ public class ListActivity extends Activity {
             Item it = new Item();
             it.id = c.id;
             it.title = c.name();
+            it.avatar = c.name();
             StringBuilder l2 = new StringBuilder();
             l2.append(Fmt.empty(c.phone) ? "No phone" : c.phone);
             l2.append("  ·  ").append(Ui.label(Ui.CUST_STATUS, Ui.CUST_STATUS_L, c.status));
@@ -325,25 +352,50 @@ public class ListActivity extends Activity {
 
         public View getView(int i, View convert, ViewGroup parent) {
             Item it = items.get(i);
-            LinearLayout card = Ui.card(ListActivity.this);
-            card.setLayoutParams(new android.widget.AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            LinearLayout top = Ui.row(ListActivity.this);
-            top.addView(Ui.text(ListActivity.this, it.title, 16, true), Ui.weight(1));
-            if (it.badge != null) {
-                TextView b = Ui.text(ListActivity.this, it.badge, 12, true);
-                b.setTextColor(0xFFFFFFFF);
-                int ph = Ui.dp(ListActivity.this, 8), pv = Ui.dp(ListActivity.this, 3);
-                b.setPadding(ph, pv, ph, pv);
-                b.setBackground(Ui.round(ListActivity.this, it.badgeColor, 10));
-                b.setMaxWidth(Ui.dp(ListActivity.this, 170));
-                top.addView(b);
+            ListActivity c = ListActivity.this;
+            LinearLayout card = Ui.card(c);
+            card.setPadding(Ui.dp(c, 12), Ui.dp(c, 12), Ui.dp(c, 12), Ui.dp(c, 12));
+            LinearLayout row = new LinearLayout(c);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            View lead;
+            if ("vehicles".equals(mode)) lead = Ui.photo(c, it.photo, 84, 62);
+            else if (it.avatar != null) lead = Ui.avatar(c, it.avatar, 44);
+            else lead = Ui.iconCircle(c, it.icon == 0 ? R.drawable.ic_doc : it.icon, it.iconColor == 0 ? Ui.accent(c) : it.iconColor, 44);
+            row.addView(lead);
+            LinearLayout tx = new LinearLayout(c);
+            tx.setOrientation(LinearLayout.VERTICAL);
+            tx.setPadding(Ui.dp(c, 12), 0, 0, 0);
+            LinearLayout top = new LinearLayout(c);
+            top.setOrientation(LinearLayout.HORIZONTAL);
+            top.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            TextView title = Ui.text(c, it.title, 15, true);
+            title.setMaxLines(2);
+            top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            if (it.right != null) {
+                TextView r = Ui.text(c, it.right, 15, true);
+                r.setTextColor(Ui.accent(c));
+                r.setPadding(Ui.dp(c, 8), 0, 0, 0);
+                top.addView(r);
             }
-            card.addView(top);
-            card.addView(Ui.muted(ListActivity.this, it.line2));
-            // spacing between cards inside a ListView
-            LinearLayout wrap = new LinearLayout(ListActivity.this);
-            wrap.setPadding(0, 0, 0, Ui.dp(ListActivity.this, 8));
-            wrap.addView(card);
+            tx.addView(top);
+            TextView l2 = Ui.muted(c, it.line2);
+            l2.setTextSize(13);
+            l2.setPadding(0, Ui.dp(c, 2), 0, 0);
+            tx.addView(l2);
+            if (it.badge != null) {
+                TextView b = Ui.badge(c, it.badge, it.badgeColor);
+                LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                blp.topMargin = Ui.dp(c, 6);
+                tx.addView(b, blp);
+            }
+            row.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            row.addView(Ui.icon(c, R.drawable.ic_chevron, Ui.sub(c), 20));
+            card.addView(row);
+            card.setBackground(Ui.pressable(c, card.getBackground(), 16));
+            LinearLayout wrap = new LinearLayout(c);
+            wrap.setPadding(Ui.dp(c, 2), Ui.dp(c, 2), Ui.dp(c, 2), Ui.dp(c, 8));
+            wrap.addView(card, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             return wrap;
         }
     }

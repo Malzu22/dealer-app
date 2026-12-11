@@ -1,18 +1,30 @@
 package com.alzu.dealer;
 
+import android.app.ActionBar;
 import android.app.Activity;
 import android.app.DatePickerDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.content.res.Resources;
+import android.graphics.Bitmap;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.os.Build;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
@@ -21,14 +33,17 @@ import android.widget.TextView;
 import java.util.Calendar;
 import java.util.Date;
 
-/** Small helpers for building screens in code. */
+/** Look and feel, built in code: colors, cards, tiles, fields and the bottom tabs. */
 final class Ui {
-    static final int BLUE = 0xFF1F6FEB;
-    static final int GREEN = 0xFF1A7F37;
-    static final int ORANGE = 0xFFD9822B;
-    static final int RED = 0xFFCF222E;
-    static final int PURPLE = 0xFF8250DF;
-    static final int CARD = 0x1A888888;
+    static final int NAVY = 0xFF14213D;
+    static final int NAVY_2 = 0xFF1F3160;
+    static final int BLUE = 0xFF2563EB;
+    static final int GREEN = 0xFF16A34A;
+    static final int ORANGE = 0xFFEA8A1A;
+    static final int RED = 0xFFDC2626;
+    static final int PURPLE = 0xFF7C3AED;
+    static final int TEAL = 0xFF0D9488;
+    static final int GRAY = 0xFF6B7280;
 
     static final int REQ_SCAN_VIN = 41;
     static final int REQ_SCAN_LICENSE = 42;
@@ -37,26 +52,81 @@ final class Ui {
     static final int REQ_BACKUP = 45;
     static final int REQ_RESTORE = 46;
     static final int REQ_CSV = 47;
+    static final int REQ_PHOTO_CAMERA = 48;
+    static final int REQ_PHOTO_PICK = 49;
+    static final int REQ_CAMERA_PERMISSION = 50;
 
     private Ui() {}
+
+    // ---------- Colors that follow light and dark mode ----------
+
+    static boolean dark(Context c) {
+        return Build.VERSION.SDK_INT >= 29
+                && (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    static int bg(Context c) { return dark(c) ? 0xFF0B1220 : 0xFFF1F4F9; }
+    static int surface(Context c) { return dark(c) ? 0xFF161F31 : 0xFFFFFFFF; }
+    static int ink(Context c) { return dark(c) ? 0xFFE8EDF5 : 0xFF0F172A; }
+    static int sub(Context c) { return dark(c) ? 0xFF94A3B8 : 0xFF64748B; }
+    static int line(Context c) { return dark(c) ? 0xFF273349 : 0xFFE2E8F0; }
+    static int fieldBg(Context c) { return dark(c) ? 0xFF0F1828 : 0xFFF8FAFC; }
+    static int accent(Context c) { return dark(c) ? 0xFF5B8DEF : BLUE; }
+
+    /** Soft tint of a color for backgrounds. */
+    static int tint(int color, int alpha) {
+        return (color & 0x00FFFFFF) | (alpha << 24);
+    }
+
+    /** Call first in every screen: colors the window, top bar and system bars. */
+    static void setup(Activity a) {
+        Window w = a.getWindow();
+        w.setBackgroundDrawable(new ColorDrawable(bg(a)));
+        w.setStatusBarColor(NAVY);
+        w.setNavigationBarColor(surface(a));
+        if (!dark(a) && Build.VERSION.SDK_INT >= 27) {
+            w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        }
+        ActionBar bar = a.getActionBar();
+        if (bar != null) {
+            bar.setBackgroundDrawable(new ColorDrawable(NAVY));
+            bar.setElevation(0);
+        }
+    }
 
     static int dp(Context c, float v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
     }
 
+    private static int dpSys(float v) {
+        return Math.round(v * Resources.getSystem().getDisplayMetrics().density);
+    }
+
+    // ---------- Text ----------
+
     static TextView text(Context c, String s, float sp, boolean bold) {
         TextView t = new TextView(c);
         t.setText(s);
         t.setTextSize(sp);
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextColor(ink(c));
+        if (bold) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         return t;
     }
 
     static TextView muted(Context c, String s) {
         TextView t = text(c, s, 13, false);
-        t.setAlpha(0.7f);
+        t.setTextColor(sub(c));
+        t.setLineSpacing(0, 1.1f);
         return t;
     }
+
+    static TextView title(Context c, String s) {
+        TextView t = text(c, s, 17, true);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        return t;
+    }
+
+    // ---------- Shapes ----------
 
     static GradientDrawable round(Context c, int color, float radiusDp) {
         GradientDrawable g = new GradientDrawable();
@@ -65,71 +135,99 @@ final class Ui {
         return g;
     }
 
+    static GradientDrawable outlined(Context c, int fill, int stroke, float radiusDp) {
+        GradientDrawable g = round(c, fill, radiusDp);
+        g.setStroke(Math.max(1, dp(c, 1)), stroke);
+        return g;
+    }
+
+    static GradientDrawable oval(int color) {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(color);
+        return g;
+    }
+
+    /** Background that ripples when tapped. */
+    static Drawable pressable(Context c, Drawable content, float radiusDp) {
+        int ripple = dark(c) ? 0x33FFFFFF : 0x1F0F172A;
+        return new RippleDrawable(ColorStateList.valueOf(ripple), content, round(c, 0xFFFFFFFF, radiusDp));
+    }
+
+    // ---------- Layout ----------
+
     static LinearLayout card(Context c) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);
-        int p = dp(c, 14);
-        l.setPadding(p, p, p, p);
-        l.setBackground(round(c, CARD, 14));
+        int p = dp(c, 16);
+        l.setPadding(p, dp(c, 14), p, p);
+        l.setBackground(dark(c) ? outlined(c, surface(c), line(c), 16) : round(c, surface(c), 16));
+        if (!dark(c)) l.setElevation(dp(c, 1.5f));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(c, 12);
         l.setLayoutParams(lp);
         return l;
     }
 
+    /** Card title with an optional link on the right, like "View all". */
+    static LinearLayout cardHead(Context c, String title, String link, View.OnClickListener click) {
+        LinearLayout r = row(c);
+        r.setPadding(dp(c, 4), 0, dp(c, 4), dp(c, 8));
+        r.addView(title(c, title), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        if (link != null) {
+            TextView l = text(c, link, 14, true);
+            l.setTextColor(accent(c));
+            int p = dp(c, 6);
+            l.setPadding(p, p, 0, p);
+            l.setOnClickListener(click);
+            r.addView(l);
+        }
+        return r;
+    }
+
     static LinearLayout row(Context c) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.HORIZONTAL);
         l.setGravity(Gravity.CENTER_VERTICAL);
+        // Children get 4dp on each side, so pull the row out by 4dp to line up with full-width fields.
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = -dp(c, 4);
+        lp.rightMargin = -dp(c, 4);
+        l.setLayoutParams(lp);
         return l;
     }
 
     static LinearLayout.LayoutParams weight(float w) {
-        return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, w);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, w);
+        lp.leftMargin = dpSys(4);
+        lp.rightMargin = dpSys(4);
+        return lp;
     }
 
-    /** A count tile like DealerCenter's dashboard. */
-    static View tile(Context c, String label, int count, int color, View.OnClickListener click) {
-        LinearLayout t = new LinearLayout(c);
-        t.setOrientation(LinearLayout.VERTICAL);
-        t.setGravity(Gravity.CENTER);
-        int p = dp(c, 8);
-        t.setPadding(p, dp(c, 12), p, dp(c, 12));
-        t.setBackground(round(c, (color & 0x00FFFFFF) | 0x22000000, 12));
-        TextView n = text(c, String.valueOf(count), 26, true);
-        n.setTextColor(color);
-        n.setGravity(Gravity.CENTER);
-        TextView l = text(c, label, 12, false);
-        l.setGravity(Gravity.CENTER);
-        t.addView(n);
-        t.addView(l);
-        t.setContentDescription(label + " " + count);
-        t.setOnClickListener(click);
-        LinearLayout.LayoutParams lp = weight(1);
-        int m = dp(c, 4);
-        lp.setMargins(m, m, m, m);
-        t.setLayoutParams(lp);
-        return t;
+    static LinearLayout.LayoutParams wide() {
+        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
-    static Button button(Context c, String label, View.OnClickListener click) {
-        Button b = new Button(c);
-        b.setText(label);
-        b.setAllCaps(false);
-        b.setOnClickListener(click);
-        return b;
+    static View gap(Context c, float dpH) {
+        View v = new View(c);
+        v.setLayoutParams(new LinearLayout.LayoutParams(1, dp(c, dpH)));
+        return v;
     }
 
-    static Button primary(Context c, String label, View.OnClickListener click) {
-        Button b = button(c, label, click);
-        b.setTextColor(0xFFFFFFFF);
-        b.setBackground(round(c, BLUE, 10));
-        return b;
+    static View divider(Context c) {
+        View v = new View(c);
+        v.setBackgroundColor(line(c));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(c, 1)));
+        lp.topMargin = dp(c, 8);
+        lp.bottomMargin = dp(c, 8);
+        v.setLayoutParams(lp);
+        return v;
     }
 
     static ScrollView scroll(Activity a, View content) {
         ScrollView s = new ScrollView(a);
         s.setFillViewport(true);
+        s.setBackgroundColor(bg(a));
         s.addView(content);
         return s;
     }
@@ -143,9 +241,262 @@ final class Ui {
     }
 
     static TextView header(Context c, String s) {
-        TextView t = text(c, s, 15, true);
-        t.setPadding(0, dp(c, 10), 0, dp(c, 6));
+        TextView t = text(c, s.toUpperCase(java.util.Locale.US), 12, true);
+        t.setTextColor(sub(c));
+        t.setLetterSpacing(0.06f);
+        t.setPadding(dp(c, 4), dp(c, 10), 0, dp(c, 8));
         return t;
+    }
+
+    // ---------- Icons, badges, avatars ----------
+
+    static ImageView icon(Context c, int res, int color, float sizeDp) {
+        ImageView i = new ImageView(c);
+        Drawable d = c.getDrawable(res);
+        if (d != null) {
+            d = d.mutate();
+            d.setTint(color);
+        }
+        i.setImageDrawable(d);
+        int s = dp(c, sizeDp);
+        i.setLayoutParams(new LinearLayout.LayoutParams(s, s));
+        return i;
+    }
+
+    /** Icon on a soft circle of its color. */
+    static FrameLayout iconCircle(Context c, int res, int color, float sizeDp) {
+        FrameLayout f = new FrameLayout(c);
+        f.setBackground(oval(tint(color, dark(c) ? 0x40 : 0x1F)));
+        ImageView i = icon(c, res, color, sizeDp * 0.55f);
+        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(dp(c, sizeDp * 0.55f), dp(c, sizeDp * 0.55f), Gravity.CENTER);
+        f.addView(i, ip);
+        int s = dp(c, sizeDp);
+        f.setLayoutParams(new LinearLayout.LayoutParams(s, s));
+        return f;
+    }
+
+    static TextView badge(Context c, String s, int color) {
+        TextView b = text(c, s, 12, true);
+        b.setTextColor(dark(c) ? lighten(color) : color);
+        int ph = dp(c, 9), pv = dp(c, 3);
+        b.setPadding(ph, pv, ph, pv);
+        b.setBackground(round(c, tint(color, dark(c) ? 0x3A : 0x1C), 20));
+        b.setMaxLines(2);
+        return b;
+    }
+
+    static int lighten(int color) {
+        int r = (color >> 16) & 0xFF, g = (color >> 8) & 0xFF, b = color & 0xFF;
+        r = r + (255 - r) * 2 / 5;
+        g = g + (255 - g) * 2 / 5;
+        b = b + (255 - b) * 2 / 5;
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
+    static int darken(int color) {
+        int r = (color >> 16) & 0xFF, g = (color >> 8) & 0xFF, b = color & 0xFF;
+        return 0xFF000000 | ((r * 6 / 10) << 16) | ((g * 6 / 10) << 8) | (b * 6 / 10);
+    }
+
+    private static final int[] AVATAR = {BLUE, TEAL, PURPLE, ORANGE, GREEN, 0xFFDB2777, 0xFF0891B2};
+
+    static TextView avatar(Context c, String name, float sizeDp) {
+        String n = name == null ? "" : name.trim();
+        StringBuilder ini = new StringBuilder();
+        for (String part : n.split("\\s+")) {
+            if (!part.isEmpty() && ini.length() < 2 && Character.isLetterOrDigit(part.charAt(0))) ini.append(Character.toUpperCase(part.charAt(0)));
+        }
+        TextView t = text(c, ini.length() == 0 ? "?" : ini.toString(), sizeDp * 0.38f, true);
+        t.setTextColor(0xFFFFFFFF);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(oval(AVATAR[(n.hashCode() & 0x7FFFFFFF) % AVATAR.length]));
+        int s = dp(c, sizeDp);
+        t.setLayoutParams(new LinearLayout.LayoutParams(s, s));
+        return t;
+    }
+
+    /** Rounded photo, or a car icon when there isn't one. */
+    static View photo(Context c, String file, float wDp, float hDp) {
+        int w = dp(c, wDp), h = dp(c, hDp);
+        Bitmap bm = Fmt.empty(file) ? null : Photos.thumb(c, file, Math.max(w, h));
+        if (bm == null) {
+            FrameLayout f = new FrameLayout(c);
+            f.setBackground(round(c, tint(BLUE, dark(c) ? 0x33 : 0x14), 12));
+            float s = Math.min(wDp, hDp) * 0.5f;
+            ImageView i = icon(c, R.drawable.ic_car, tint(accent(c), 0xB0), s);
+            f.addView(i, new FrameLayout.LayoutParams(dp(c, s), dp(c, s), Gravity.CENTER));
+            f.setLayoutParams(new LinearLayout.LayoutParams(w, h));
+            return f;
+        }
+        ImageView i = new ImageView(c);
+        i.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        i.setImageBitmap(bm);
+        i.setBackground(round(c, 0xFF000000, 12));
+        i.setClipToOutline(true);
+        i.setLayoutParams(new LinearLayout.LayoutParams(w, h));
+        return i;
+    }
+
+    // ---------- Dashboard tiles ----------
+
+    /** A count tile like DealerCenter's dashboard. Screen readers and tests read "label count". */
+    static View tile(Context c, String label, int count, int color, View.OnClickListener click) {
+        return tile(c, label, count, color, 0, click);
+    }
+
+    static View tile(Context c, String label, int count, int color, int iconRes, View.OnClickListener click) {
+        LinearLayout t = new LinearLayout(c);
+        t.setOrientation(LinearLayout.VERTICAL);
+        int p = dp(c, 10);
+        t.setPadding(p, p, p, dp(c, 12));
+        t.setBackground(pressable(c, round(c, tint(color, dark(c) ? 0x26 : 0x12), 14), 14));
+        if (iconRes != 0) t.addView(iconCircle(c, iconRes, dark(c) ? lighten(color) : color, 30));
+        TextView n = text(c, String.valueOf(count), 24, true);
+        n.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        n.setTextColor(count > 0 ? (dark(c) ? lighten(color) : color) : sub(c));
+        n.setPadding(0, dp(c, 6), 0, 0);
+        TextView l = text(c, label, 12, false);
+        l.setTextColor(sub(c));
+        l.setMaxLines(2);
+        t.addView(n);
+        t.addView(l);
+        t.setContentDescription(label + " " + count);
+        t.setOnClickListener(click);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+        int m = dp(c, 4);
+        lp.setMargins(m, m, m, m);
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    // ---------- Buttons ----------
+
+    static Button button(Context c, String label, View.OnClickListener click) {
+        Button b = new Button(c);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(15);
+        b.setTextColor(ink(c));
+        b.setStateListAnimator(null);
+        b.setMinHeight(dp(c, 46));
+        b.setMinimumHeight(dp(c, 46));
+        int ph = dp(c, 14);
+        b.setPadding(ph, 0, ph, 0);
+        b.setBackground(pressable(c, outlined(c, surface(c), line(c), 12), 12));
+        b.setOnClickListener(click);
+        LinearLayout.LayoutParams lp = wide();
+        lp.topMargin = dp(c, 8);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    static Button primary(Context c, String label, View.OnClickListener click) {
+        Button b = button(c, label, click);
+        b.setTextColor(0xFFFFFFFF);
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        b.setBackground(pressable(c, round(c, accent(c), 12), 12));
+        return b;
+    }
+
+    /** Outlined button with an icon to the left of its label. */
+    static Button iconButton(Context c, String label, int iconRes, View.OnClickListener click) {
+        Button b = button(c, label, click);
+        Drawable d = c.getDrawable(iconRes);
+        if (d != null) {
+            d = d.mutate();
+            d.setTint(accent(c));
+            int s = dp(c, 18);
+            d.setBounds(0, 0, s, s);
+            b.setCompoundDrawables(d, null, null, null);
+            b.setCompoundDrawablePadding(dp(c, 8));
+        }
+        return b;
+    }
+
+    /** A highlighted note, like the attorney-review reminder. */
+    static TextView callout(Context c, String s, int color) {
+        TextView t = text(c, s, 13, false);
+        t.setTextColor(dark(c) ? lighten(color) : darken(color));
+        int p = dp(c, 12);
+        t.setPadding(p, dp(c, 10), p, dp(c, 10));
+        t.setBackground(round(c, tint(color, dark(c) ? 0x2E : 0x18), 12));
+        t.setLineSpacing(0, 1.1f);
+        LinearLayout.LayoutParams lp = wide();
+        lp.topMargin = dp(c, 4);
+        lp.bottomMargin = dp(c, 6);
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    // ---------- Bottom tabs ----------
+
+    static final String TAB_HOME = "home", TAB_SETTINGS = "settings";
+
+    /** Wraps a screen with the bottom tabs: Home, Inventory, Deals, Customers, Settings. */
+    static LinearLayout withTabs(final Activity a, View content, final String current) {
+        LinearLayout root = new LinearLayout(a);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(bg(a));
+        root.addView(content, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        View top = new View(a);
+        top.setBackgroundColor(line(a));
+        root.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(a, 1))));
+        LinearLayout bar = new LinearLayout(a);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setBackgroundColor(surface(a));
+        bar.setPadding(0, dp(a, 6), 0, dp(a, 6));
+        String[][] tabs = {
+                {TAB_HOME, "Home"}, {"vehicles", "Inventory"}, {"deals", "Deals"}, {"customers", "Customers"}, {TAB_SETTINGS, "Settings"}};
+        int[] icons = {R.drawable.ic_home, R.drawable.ic_car, R.drawable.ic_doc, R.drawable.ic_person, R.drawable.ic_settings};
+        for (int i = 0; i < tabs.length; i++) {
+            final String key = tabs[i][0];
+            boolean on = key.equals(current);
+            int color = on ? accent(a) : sub(a);
+            LinearLayout t = new LinearLayout(a);
+            t.setOrientation(LinearLayout.VERTICAL);
+            t.setGravity(Gravity.CENTER_HORIZONTAL);
+            t.setPadding(0, dp(a, 4), 0, dp(a, 2));
+            t.setBackground(pressable(a, new ColorDrawable(0x00000000), 12));
+            FrameLayout pill = new FrameLayout(a);
+            if (on) pill.setBackground(round(a, tint(accent(a), dark(a) ? 0x38 : 0x1C), 14));
+            ImageView ic = icon(a, icons[i], color, 22);
+            pill.addView(ic, new FrameLayout.LayoutParams(dp(a, 22), dp(a, 22), Gravity.CENTER));
+            t.addView(pill, new LinearLayout.LayoutParams(dp(a, 52), dp(a, 28)));
+            TextView l = text(a, tabs[i][1], 11, on);
+            l.setTextColor(color);
+            l.setPadding(0, dp(a, 2), 0, 0);
+            t.addView(l);
+            t.setContentDescription(tabs[i][1] + " tab");
+            t.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    goTab(a, key, current);
+                }
+            });
+            bar.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        }
+        root.addView(bar);
+        return root;
+    }
+
+    static void goTab(Activity a, String key, String current) {
+        if (key.equals(current)) return;
+        if (TAB_SETTINGS.equals(key)) {
+            a.startActivity(new Intent(a, SettingsActivity.class));
+            return;
+        }
+        Intent i;
+        if (TAB_HOME.equals(key)) {
+            i = new Intent(a, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        } else {
+            i = new Intent(a, ListActivity.class).putExtra("mode", key);
+        }
+        a.startActivity(i);
+        a.overridePendingTransition(0, 0);
+        if (!(a instanceof MainActivity)) {
+            a.finish();
+            a.overridePendingTransition(0, 0);
+        }
     }
 
     // ---------- Form fields ----------
@@ -159,28 +510,48 @@ final class Ui {
     static final int EMAIL = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
     static final int MULTI = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
 
+    private static void addToParent(ViewGroup parent, View box) {
+        boolean horizontal = parent instanceof LinearLayout && ((LinearLayout) parent).getOrientation() == LinearLayout.HORIZONTAL;
+        parent.addView(box, horizontal ? weight(1) : wide());
+    }
+
+    private static TextView fieldLabel(Context c, String label) {
+        TextView l = text(c, label, 12, true);
+        l.setTextColor(sub(c));
+        l.setPadding(dp(c, 2), 0, 0, dp(c, 4));
+        return l;
+    }
+
+    static void styleInput(Context c, EditText e) {
+        e.setTextColor(ink(c));
+        e.setHintTextColor(tint(sub(c), 0x99));
+        e.setTextSize(15);
+        e.setBackground(outlined(c, fieldBg(c), line(c), 10));
+        int ph = dp(c, 12), pv = dp(c, 11);
+        e.setPadding(ph, pv, ph, pv);
+    }
+
     /** Label above an input. Returns the input. */
     static EditText field(ViewGroup parent, String label, String value, int type) {
         Context c = parent.getContext();
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(0, dp(c, 4), 0, 0);
-        TextView l = muted(c, label);
+        box.setPadding(0, dp(c, 10), 0, 0);
         EditText e = new EditText(c);
         e.setInputType(type);
         e.setText(value == null ? "" : value);
         e.setHint(label);
         e.setContentDescription(label);
+        styleInput(c, e);
         if (type == MULTI) {
             e.setMinLines(2);
             e.setGravity(Gravity.TOP | Gravity.START);
         } else {
             e.setSingleLine(true);
         }
-        box.addView(l);
+        box.addView(fieldLabel(c, label));
         box.addView(e);
-        parent.addView(box, parent instanceof LinearLayout && ((LinearLayout) parent).getOrientation() == LinearLayout.HORIZONTAL
-                ? weight(1) : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        addToParent(parent, box);
         return e;
     }
 
@@ -193,6 +564,15 @@ final class Ui {
         final EditText e = field(parent, label, value, InputType.TYPE_NULL);
         e.setFocusable(false);
         e.setHint("Tap to pick");
+        Context c = parent.getContext();
+        Drawable d = c.getDrawable(R.drawable.ic_calendar);
+        if (d != null) {
+            d = d.mutate();
+            d.setTint(sub(c));
+            int s = dp(c, 18);
+            d.setBounds(0, 0, s, s);
+            e.setCompoundDrawables(null, null, d, null);
+        }
         e.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -221,17 +601,19 @@ final class Ui {
         Context c = parent.getContext();
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(0, dp(c, 4), 0, 0);
-        box.addView(muted(c, label));
+        box.setPadding(0, dp(c, 10), 0, 0);
+        box.addView(fieldLabel(c, label));
+        FrameLayout frame = new FrameLayout(c);
+        frame.setBackground(outlined(c, fieldBg(c), line(c), 10));
         Spinner s = new Spinner(c);
         ArrayAdapter<String> a = new ArrayAdapter<>(c, android.R.layout.simple_spinner_item, labels);
         a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         s.setAdapter(a);
         s.setSelection(Math.max(0, selected));
         s.setContentDescription(label);
-        box.addView(s);
-        parent.addView(box, parent instanceof LinearLayout && ((LinearLayout) parent).getOrientation() == LinearLayout.HORIZONTAL
-                ? weight(1) : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        frame.addView(s, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 46)));
+        box.addView(frame);
+        addToParent(parent, box);
         return s;
     }
 
@@ -277,8 +659,17 @@ final class Ui {
     static final String[] DEAL_TYPE_L = {"Cash", "BHPH (in-house)", "Outside finance"};
     static final String[] STAGE = {"pending", "in_transit", "sold", "cancelled"};
     static final String[] STAGE_L = {"Pending", "Contract in transit", "Sold / funded", "Cancelled"};
+    static final String[] WARRANTY = {"as_is", "implied"};
+    static final String[] WARRANTY_L = {"As is, no dealer warranty", "Implied warranties only"};
 
     static String label(String[] keys, String[] labels, String key) {
         return labels[indexOf(keys, key)];
+    }
+
+    static int stageColor(String stage) {
+        if ("sold".equals(stage)) return GREEN;
+        if ("in_transit".equals(stage)) return PURPLE;
+        if ("cancelled".equals(stage)) return GRAY;
+        return BLUE;
     }
 }

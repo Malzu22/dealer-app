@@ -9,7 +9,9 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.Button;
 import android.widget.EditText;
@@ -18,6 +20,7 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
 import java.util.List;
 import java.util.Locale;
 
@@ -34,7 +37,9 @@ public class DealActivity extends Activity {
     private EditText dealNo, date, lender, price, docFee, taxRate, titleFees, service, gap, other;
     private EditText tradeDesc, tradeAllow, tradePayoff, down, apr, term, fixedPay, firstDue, notes;
     private LinearLayout financeBox;
-    private TextView result;
+    private TextView result, sumLabel, sumBig, sumLine;
+    private LinearLayout docsList;
+    private String docsType = "";
     private Finance.Result last;
     private String originalStage;
     private long originalVehicle;
@@ -42,6 +47,7 @@ public class DealActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Ui.setup(this);
         db = Db.get(this);
         prefs = new Prefs(this);
         long id = getIntent().getLongExtra("id", 0);
@@ -68,8 +74,28 @@ public class DealActivity extends Activity {
 
         LinearLayout page = Ui.page(this);
 
+        // Navy summary with the number that matters
+        LinearLayout sum = new LinearLayout(this);
+        sum.setOrientation(LinearLayout.VERTICAL);
+        int sp = Ui.dp(this, 18);
+        sum.setPadding(sp, Ui.dp(this, 14), sp, Ui.dp(this, 16));
+        sum.setBackground(Ui.round(this, Ui.NAVY, 18));
+        sumLabel = Ui.text(this, "", 13, false);
+        sumLabel.setTextColor(0xB3FFFFFF);
+        sumBig = Ui.text(this, "", 30, true);
+        sumBig.setTextColor(0xFFFFFFFF);
+        sumBig.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+        sumLine = Ui.text(this, "", 13, false);
+        sumLine.setTextColor(0xD9FFFFFF);
+        sum.addView(sumLabel);
+        sum.addView(sumBig);
+        sum.addView(sumLine);
+        LinearLayout.LayoutParams slp = Ui.wide();
+        slp.bottomMargin = Ui.dp(this, 12);
+        page.addView(sum, slp);
+
         LinearLayout who = Ui.card(this);
-        who.addView(Ui.text(this, "Buyer and car", 16, true));
+        who.addView(Ui.cardHead(this, "Buyer and car", null, null));
         pickCustomer = Ui.button(this, "", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -99,7 +125,7 @@ public class DealActivity extends Activity {
         page.addView(who);
 
         LinearLayout desk = Ui.card(this);
-        desk.addView(Ui.text(this, "Desk the deal", 16, true));
+        desk.addView(Ui.cardHead(this, "Desk the deal", null, null));
         LinearLayout p1 = Ui.row(this);
         price = Ui.field(p1, "Sale price", Ui.money(d.price), Ui.MONEY);
         docFee = Ui.field(p1, "Doc fee", Ui.money(d.docFee), Ui.MONEY);
@@ -145,7 +171,28 @@ public class DealActivity extends Activity {
         }));
         page.addView(desk);
 
-        notes = Ui.field(page, "Deal notes", d.notes, Ui.MULTI);
+        LinearLayout noteCard = Ui.card(this);
+        noteCard.addView(Ui.cardHead(this, "Notes", null, null));
+        notes = Ui.field(noteCard, "Deal notes", d.notes, Ui.MULTI);
+        page.addView(noteCard);
+
+        // Documents filled from this deal
+        LinearLayout docs = Ui.card(this);
+        docs.addView(Ui.cardHead(this, "Documents", null, null));
+        docs.addView(Ui.callout(this, "Have your attorney or lender check the contract wording before customers sign. Signature lines are left blank for the people signing.", Ui.ORANGE));
+        docsList = new LinearLayout(this);
+        docsList.setOrientation(LinearLayout.VERTICAL);
+        docs.addView(docsList);
+        docs.addView(Ui.primary(this, "Deal packet", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openDoc(Docs.PACKET);
+            }
+        }));
+        TextView packetNote = Ui.muted(this, "Buyers Guide, bill of sale and odometer statement in one PDF, plus the contract and schedule on BHPH deals.");
+        packetNote.setPadding(Ui.dp(this, 2), Ui.dp(this, 6), 0, 0);
+        docs.addView(packetNote);
+        page.addView(docs);
 
         LinearLayout actions = Ui.row(this);
         actions.addView(Ui.primary(this, "Save deal", new View.OnClickListener() {
@@ -238,6 +285,65 @@ public class DealActivity extends Activity {
             s.append("Front gross on the car: ").append(Fmt.money0(gross));
         }
         result.setText(s.toString().trim());
+
+        String t = Ui.DEAL_TYPE[type.getSelectedItemPosition()];
+        if (in.financed && r.amountFinanced > 0) {
+            sumLabel.setText("Payment  \u00B7  " + Ui.label(Ui.DEAL_TYPE, Ui.DEAL_TYPE_L, t));
+            sumBig.setText(Fmt.money(r.payment));
+            sumLine.setText(Finance.freqLabel(in.frequency) + " \u00D7 " + r.term + "  \u00B7  " + Fmt.num(in.apr) + "% APR  \u00B7  financed " + Fmt.money0(r.amountFinanced));
+        } else {
+            sumLabel.setText("Due at signing  \u00B7  " + Ui.label(Ui.DEAL_TYPE, Ui.DEAL_TYPE_L, t));
+            sumBig.setText(Fmt.money(Math.max(0, r.amountFinanced)));
+            sumLine.setText("Total cash price " + Fmt.money0(r.totalCashPrice) + "  \u00B7  down " + Fmt.money0(r.totalDown));
+        }
+        if (vehicle != null) sumLine.append("\nFront gross " + Fmt.money0(in.cashPrice - vehicle.cost - vehicle.recon) + " on #" + vehicle.stock + " " + vehicle.name());
+        if (!t.equals(docsType)) renderDocs(t);
+    }
+
+    private void renderDocs(String t) {
+        docsType = t;
+        docsList.removeAllViews();
+        Db.Deal probe = new Db.Deal();
+        probe.type = t;
+        boolean first = true;
+        for (final String[] doc : Docs.forDeal(probe)) {
+            if (!first) docsList.addView(Ui.divider(this));
+            first = false;
+            LinearLayout r = Ui.row(this);
+            r.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
+            boolean internal = Docs.RECAP.equals(doc[0]) || Docs.TITLE_WORKSHEET.equals(doc[0]);
+            r.addView(Ui.iconCircle(this, internal ? R.drawable.ic_trend : R.drawable.ic_doc, internal ? Ui.GRAY : Ui.accent(this), 38));
+            LinearLayout tx = new LinearLayout(this);
+            tx.setOrientation(LinearLayout.VERTICAL);
+            tx.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 6), 0);
+            tx.addView(Ui.text(this, doc[1], 15, true));
+            TextView dd = Ui.muted(this, doc[2]);
+            dd.setTextSize(12.5f);
+            tx.addView(dd);
+            r.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            r.addView(Ui.icon(this, R.drawable.ic_chevron, Ui.sub(this), 20));
+            r.setBackground(Ui.pressable(this, Ui.round(this, 0x00000000, 10), 10));
+            r.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    openDoc(doc[0]);
+                }
+            });
+            docsList.addView(r);
+        }
+    }
+
+    /** Saves the deal, then makes the PDF from the saved records and opens it. */
+    private void openDoc(String key) {
+        if (!persist()) return;
+        try {
+            Db.Vehicle v = db.vehicle(vehicle.id);
+            Db.Customer c = db.customer(customer.id);
+            File f = Docs.make(this, key, d, v, c, prefs);
+            DocViewActivity.open(this, f, Docs.fileTitle(key) + " \u00B7 Deal #" + d.dealNo);
+        } catch (Exception e) {
+            Toast.makeText(this, "Couldn't make the document: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
 
     private void showSchedule() {
@@ -285,14 +391,21 @@ public class DealActivity extends Activity {
     }
 
     private void save() {
+        if (!persist()) return;
+        Toast.makeText(this, "Deal #" + d.dealNo + " saved", Toast.LENGTH_SHORT).show();
+        finish();
+    }
+
+    /** Saves without leaving the screen. Returns false (with a message) when something is missing. */
+    private boolean persist() {
         if (customer == null || vehicle == null) {
             Toast.makeText(this, "Pick the buyer and the car first.", Toast.LENGTH_LONG).show();
-            return;
+            return false;
         }
         String newStage = Ui.STAGE[stage.getSelectedItemPosition()];
         if (!"cancelled".equals(newStage) && "sold".equals(vehicle.status) && vehicle.id != originalVehicle) {
             Toast.makeText(this, "That car is already sold. Pick another car.", Toast.LENGTH_LONG).show();
-            return;
+            return false;
         }
         Finance.Input in = input();
         Finance.Result r = Finance.desk(in);
@@ -325,8 +438,11 @@ public class DealActivity extends Activity {
         d.notes = Ui.str(notes);
         db.save(d);
         syncStatuses();
-        Toast.makeText(this, "Deal #" + d.dealNo + " saved", Toast.LENGTH_SHORT).show();
-        finish();
+        originalStage = d.stage;
+        originalVehicle = vehicle.id;
+        setTitle("Deal #" + d.dealNo);
+        invalidateOptionsMenu();
+        return true;
     }
 
     /** Keep the car and buyer in step with the deal's stage. */

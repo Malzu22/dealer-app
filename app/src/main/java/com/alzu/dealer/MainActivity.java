@@ -2,34 +2,46 @@ package com.alzu.dealer;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Typeface;
+import android.net.Uri;
 import android.os.Bundle;
-import android.view.Menu;
-import android.view.MenuItem;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
-/** Dashboard: the same counts DealerCenter shows on its home screen. */
+/** Home: this month's numbers, quick actions and the same counts DealerCenter shows on its dashboard. */
 public class MainActivity extends Activity {
 
     private Db db;
     private Prefs prefs;
     private LinearLayout page;
+    private ScrollView scroll;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Ui.setup(this);
         db = Db.get(this);
         prefs = new Prefs(this);
         // Test builds and first-time tours can ask for sample cars. Only when the app is empty.
         if (getIntent() != null && getIntent().getBooleanExtra("sample_data", false)
                 && db.allVehicles().isEmpty() && db.allCustomers().isEmpty()) {
-            Sample.load(db, prefs);
+            Sample.load(this, db, prefs);
         }
-        page = Ui.page(this);
-        setContentView(Ui.scroll(this, page));
+        page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        scroll = Ui.scroll(this, page);
+        setContentView(Ui.withTabs(this, scroll, Ui.TAB_HOME));
     }
 
     @Override
@@ -43,104 +55,214 @@ public class MainActivity extends Activity {
         page.removeAllViews();
         final Db.Counts k = db.counts(prefs.attentionDays());
 
-        // Quick add
+        // Navy hero with this month's numbers
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setBackgroundColor(Ui.NAVY);
+        int hp = Ui.dp(this, 18);
+        hero.setPadding(hp, Ui.dp(this, 6), hp, Ui.dp(this, 46));
+        TextView date = Ui.text(this, new SimpleDateFormat("EEEE, MMMM d", Locale.US).format(new Date()), 13, false);
+        date.setTextColor(0xB3FFFFFF);
+        hero.addView(date);
+        TextView month = Ui.text(this, "This month", 22, true);
+        month.setTextColor(0xFFFFFFFF);
+        month.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 12));
+        hero.addView(month);
+        LinearLayout stats = new LinearLayout(this);
+        stats.setOrientation(LinearLayout.HORIZONTAL);
+        stats.addView(stat("Sold", String.valueOf(k.soldThisMonth)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        stats.addView(stat("Front gross", Fmt.money0(db.frontGrossSince(Fmt.monthStart()))), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f));
+        stats.addView(stat("In stock", String.valueOf(k.active)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        hero.addView(stats);
+        page.addView(hero);
+
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(this, 14);
+        body.setPadding(p, 0, p, Ui.dp(this, 24));
+        LinearLayout.LayoutParams blp = Ui.wide();
+        blp.topMargin = -Ui.dp(this, 32);
+        page.addView(body, blp);
+
+        // Quick actions card, overlapping the hero
+        LinearLayout quickCard = Ui.card(this);
         LinearLayout quick = Ui.row(this);
-        quick.addView(Ui.primary(this, "+ Car", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(MainActivity.this, VehicleActivity.class));
-            }
-        }), Ui.weight(1));
-        quick.addView(gap());
-        quick.addView(Ui.primary(this, "+ Customer", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(MainActivity.this, CustomerActivity.class));
-            }
-        }), Ui.weight(1));
-        quick.addView(gap());
-        quick.addView(Ui.primary(this, "+ Deal", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(MainActivity.this, DealActivity.class));
-            }
-        }), Ui.weight(1));
-        page.addView(quick);
-        page.addView(space(12));
+        quick.addView(quick("+ Car", R.drawable.ic_car, Ui.BLUE, VehicleActivity.class), Ui.weight(1));
+        quick.addView(quick("+ Customer", R.drawable.ic_person, Ui.TEAL, CustomerActivity.class), Ui.weight(1));
+        quick.addView(quick("+ Deal", R.drawable.ic_doc, Ui.PURPLE, DealActivity.class), Ui.weight(1));
+        quickCard.addView(quick);
+        body.addView(quickCard);
+
+        boolean empty = db.allVehicles().isEmpty() && db.allCustomers().isEmpty();
+        if (empty) {
+            LinearLayout e = Ui.card(this);
+            LinearLayout r = Ui.row(this);
+            r.addView(Ui.iconCircle(this, R.drawable.ic_car, Ui.accent(this), 44));
+            LinearLayout tx = new LinearLayout(this);
+            tx.setOrientation(LinearLayout.VERTICAL);
+            tx.setPadding(Ui.dp(this, 12), 0, 0, 0);
+            tx.addView(Ui.text(this, "Start by adding a car", 16, true));
+            tx.addView(Ui.muted(this, "Scan or type a VIN and the car's details fill in. Everything you add stays on this phone. Settings has backup and a sample lot to try the app."));
+            r.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            e.addView(r);
+            body.addView(e);
+        }
 
         // Deals
-        LinearLayout deals = section("Deals", "deals", "open");
+        LinearLayout deals = Ui.card(this);
+        deals.addView(Ui.cardHead(this, "Deals", "View all", open("deals", "open")));
         LinearLayout dr = Ui.row(this);
-        dr.addView(Ui.tile(this, "Pending deals", k.pendingDeals, Ui.BLUE, open("deals", "pending")));
-        dr.addView(Ui.tile(this, "Contracts in transit", k.inTransit, Ui.PURPLE, open("deals", "in_transit")));
-        dr.addView(Ui.tile(this, "Sold this month", k.soldThisMonth, Ui.GREEN, open("deals", "sold_month")));
+        dr.addView(Ui.tile(this, "Pending deals", k.pendingDeals, Ui.BLUE, R.drawable.ic_doc, open("deals", "pending")));
+        dr.addView(Ui.tile(this, "Contracts in transit", k.inTransit, Ui.PURPLE, R.drawable.ic_truck, open("deals", "in_transit")));
+        dr.addView(Ui.tile(this, "Sold this month", k.soldThisMonth, Ui.GREEN, R.drawable.ic_check, open("deals", "sold_month")));
         deals.addView(dr);
-        page.addView(deals);
+        body.addView(deals);
 
         // Inventory
-        LinearLayout inv = section("Inventory", "vehicles", "active");
+        LinearLayout inv = Ui.card(this);
+        inv.addView(Ui.cardHead(this, "Inventory", "View all", open("vehicles", "active")));
         LinearLayout ir = Ui.row(this);
-        ir.addView(Ui.tile(this, "Active cars", k.active, Ui.BLUE, open("vehicles", "active")));
-        ir.addView(Ui.tile(this, "Need attention", k.attention, Ui.ORANGE, open("vehicles", "attention")));
-        ir.addView(Ui.tile(this, "Missing titles", k.missingTitles, Ui.RED, open("vehicles", "missing_title")));
+        ir.addView(Ui.tile(this, "Active cars", k.active, Ui.BLUE, R.drawable.ic_car, open("vehicles", "active")));
+        ir.addView(Ui.tile(this, "Need attention", k.attention, Ui.ORANGE, R.drawable.ic_warning, open("vehicles", "attention")));
+        ir.addView(Ui.tile(this, "Missing titles", k.missingTitles, Ui.RED, R.drawable.ic_doc, open("vehicles", "missing_title")));
         inv.addView(ir);
-        page.addView(inv);
+        List<Db.Vehicle> newest = db.vehicles("status<>'sold'", null, "id DESC");
+        if (!newest.isEmpty()) {
+            inv.addView(Ui.header(this, "Newest on the lot"));
+            HorizontalScrollView hs = new HorizontalScrollView(this);
+            hs.setHorizontalScrollBarEnabled(false);
+            LinearLayout strip = new LinearLayout(this);
+            strip.setOrientation(LinearLayout.HORIZONTAL);
+            int shown = 0;
+            for (final Db.Vehicle v : newest) {
+                if (shown++ >= 8) break;
+                strip.addView(carCard(v));
+            }
+            hs.addView(strip);
+            inv.addView(hs);
+        }
+        body.addView(inv);
 
         // Customers
-        LinearLayout cust = section("Customers", "customers", "all");
+        LinearLayout cust = Ui.card(this);
+        cust.addView(Ui.cardHead(this, "Customers", "View all", open("customers", "all")));
         LinearLayout cr = Ui.row(this);
-        cr.addView(Ui.tile(this, "Follow-ups due", k.followUpsDue, Ui.BLUE, open("customers", "due")));
-        cr.addView(Ui.tile(this, "Overdue", k.overdue, Ui.RED, open("customers", "overdue")));
-        cr.addView(Ui.tile(this, "Open leads", k.leads, Ui.GREEN, open("customers", "leads")));
+        cr.addView(Ui.tile(this, "Follow-ups due", k.followUpsDue, Ui.BLUE, R.drawable.ic_calendar, open("customers", "due")));
+        cr.addView(Ui.tile(this, "Overdue", k.overdue, Ui.RED, R.drawable.ic_clock, open("customers", "overdue")));
+        cr.addView(Ui.tile(this, "Open leads", k.leads, Ui.GREEN, R.drawable.ic_person, open("customers", "leads")));
         cust.addView(cr);
-        page.addView(cust);
+        body.addView(cust);
 
         // Today's follow-ups, right on the dashboard
         List<Db.Customer> due = db.customers("follow_up<>'' AND follow_up IS NOT NULL AND follow_up<=?",
                 new String[]{Fmt.today()}, "follow_up, last COLLATE NOCASE");
         if (!due.isEmpty()) {
             LinearLayout fu = Ui.card(this);
-            fu.addView(Ui.text(this, "Call today", 16, true));
+            fu.addView(Ui.cardHead(this, "Call today", due.size() > 5 ? "See all " + due.size() : null, open("customers", "due")));
             int shown = 0;
             for (final Db.Customer c : due) {
                 if (shown++ >= 5) break;
-                TextView t = Ui.text(this, c.name() + "  ·  " + (c.followUp.compareTo(Fmt.today()) < 0 ? "overdue since " + Fmt.nice(c.followUp) : "today")
-                        + (Fmt.empty(c.followUpNote) ? "" : "\n" + c.followUpNote), 14, false);
-                t.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
-                t.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        startActivity(new Intent(MainActivity.this, CustomerActivity.class).putExtra("id", c.id));
-                    }
-                });
-                fu.addView(t);
+                if (shown > 1) fu.addView(Ui.divider(this));
+                fu.addView(callRow(c));
             }
-            if (due.size() > 5) fu.addView(Ui.button(this, "See all " + due.size(), open("customers", "due")));
-            page.addView(fu);
-        }
-
-        if (db.allVehicles().isEmpty() && db.allCustomers().isEmpty()) {
-            LinearLayout empty = Ui.card(this);
-            empty.addView(Ui.text(this, "Start by adding a car", 16, true));
-            empty.addView(Ui.muted(this, "Scan or type a VIN and the car's details fill in. Everything you add stays on this phone. Settings has backup and a sample lot to try the app."));
-            page.addView(empty);
+            body.addView(fu);
         }
 
         String last = prefs.lastBackup();
-        page.addView(Ui.muted(this, Fmt.empty(last) ? "No backup saved yet. Settings > Save backup." : "Last backup: " + last));
+        TextView lb = Ui.muted(this, Fmt.empty(last) ? "No backup saved yet. Settings > Save backup." : "Last backup: " + last);
+        lb.setGravity(Gravity.CENTER);
+        lb.setPadding(0, Ui.dp(this, 4), 0, 0);
+        body.addView(lb);
     }
 
-    private LinearLayout section(String title, final String mode, final String filter) {
-        LinearLayout card = Ui.card(this);
-        LinearLayout head = Ui.row(this);
-        TextView t = Ui.text(this, title, 17, true);
-        head.addView(t, Ui.weight(1));
-        TextView all = Ui.text(this, "View all ›", 14, false);
-        all.setTextColor(Ui.BLUE);
-        all.setOnClickListener(open(mode, filter));
-        head.addView(all);
-        card.addView(head);
-        return card;
+    private View stat(String label, String value) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        TextView v = Ui.text(this, value, 22, true);
+        v.setTextColor(0xFFFFFFFF);
+        v.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        v.setSingleLine(true);
+        TextView t = Ui.text(this, label, 12, false);
+        t.setTextColor(0xB3FFFFFF);
+        l.addView(v);
+        l.addView(t);
+        l.setContentDescription(label + " " + value);
+        return l;
+    }
+
+    private View quick(String label, int icon, int color, final Class<?> target) {
+        LinearLayout q = new LinearLayout(this);
+        q.setOrientation(LinearLayout.VERTICAL);
+        q.setGravity(Gravity.CENTER_HORIZONTAL);
+        int p = Ui.dp(this, 8);
+        q.setPadding(p, p, p, p);
+        q.setBackground(Ui.pressable(this, Ui.round(this, 0x00000000, 12), 12));
+        q.addView(Ui.iconCircle(this, icon, Ui.dark(this) ? Ui.lighten(color) : color, 44));
+        TextView t = Ui.text(this, label, 13, true);
+        t.setPadding(0, Ui.dp(this, 6), 0, 0);
+        t.setGravity(Gravity.CENTER);
+        q.addView(t);
+        q.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this, target));
+            }
+        });
+        return q;
+    }
+
+    private View carCard(final Db.Vehicle v) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.addView(Ui.photo(this, v.mainPhoto(), 150, 100));
+        TextView n = Ui.text(this, (v.year > 0 ? v.year + " " : "") + Fmt.nz(v.make) + " " + Fmt.nz(v.model), 13, true);
+        n.setSingleLine(true);
+        n.setPadding(0, Ui.dp(this, 6), 0, 0);
+        c.addView(n, new LinearLayout.LayoutParams(Ui.dp(this, 150), ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView pr = Ui.text(this, v.price > 0 ? Fmt.money0(v.price) : "No price", 13, false);
+        pr.setTextColor(v.price > 0 ? Ui.accent(this) : Ui.ORANGE);
+        c.addView(pr);
+        c.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View x) {
+                startActivity(new Intent(MainActivity.this, VehicleActivity.class).putExtra("id", v.id));
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = Ui.dp(this, 12);
+        c.setLayoutParams(lp);
+        return c;
+    }
+
+    private View callRow(final Db.Customer c) {
+        LinearLayout r = Ui.row(this);
+        r.setPadding(Ui.dp(this, 4), Ui.dp(this, 2), Ui.dp(this, 4), Ui.dp(this, 2));
+        r.addView(Ui.avatar(this, c.name(), 40));
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 8), 0);
+        boolean overdue = c.followUp.compareTo(Fmt.today()) < 0;
+        tx.addView(Ui.text(this, c.name() + "  ·  " + (overdue ? "overdue since " + Fmt.nice(c.followUp) : "today"), 15, true));
+        if (!Fmt.empty(c.followUpNote)) tx.addView(Ui.muted(this, c.followUpNote));
+        r.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        if (!Fmt.empty(c.phone)) {
+            FrameLayout dial = Ui.iconCircle(this, R.drawable.ic_phone, Ui.GREEN, 40);
+            dial.setContentDescription("Call " + c.name());
+            dial.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(c.phone))));
+                }
+            });
+            r.addView(dial);
+        }
+        r.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this, CustomerActivity.class).putExtra("id", c.id));
+            }
+        });
+        return r;
     }
 
     private View.OnClickListener open(final String mode, final String filter) {
@@ -150,45 +272,5 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(MainActivity.this, ListActivity.class).putExtra("mode", mode).putExtra("filter", filter));
             }
         };
-    }
-
-    private View gap() {
-        View v = new View(this);
-        v.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 8), 1));
-        return v;
-    }
-
-    private View space(int dp) {
-        View v = new View(this);
-        v.setLayoutParams(new LinearLayout.LayoutParams(1, Ui.dp(this, dp)));
-        return v;
-    }
-
-    @Override
-    public boolean onCreateOptionsMenu(Menu menu) {
-        menu.add(0, 1, 0, "Inventory");
-        menu.add(0, 2, 0, "Deals");
-        menu.add(0, 3, 0, "Customers");
-        menu.add(0, 4, 0, "Settings and backup");
-        return true;
-    }
-
-    @Override
-    public boolean onOptionsItemSelected(MenuItem item) {
-        switch (item.getItemId()) {
-            case 1:
-                open("vehicles", "active").onClick(null);
-                return true;
-            case 2:
-                open("deals", "open").onClick(null);
-                return true;
-            case 3:
-                open("customers", "all").onClick(null);
-                return true;
-            case 4:
-                startActivity(new Intent(this, SettingsActivity.class));
-                return true;
-        }
-        return super.onOptionsItemSelected(item);
     }
 }

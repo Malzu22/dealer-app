@@ -3,7 +3,15 @@ package com.alzu.dealer;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.content.ClipData;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.provider.MediaStore;
+import android.view.Gravity;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -18,6 +26,8 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Add or edit a car. VIN scan or typing fills in the details. */
@@ -27,13 +37,17 @@ public class VehicleActivity extends Activity {
     private Prefs prefs;
     private Db.Vehicle v;
     private EditText vin, year, make, model, trim, body, engine, color, miles, stock, acquired, cost, recon, price, notes;
-    private Spinner status, title;
+    private Spinner status, title, warranty;
+    private List<String> photos = new ArrayList<>();
+    private LinearLayout photoStrip;
+    private TextView photoCount;
     private TextView vinNote, numbers;
     private final Handler main = new Handler(Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Ui.setup(this);
         db = Db.get(this);
         prefs = new Prefs(this);
         long id = getIntent().getLongExtra("id", 0);
@@ -42,25 +56,44 @@ public class VehicleActivity extends Activity {
         if (isNew) {
             v = new Db.Vehicle();
             v.acquired = Fmt.today();
+            v.warranty = prefs.warranty();
         }
+        photos = new ArrayList<>(Photos.list(v.photos));
         setTitle(isNew ? "Add a car" : v.name());
 
         LinearLayout page = Ui.page(this);
 
+        // Photos
+        LinearLayout photoCard = Ui.card(this);
+        LinearLayout ph = Ui.row(this);
+        ph.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), Ui.dp(this, 8));
+        ph.addView(Ui.title(this, "Photos"), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        photoCount = Ui.muted(this, "");
+        ph.addView(photoCount);
+        photoCard.addView(ph);
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        photoStrip = new LinearLayout(this);
+        photoStrip.setOrientation(LinearLayout.HORIZONTAL);
+        hs.addView(photoStrip);
+        photoCard.addView(hs);
+        page.addView(photoCard);
+        renderPhotos();
+
         LinearLayout vinCard = Ui.card(this);
-        vinCard.addView(Ui.text(this, "VIN", 16, true));
+        vinCard.addView(Ui.cardHead(this, "VIN", null, null));
         vin = Ui.field(vinCard, "VIN (17 characters)", v.vin, Ui.CAPS);
         vinNote = Ui.muted(this, "");
         vinCard.addView(vinNote);
         LinearLayout vinButtons = Ui.row(this);
-        vinButtons.addView(Ui.button(this, "Scan VIN", new View.OnClickListener() {
+        vinButtons.addView(Ui.iconButton(this, "Scan VIN", R.drawable.ic_camera, new View.OnClickListener() {
             @Override
             public void onClick(View x) {
                 Ui.scan(VehicleActivity.this, Ui.REQ_SCAN_VIN, "CODE_39,CODE_128,DATA_MATRIX,QR_CODE",
                         "Scan the VIN barcode on the door jamb or windshield");
             }
         }), Ui.weight(1));
-        vinButtons.addView(Ui.button(this, "Decode VIN", new View.OnClickListener() {
+        vinButtons.addView(Ui.iconButton(this, "Decode VIN", R.drawable.ic_search, new View.OnClickListener() {
             @Override
             public void onClick(View x) {
                 decode(true);
@@ -70,7 +103,7 @@ public class VehicleActivity extends Activity {
         page.addView(vinCard);
 
         LinearLayout car = Ui.card(this);
-        car.addView(Ui.text(this, "Car", 16, true));
+        car.addView(Ui.cardHead(this, "Car", null, null));
         LinearLayout r1 = Ui.row(this);
         year = Ui.field(r1, "Year", v.year > 0 ? String.valueOf(v.year) : "", Ui.NUMBER);
         make = Ui.field(r1, "Make", v.make, Ui.TEXT);
@@ -90,7 +123,7 @@ public class VehicleActivity extends Activity {
         page.addView(car);
 
         LinearLayout stockCard = Ui.card(this);
-        stockCard.addView(Ui.text(this, "Stock and money", 16, true));
+        stockCard.addView(Ui.cardHead(this, "Stock and money", null, null));
         LinearLayout r5 = Ui.row(this);
         stock = Ui.field(r5, "Stock #", Fmt.empty(v.stock) ? db.nextStock() : v.stock, Ui.CAPS);
         acquired = Ui.dateField(r5, "Date in stock", v.acquired);
@@ -104,6 +137,7 @@ public class VehicleActivity extends Activity {
         stockCard.addView(numbers);
         status = Ui.choice(stockCard, "Status", Ui.VEHICLE_STATUS_L, Ui.indexOf(Ui.VEHICLE_STATUS, v.status));
         title = Ui.choice(stockCard, "Title", Ui.TITLE_L, Ui.indexOf(Ui.TITLE, v.title));
+        warranty = Ui.choice(stockCard, "Warranty on the Buyers Guide", Ui.WARRANTY_L, Math.max(0, Ui.indexOf(Ui.WARRANTY, v.warranty)));
         notes = Ui.field(stockCard, "Notes", v.notes, Ui.MULTI);
         page.addView(stockCard);
 
@@ -125,7 +159,7 @@ public class VehicleActivity extends Activity {
                     TextView t = Ui.text(this, "#" + d.dealNo + "  " + (c == null ? "" : c.name()) + "  ·  "
                             + Ui.label(Ui.STAGE, Ui.STAGE_L, d.stage), 14, false);
                     t.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
-                    t.setTextColor(Ui.BLUE);
+                    t.setTextColor(Ui.accent(this));
                     t.setOnClickListener(new View.OnClickListener() {
                         @Override
                         public void onClick(View x) {
@@ -277,15 +311,201 @@ public class VehicleActivity extends Activity {
         v.status = newStatus;
         v.title = Ui.TITLE[title.getSelectedItemPosition()];
         v.notes = Ui.str(notes);
+        v.warranty = Ui.WARRANTY[warranty.getSelectedItemPosition()];
+        v.photos = Photos.join(photos);
         db.save(v);
         Toast.makeText(this, "Saved " + v.name(), Toast.LENGTH_SHORT).show();
         if (getIntent().getBooleanExtra("return_id", false)) setResult(RESULT_OK, new Intent().putExtra("id", v.id));
         finish();
     }
 
+    // ---------- Photos ----------
+
+    private void renderPhotos() {
+        photoStrip.removeAllViews();
+        photoCount.setText(photos.isEmpty() ? "None yet" : photos.size() + (photos.size() == 1 ? " photo" : " photos"));
+        for (int i = 0; i < photos.size(); i++) {
+            final String name = photos.get(i);
+            final int index = i;
+            FrameLayout f = new FrameLayout(this);
+            f.addView(Ui.photo(this, name, 120, 90));
+            if (i == 0 && photos.size() > 1) {
+                TextView m = Ui.badge(this, "Main", Ui.BLUE);
+                m.setBackground(Ui.round(this, 0xCC14213D, 10));
+                m.setTextColor(0xFFFFFFFF);
+                FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
+                mp.setMargins(Ui.dp(this, 6), Ui.dp(this, 6), 0, 0);
+                f.addView(m, mp);
+            }
+            f.setContentDescription("Photo " + (i + 1));
+            f.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View x) {
+                    photoMenu(index, name);
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = Ui.dp(this, 10);
+            photoStrip.addView(f, lp);
+        }
+        LinearLayout add = new LinearLayout(this);
+        add.setOrientation(LinearLayout.VERTICAL);
+        add.setGravity(Gravity.CENTER);
+        add.setBackground(Ui.pressable(this, Ui.outlined(this, Ui.fieldBg(this), Ui.line(this), 12), 12));
+        add.addView(Ui.icon(this, R.drawable.ic_camera, Ui.accent(this), 26));
+        TextView t = Ui.text(this, "Add photo", 13, true);
+        t.setTextColor(Ui.accent(this));
+        t.setPadding(0, Ui.dp(this, 4), 0, 0);
+        add.addView(t);
+        add.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View x) {
+                addPhoto();
+            }
+        });
+        photoStrip.addView(add, new LinearLayout.LayoutParams(Ui.dp(this, 120), Ui.dp(this, 90)));
+    }
+
+    private void addPhoto() {
+        new AlertDialog.Builder(this)
+                .setTitle("Add a photo")
+                .setItems(new String[]{"Take a photo", "Pick from gallery"}, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        if (which == 0) {
+                            if (checkSelfPermission(android.Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                                requestPermissions(new String[]{android.Manifest.permission.CAMERA}, Ui.REQ_CAMERA_PERMISSION);
+                            } else {
+                                takePhoto();
+                            }
+                        } else {
+                            Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                            i.setType("image/*");
+                            i.addCategory(Intent.CATEGORY_OPENABLE);
+                            i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                            try {
+                                startActivityForResult(Intent.createChooser(i, "Pick photos"), Ui.REQ_PHOTO_PICK);
+                            } catch (Exception e) {
+                                Toast.makeText(VehicleActivity.this, "No gallery app found", Toast.LENGTH_LONG).show();
+                            }
+                        }
+                    }
+                })
+                .show();
+    }
+
+    private File cameraFile() {
+        File dir = new File(getCacheDir(), "camera");
+        if (!dir.exists()) dir.mkdirs();
+        return new File(dir, "shot.jpg");
+    }
+
+    private void takePhoto() {
+        File f = cameraFile();
+        if (f.exists()) f.delete();
+        try {
+            Uri uri = androidx.core.content.FileProvider.getUriForFile(this, "com.alzu.dealer.files", f);
+            Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            i.putExtra(MediaStore.EXTRA_OUTPUT, uri);
+            i.setClipData(ClipData.newRawUri("photo", uri));
+            i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivityForResult(i, Ui.REQ_PHOTO_CAMERA);
+        } catch (Exception e) {
+            Toast.makeText(this, "No camera app found", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(req, perms, results);
+        if (req == Ui.REQ_CAMERA_PERMISSION) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) takePhoto();
+            else Toast.makeText(this, "Camera permission is needed to take photos", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void photoMenu(final int index, final String name) {
+        String[] items = index == 0 ? new String[]{"Delete photo"} : new String[]{"Make main photo", "Delete photo"};
+        new AlertDialog.Builder(this)
+                .setItems(items, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        boolean delete = index == 0 || which == 1;
+                        if (delete) {
+                            photos.remove(index);
+                            Photos.delete(VehicleActivity.this, name);
+                        } else {
+                            photos.remove(index);
+                            photos.add(0, name);
+                        }
+                        photosChanged();
+                    }
+                })
+                .show();
+    }
+
+    private void photosChanged() {
+        if (v.id > 0) {
+            v.photos = Photos.join(photos);
+            db.setPhotos(v.id, v.photos);
+        }
+        renderPhotos();
+    }
+
+    private void importPhotos(final List<Uri> uris, final File file) {
+        Toast.makeText(this, "Adding photos…", Toast.LENGTH_SHORT).show();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final List<String> added = new ArrayList<>();
+                int failed = 0;
+                if (file != null) {
+                    try {
+                        added.add(Photos.importFile(VehicleActivity.this, file));
+                    } catch (Exception e) {
+                        failed++;
+                    }
+                }
+                for (Uri u : uris) {
+                    try {
+                        added.add(Photos.importUri(VehicleActivity.this, u));
+                    } catch (Exception e) {
+                        failed++;
+                    }
+                }
+                final int bad = failed;
+                main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing()) return;
+                        photos.addAll(added);
+                        photosChanged();
+                        if (bad > 0) Toast.makeText(VehicleActivity.this, bad + " photo(s) couldn't be read", Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        }).start();
+    }
+
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == Ui.REQ_PHOTO_CAMERA && res == RESULT_OK) {
+            File f = cameraFile();
+            if (f.exists() && f.length() > 0) importPhotos(new ArrayList<Uri>(), f);
+            return;
+        }
+        if (req == Ui.REQ_PHOTO_PICK && res == RESULT_OK && data != null) {
+            List<Uri> uris = new ArrayList<>();
+            if (data.getClipData() != null) {
+                ClipData cd = data.getClipData();
+                for (int i = 0; i < cd.getItemCount() && i < 20; i++) uris.add(cd.getItemAt(i).getUri());
+            } else if (data.getData() != null) {
+                uris.add(data.getData());
+            }
+            if (!uris.isEmpty()) importPhotos(uris, null);
+            return;
+        }
         if (req == Ui.REQ_SCAN_VIN && res == RESULT_OK) {
             String raw = Ui.scanResult(data);
             if (raw == null) return;
@@ -298,6 +518,7 @@ public class VehicleActivity extends Activity {
     public boolean onCreateOptionsMenu(Menu menu) {
         if (v.id > 0) {
             menu.add(0, 1, 0, "Start a deal");
+            menu.add(0, 3, 0, "Print Buyers Guide (window form)");
             menu.add(0, 2, 0, "Delete car");
         }
         return true;
@@ -307,6 +528,15 @@ public class VehicleActivity extends Activity {
     public boolean onOptionsItemSelected(MenuItem item) {
         if (item.getItemId() == 1) {
             startActivity(new Intent(this, DealActivity.class).putExtra("vehicle_id", v.id));
+            return true;
+        }
+        if (item.getItemId() == 3) {
+            try {
+                File f = Docs.buyersGuide(this, db.vehicle(v.id), prefs);
+                DocViewActivity.open(this, f, "Buyers Guide");
+            } catch (Exception e) {
+                Toast.makeText(this, "Couldn't make the Buyers Guide: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            }
             return true;
         }
         if (item.getItemId() == 2) {

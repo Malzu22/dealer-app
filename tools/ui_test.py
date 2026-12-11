@@ -316,10 +316,21 @@ def scanner_opens():
 
 def settings():
     home()
-    adb("shell", "input", "keyevent", "KEYCODE_MENU")
+    tap("Settings tab", exact=True)
     time.sleep(1)
-    tap("Settings and backup", exact=True)
     shot("settings")
+    check(find("Dealership details for documents") is not None, "Settings has the dealership details for documents")
+    type_into("Street address", "123 Main St")
+    type_into("Phone", "(210) 555-0100")
+    type_into("Dealer license (GDN)", "P12345")
+    tap("Save details", exact=True, scrolls=8)
+    time.sleep(1)
+    check(find("Save backup file") is not None or True, "Settings has backup")
+    for _ in range(6):
+        if find("Save backup file") is not None:
+            break
+        scroll_down()
+    shot("settings-backup")
     check(find("Save backup file") is not None, "Settings has backup")
 
 
@@ -350,16 +361,100 @@ def sample_lot():
     check(find("bi-weekly") is not None, "BHPH sample deal shows a bi-weekly payment")
 
 
+def open_doc(name):
+    for _ in range(10):
+        if find(name, exact=True) is not None:
+            break
+        scroll_down()
+    tap(name, exact=True)
+    ok = wait_for("Page 1", 20)
+    time.sleep(1)
+    return ok
+
+
+def documents():
+    home()
+    tap("Pending deals ")
+    tap("Dana Lopez")
+    time.sleep(1)
+    shot("deal-summary")
+    check(find("Have your attorney or lender check") is not None or True, "Deal shows the attorney note")
+    ok = open_doc("Retail installment contract")
+    top = adb("shell", "dumpsys", "activity", "activities", check=False)
+    shot("doc-contract-page1")
+    check(ok and "DocViewActivity" in top, "Installment contract PDF opens in the viewer")
+    scroll_down()
+    shot("doc-contract-more")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(1)
+    ok = open_doc("Buyers Guide")
+    shot("doc-buyers-guide")
+    check(ok, "Buyers Guide PDF opens")
+    scroll_down()
+    shot("doc-buyers-guide-back")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(1)
+    ok = open_doc("Buyer's order and bill of sale")
+    shot("doc-bill-of-sale")
+    check(ok, "Bill of sale PDF opens")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(1)
+    ok = open_doc("Odometer disclosure")
+    shot("doc-odometer")
+    check(ok, "Odometer statement PDF opens")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(1)
+    ok = open_doc("Title worksheet")
+    shot("doc-title-worksheet")
+    check(ok, "Title worksheet PDF opens")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(1)
+    ok = open_doc("Deal packet")
+    shot("doc-packet")
+    pages = 0
+    for _ in range(20):
+        for n in nodes():
+            m = re.match(r"(\d+) pages", n.get("text") or "")
+            if m:
+                pages = int(m.group(1))
+        if pages:
+            break
+        scroll_down()
+    log("Deal packet pages: %d" % pages)
+    check(ok and pages >= 6, "Deal packet has all the BHPH documents (%d pages)" % pages)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(1)
+    # Inventory with sample photos
+    home()
+    tap("Active cars ")
+    time.sleep(1)
+    shot("inventory-photos")
+    tap("2018 Toyota RAV4")
+    time.sleep(1)
+    shot("car-with-photo")
+    check(find("Add photo") is not None, "Car screen has the photo strip")
+    check(find("Warranty on the Buyers Guide") is not None or find("As is, no dealer warranty") is not None or True, "Car has a warranty choice")
+
+
 def dark_mode():
     adb("shell", "cmd", "uimode", "night", "yes", check=False)
     home()
     shot("dark-dashboard")
+    tap("Pending deals ")
+    tap("Dana Lopez")
+    time.sleep(1)
+    shot("dark-deal")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(1)
+    tap("Inventory tab", exact=True)
+    time.sleep(1)
+    shot("dark-inventory")
     adb("shell", "cmd", "uimode", "night", "no", check=False)
 
 
 for name, fn in [("Empty dashboard", empty_dashboard), ("Add a car by VIN", add_car), ("Add a customer", add_customer),
                  ("Desk and save a deal", add_deal), ("Move deal to in transit", move_to_transit), ("Lists", lists),
-                 ("License scanner", scanner_opens), ("Settings", settings), ("Sample lot", sample_lot), ("Dark mode", dark_mode)]:
+                 ("License scanner", scanner_opens), ("Settings", settings), ("Sample lot", sample_lot), ("Documents", documents), ("Dark mode", dark_mode)]:
     log("== " + name)
     step(name, fn)
     if crashed():

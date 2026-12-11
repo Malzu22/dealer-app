@@ -30,6 +30,7 @@ public class CustomerActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Ui.setup(this);
         db = Db.get(this);
         long id = getIntent().getLongExtra("id", 0);
         c = id > 0 ? db.customer(id) : null;
@@ -40,7 +41,7 @@ public class CustomerActivity extends Activity {
         LinearLayout page = Ui.page(this);
 
         LinearLayout scan = Ui.card(this);
-        scan.addView(Ui.text(this, "Driver license", 16, true));
+        scan.addView(Ui.cardHead(this, "Driver license", null, null));
         scan.addView(Ui.muted(this, "Scan the barcode on the back of the license to fill in the name, address, birth date and license details. It's read on this phone and sent nowhere."));
         scan.addView(Ui.button(this, "Scan driver license", new View.OnClickListener() {
             @Override
@@ -79,7 +80,7 @@ public class CustomerActivity extends Activity {
         }
 
         LinearLayout who = Ui.card(this);
-        who.addView(Ui.text(this, "Customer", 16, true));
+        who.addView(Ui.cardHead(this, "Customer", null, null));
         LinearLayout n1 = Ui.row(this);
         first = Ui.field(n1, "First name", c.first, Ui.TEXT);
         middle = Ui.field(n1, "Middle", c.middle, Ui.TEXT);
@@ -99,7 +100,7 @@ public class CustomerActivity extends Activity {
         page.addView(who);
 
         LinearLayout lic = Ui.card(this);
-        lic.addView(Ui.text(this, "License details", 16, true));
+        lic.addView(Ui.cardHead(this, "License details", null, null));
         LinearLayout l1 = Ui.row(this);
         dob = Ui.dateField(l1, "Date of birth", c.dob);
         dlNumber = Ui.field(l1, "License #", c.dlNumber, Ui.CAPS);
@@ -116,7 +117,7 @@ public class CustomerActivity extends Activity {
         page.addView(lic);
 
         LinearLayout fu = Ui.card(this);
-        fu.addView(Ui.text(this, "Follow-up", 16, true));
+        fu.addView(Ui.cardHead(this, "Follow-up", null, null));
         LinearLayout f1 = Ui.row(this);
         followUp = Ui.dateField(f1, "Follow up on", c.followUp);
         status = Ui.choice(f1, "Status", Ui.CUST_STATUS_L, Ui.indexOf(Ui.CUST_STATUS, c.status));

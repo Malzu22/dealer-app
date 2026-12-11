@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Deal documents made on the phone, shared only when you tap Share. -->
+    <cache-path name="docs" path="docs/" />
+    <!-- Temporary photo while the camera app takes a picture. -->
+    <cache-path name="camera" path="camera/" />
+</paths>

@@ -26,19 +26,22 @@ public class SettingsActivity extends Activity {
     private Db db;
     private Prefs prefs;
     private EditText name, tax, doc, title, apr, days;
-    private CheckBox vinOnline;
+    private EditText street, city, state, zip, phone, email, license, complaints, lateFee, lateDays;
+    private CheckBox vinOnline, serviceContracts;
+    private android.widget.Spinner warranty;
     private String pendingCsv;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Ui.setup(this);
         db = Db.get(this);
         prefs = new Prefs(this);
         setTitle("Settings and backup");
         LinearLayout page = Ui.page(this);
 
         LinearLayout s = Ui.card(this);
-        s.addView(Ui.text(this, "Dealership", 16, true));
+        s.addView(Ui.cardHead(this, "Dealership", null, null));
         name = Ui.field(s, "Dealership name", prefs.dealerName(), Ui.TEXT);
         LinearLayout r1 = Ui.row(this);
         tax = Ui.field(r1, "Sales tax %", Fmt.num(prefs.taxRate()), Ui.MONEY);
@@ -52,6 +55,7 @@ public class SettingsActivity extends Activity {
         vinOnline = new CheckBox(this);
         vinOnline.setText("Decode VINs online with NHTSA's free service (sends only the VIN)");
         vinOnline.setChecked(prefs.vinOnline());
+        vinOnline.setTextColor(Ui.ink(this));
         s.addView(vinOnline);
         s.addView(Ui.primary(this, "Save settings", new View.OnClickListener() {
             @Override
@@ -63,16 +67,53 @@ public class SettingsActivity extends Activity {
         }));
         page.addView(s);
 
+        LinearLayout dd = Ui.card(this);
+        dd.addView(Ui.cardHead(this, "Dealership details for documents", null, null));
+        dd.addView(Ui.muted(this, "These print on the Buyers Guide, bill of sale, odometer statement and contracts."));
+        street = Ui.field(dd, "Street address", prefs.street(), Ui.TEXT);
+        LinearLayout a1 = Ui.row(this);
+        city = Ui.field(a1, "City", prefs.city(), Ui.TEXT);
+        state = Ui.field(a1, "State", prefs.state(), Ui.CAPS);
+        zip = Ui.field(a1, "ZIP", prefs.zip(), Ui.NUMBER);
+        dd.addView(a1);
+        LinearLayout a2 = Ui.row(this);
+        phone = Ui.field(a2, "Phone", prefs.phone(), Ui.PHONE);
+        email = Ui.field(a2, "Email", prefs.email(), Ui.EMAIL);
+        dd.addView(a2);
+        license = Ui.field(dd, "Dealer license (GDN)", prefs.license(), Ui.CAPS);
+        complaints = Ui.field(dd, "For complaints after sale, contact (name, phone)", prefs.complaints(), Ui.TEXT);
+        LinearLayout a3 = Ui.row(this);
+        lateFee = Ui.field(a3, "BHPH late charge $", prefs.lateFee() > 0 ? Fmt.num(prefs.lateFee()) : "", Ui.MONEY);
+        lateDays = Ui.field(a3, "Late after days", prefs.lateDays() > 0 ? String.valueOf(prefs.lateDays()) : "", Ui.NUMBER);
+        dd.addView(a3);
+        warranty = Ui.choice(dd, "Default warranty for new cars", Ui.WARRANTY_L, Math.max(0, Ui.indexOf(Ui.WARRANTY, prefs.warranty())));
+        serviceContracts = new CheckBox(this);
+        serviceContracts.setText("We offer service contracts (ticks the box on the Buyers Guide)");
+        serviceContracts.setTextColor(Ui.ink(this));
+        serviceContracts.setChecked(prefs.serviceContracts());
+        dd.addView(serviceContracts);
+        dd.addView(Ui.callout(this, "The late charge prints on in-house contracts. Leave it blank to fill it in by hand. Have your attorney check the amounts Texas allows.", Ui.ORANGE));
+        dd.addView(Ui.primary(this, "Save details", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                prefs.saveDealer(Ui.str(street), Ui.str(city), Ui.str(state), Ui.str(zip), Ui.str(phone), Ui.str(email),
+                        Ui.str(license), Ui.str(complaints), Ui.num(lateFee), (int) Ui.num(lateDays),
+                        Ui.WARRANTY[warranty.getSelectedItemPosition()], serviceContracts.isChecked());
+                Toast.makeText(SettingsActivity.this, "Dealership details saved", Toast.LENGTH_SHORT).show();
+            }
+        }));
+        page.addView(dd);
+
         LinearLayout bk = Ui.card(this);
-        bk.addView(Ui.text(this, "Backup", 16, true));
-        bk.addView(Ui.muted(this, "Your cars, customers and deals live only on this phone. Save a backup file to your Drive, a computer or a USB stick, and restore it on a new phone."));
+        bk.addView(Ui.cardHead(this, "Backup", null, null));
+        bk.addView(Ui.muted(this, "Your cars, customers, deals and photos live only on this phone. Save a backup file to your Drive, a computer or a USB stick, and restore it on a new phone."));
         bk.addView(Ui.button(this, "Save backup file", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType("application/json");
-                i.putExtra(Intent.EXTRA_TITLE, "dealer-desk-backup-" + Fmt.today() + ".json");
+                i.setType("application/zip");
+                i.putExtra(Intent.EXTRA_TITLE, "dealer-desk-backup-" + Fmt.today() + ".zip");
                 startActivityForResult(i, Ui.REQ_BACKUP);
             }
         }));
@@ -97,7 +138,7 @@ public class SettingsActivity extends Activity {
         page.addView(bk);
 
         LinearLayout ex = Ui.card(this);
-        ex.addView(Ui.text(this, "Spreadsheets", 16, true));
+        ex.addView(Ui.cardHead(this, "Spreadsheets", null, null));
         ex.addView(Ui.muted(this, "Save a CSV file that opens in Excel or Google Sheets."));
         LinearLayout er = Ui.row(this);
         er.addView(csvButton("Inventory", "inventory"), Ui.weight(1));
@@ -107,7 +148,7 @@ public class SettingsActivity extends Activity {
         page.addView(ex);
 
         LinearLayout tryIt = Ui.card(this);
-        tryIt.addView(Ui.text(this, "Try it out", 16, true));
+        tryIt.addView(Ui.cardHead(this, "Try it out", null, null));
         tryIt.addView(Ui.button(this, "Load a sample lot (only when the app is empty)", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -115,7 +156,7 @@ public class SettingsActivity extends Activity {
                     Toast.makeText(SettingsActivity.this, "The app already has data, so no sample was added.", Toast.LENGTH_LONG).show();
                     return;
                 }
-                Sample.load(db, prefs);
+                Sample.load(SettingsActivity.this, db, prefs);
                 Toast.makeText(SettingsActivity.this, "Sample lot added. Erase everything when you're done trying it.", Toast.LENGTH_LONG).show();
             }
         }));
@@ -137,8 +178,8 @@ public class SettingsActivity extends Activity {
         }));
         page.addView(tryIt);
 
-        page.addView(Ui.muted(this, "Dealer Desk 1.0 · Barcode reading by ZXing (Apache 2.0) · VIN data from NHTSA vPIC"));
-        setContentView(Ui.scroll(this, page));
+        page.addView(Ui.muted(this, "Dealer Desk 2.0 · Barcode reading by ZXing (Apache 2.0) · VIN data from NHTSA vPIC"));
+        setContentView(Ui.withTabs(this, Ui.scroll(this, page), Ui.TAB_SETTINGS));
     }
 
     private View csvButton(String label, final String which) {
@@ -162,11 +203,17 @@ public class SettingsActivity extends Activity {
         Uri uri = data.getData();
         try {
             if (req == Ui.REQ_BACKUP) {
-                write(uri, Backup.toJson(db));
+                OutputStream out = getContentResolver().openOutputStream(uri, "wt");
+                if (out == null) throw new Exception("couldn't open the file");
+                try {
+                    Backup.writeZip(this, db, out);
+                } finally {
+                    out.close();
+                }
                 prefs.setLastBackup(new SimpleDateFormat("MMM d, yyyy h:mm a", Locale.US).format(new Date()));
                 Toast.makeText(this, "Backup saved", Toast.LENGTH_SHORT).show();
             } else if (req == Ui.REQ_RESTORE) {
-                String msg = Backup.restore(db, read(uri));
+                String msg = Backup.restoreAny(this, db, readBytes(uri));
                 Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
             } else if (req == Ui.REQ_CSV) {
                 String csv = "customers".equals(pendingCsv) ? Backup.csvCustomers(db)
@@ -187,6 +234,23 @@ public class SettingsActivity extends Activity {
         } finally {
             out.close();
         }
+    }
+
+    private byte[] readBytes(Uri uri) throws Exception {
+        InputStream in = getContentResolver().openInputStream(uri);
+        if (in == null) throw new Exception("couldn't open the file");
+        java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+        try {
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                bo.write(buf, 0, n);
+                if (bo.size() > 300L * 1024 * 1024) throw new Exception("The file is too large to be a backup.");
+            }
+        } finally {
+            in.close();
+        }
+        return bo.toByteArray();
     }
 
     private String read(Uri uri) throws Exception {

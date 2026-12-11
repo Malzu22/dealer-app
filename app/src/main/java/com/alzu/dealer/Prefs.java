@@ -20,6 +20,48 @@ final class Prefs {
     boolean vinOnline() { return p.getBoolean("vin_online", true); }
     String lastBackup() { return p.getString("last_backup", ""); }
 
+    // Dealership details printed on deal documents.
+    String street() { return p.getString("street", ""); }
+    String city() { return p.getString("city", "San Antonio"); }
+    String state() { return p.getString("state", "TX"); }
+    String zip() { return p.getString("zip", ""); }
+    String phone() { return p.getString("phone", ""); }
+    String email() { return p.getString("email", ""); }
+    /** Texas GDN (dealer license) number. */
+    String license() { return p.getString("license", ""); }
+    /** Who buyers contact with complaints after the sale (Buyers Guide back page). */
+    String complaints() { return p.getString("complaints", ""); }
+    double lateFee() { return p.getFloat("late_fee", 0f); }
+    int lateDays() { return p.getInt("late_days", 0); }
+    String warranty() { return p.getString("warranty", "as_is"); }
+    boolean serviceContracts() { return p.getBoolean("service_contracts", false); }
+
+    String cityLine() {
+        StringBuilder b = new StringBuilder();
+        if (!Fmt.empty(city())) b.append(city());
+        if (!Fmt.empty(state())) b.append(b.length() > 0 ? ", " : "").append(state());
+        if (!Fmt.empty(zip())) b.append(' ').append(zip());
+        return b.toString().trim();
+    }
+
+    void saveDealer(String street, String city, String state, String zip, String phone, String email, String license,
+                    String complaints, double lateFee, int lateDays, String warranty, boolean serviceContracts) {
+        p.edit()
+                .putString("street", street)
+                .putString("city", city)
+                .putString("state", state)
+                .putString("zip", zip)
+                .putString("phone", phone)
+                .putString("email", email)
+                .putString("license", license)
+                .putString("complaints", complaints)
+                .putFloat("late_fee", (float) lateFee)
+                .putInt("late_days", lateDays)
+                .putString("warranty", warranty)
+                .putBoolean("service_contracts", serviceContracts)
+                .apply();
+    }
+
     void save(String dealerName, double tax, double doc, double title, double apr, int days, boolean vinOnline) {
         p.edit()
                 .putString("dealer_name", dealerName)

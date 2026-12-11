@@ -7,7 +7,21 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import android.content.Context;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.HashMap;
 import java.util.Iterator;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 import java.util.List;
 
 /** Full backup to one file the user saves where they choose, plus CSV spreadsheets. */
@@ -65,6 +79,82 @@ final class Backup {
             o.put(k, v == null ? JSONObject.NULL : v);
         }
         return o;
+    }
+
+    /** Writes a .zip backup: backup.json plus the car photos. */
+    static void writeZip(Context c, Db db, OutputStream out) throws Exception {
+        ZipOutputStream z = new ZipOutputStream(out);
+        z.putNextEntry(new ZipEntry("backup.json"));
+        z.write(toJson(db).getBytes("UTF-8"));
+        z.closeEntry();
+        byte[] buf = new byte[16384];
+        for (Db.Vehicle v : db.allVehicles()) {
+            for (String name : Photos.list(v.photos)) {
+                if (!Photos.safeName(name)) continue;
+                File f = Photos.file(c, name);
+                if (!f.exists()) continue;
+                z.putNextEntry(new ZipEntry("photos/" + name));
+                InputStream in = new FileInputStream(f);
+                try {
+                    int n;
+                    while ((n = in.read(buf)) > 0) z.write(buf, 0, n);
+                } finally {
+                    in.close();
+                }
+                z.closeEntry();
+            }
+        }
+        z.finish();
+        z.flush();
+    }
+
+    /** Restores a .zip backup (with photos) or an older .json backup. */
+    static String restoreAny(Context c, Db db, byte[] data) throws Exception {
+        if (data.length > 1 && data[0] == 'P' && data[1] == 'K') {
+            String json = null;
+            Map<String, byte[]> photos = new HashMap<>();
+            long total = 0;
+            ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(data));
+            try {
+                ZipEntry e;
+                byte[] buf = new byte[16384];
+                while ((e = z.getNextEntry()) != null) {
+                    String n = e.getName();
+                    if (e.isDirectory()) continue;
+                    boolean isJson = "backup.json".equals(n);
+                    String photo = n.startsWith("photos/") ? n.substring(7) : null;
+                    if (!isJson && (photo == null || !Photos.safeName(photo))) continue;
+                    ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                    int r;
+                    while ((r = z.read(buf)) > 0) {
+                        bo.write(buf, 0, r);
+                        total += r;
+                        if (bo.size() > 40L * 1024 * 1024 || total > 1024L * 1024 * 1024) throw new Exception("The backup file is too large.");
+                    }
+                    if (isJson) json = bo.toString("UTF-8");
+                    else photos.put(photo, bo.toByteArray());
+                }
+            } finally {
+                z.close();
+            }
+            if (json == null) throw new Exception("This file isn't a Dealer Desk backup.");
+            new JSONObject(json); // check it parses before touching anything
+            String msg = restore(db, json);
+            File dir = Photos.dir(c);
+            File[] old = dir.listFiles();
+            if (old != null) for (File f : old) f.delete();
+            for (Map.Entry<String, byte[]> en : photos.entrySet()) {
+                OutputStream o = new FileOutputStream(Photos.file(c, en.getKey()));
+                try {
+                    o.write(en.getValue());
+                } finally {
+                    o.close();
+                }
+            }
+            Photos.clearCache();
+            return msg + (photos.isEmpty() ? "" : " with " + photos.size() + " photos");
+        }
+        return restore(db, new String(data, "UTF-8"));
     }
 
     /** Replaces everything on the phone with the backup. Returns a short summary. */
