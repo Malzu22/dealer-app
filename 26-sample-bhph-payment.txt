@@ -1,0 +1,44 @@
+Deal #1001 | 
+ | More options
+Sale price | 
+17995 | Sale price
+Doc fee | 
+150 | Doc fee
+Sales tax % | 
+6.25 | Sales tax %
+Title and license | 
+Title and license | Title and license
+Service contract | 
+Service contract | Service contract
+GAP | 
+GAP | GAP
+Other fees | 
+Other fees | Other fees
+Trade-in (year make model) | 
+Trade-in (year make model) | Trade-in (year make model)
+Trade allowance | 
+Trade allowance | Trade allowance
+Trade payoff | 
+Trade payoff | Trade payoff
+Cash down | 
+3000 | Cash down
+APR % | 
+21 | APR %
+Number of payments | 
+52 | Number of payments
+Paid | 
+ | Paid
+Bi-weekly | 
+First payment due | 
+2026-12-11 | First payment due
+Fixed payment (optional: works out the number of payments) | 
+Fixed payment (optional: works out the number of payments) | Fixed payment (optional: works out the number of payments)
+Sales tax: $1,124.69
+Total cash price: $19,269.69
+Total down: $3,000.00
+Amount financed: $16,269.69
+PAYMENT: $384.42 bi-weekly × 52 (last one $383.97)
+Finance charge: $3,719.70
+Total of payments: $19,989.39
+Total sale price: $22,989.39
+Front gross on the car: $4,145 | 

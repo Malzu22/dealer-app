@@ -1,0 +1,27 @@
+Add a car | 
+Photos | 
+None yet | 
+Add photo | 
+VIN | 
+VIN (17 characters) | 
+1HGCM82633A004352 | VIN (17 characters)
+Filled from NHTSA: 2003 Honda Accord | 
+Scan VIN | 
+Decode VIN | 
+Car | 
+Year | 
+2003 | Year
+Make | 
+Honda | Make
+Model | 
+Accord | Model
+Trim | 
+EX-V6 | Trim
+Body | 
+Coupe | Body
+Engine | 
+3.0L 6 cyl | Engine
+Color | 
+Color | Color
+Miles | 
+Miles | Miles

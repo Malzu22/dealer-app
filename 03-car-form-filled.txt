@@ -1,0 +1,38 @@
+Add a car | 
+Year | 
+2003 | Year
+Make | 
+Honda | Make
+Model | 
+Accord | Model
+Trim | 
+EX-V6 | Trim
+Body | 
+Coupe | Body
+Engine | 
+3.0L 6 cyl | Engine
+Color | 
+Color | Color
+Miles | 
+168000 | Miles
+Stock and money | 
+Stock # | 
+A1001 | Stock #
+Date in stock | 
+2026-12-11 | Date in stock
+Cost | 
+2100 | Cost
+Recon / repairs | 
+Recon / repairs | Recon / repairs
+Asking price | 
+4995 | Asking price
+All-in cost $2,100  ·  gross at asking $2,895  ·  0 days in stock | 
+Status | 
+ | Status
+Available | 
+Title | 
+ | Title
+Title missing | 
+Warranty on the Buyers Guide | 
+ | Warranty on the Buyers Guide
+As is, no dealer warranty | 

@@ -1,0 +1,85 @@
+Device: 14 / API 34
+== Empty dashboard
+PASS  Empty dashboard shows the getting-started card
+PASS  Active cars count is 0 on a new install
+== Add a car by VIN
+PASS  VIN check digit is accepted
+PASS  VIN decoded online by NHTSA
+PASS  Make filled in as Honda (got 'Honda')
+PASS  Year filled in as 2003 (got '2003')
+PASS  Dashboard shows 1 active car (got 1)
+PASS  Dashboard shows 1 missing title (got 1)
+PASS  Car with a missing title needs attention (got 1)
+== Add a customer
+PASS  Customer screen has the driver license scan button
+PASS  Dashboard shows 1 follow-up due (got 1)
+PASS  Today's follow-up is listed on the dashboard
+== Desk and save a deal
+PASS  Sale price comes from the car (got '4995')
+PASS  Desking shows a payment
+PASS  Payment schedule opens
+PASS  Dashboard shows 1 pending deal (got 1)
+== Move deal to in transit
+PASS  Deal moved to contracts in transit (pending 0, transit 1)
+== Lists
+PASS  Inventory list shows the car
+PASS  Car on a deal shows as pending
+PASS  Follow-ups list shows Maria Garcia
+PASS  Customer file opens
+== Scanners
+PASS  Driver license scanner opens the live camera screen
+PASS  VIN scanner opens and reads barcodes or the printed VIN
+PASS  Type it goes back to the VIN box
+== Scanner reading
+  scanner test ran: readsCode39VinBarcode
+  scanner test ran: readsDriverLicenseBarcode
+  scanner test ran: readsPrintedVinWithNoBarcode
+  scanner test ran: readsSmallTiltedPrintedVin
+  scanner test ran: readsWindshieldDataMatrix
+PASS  Scanner reads a printed VIN, VIN barcodes and a license barcode on the phone
+== Settings
+PASS  Settings has the dealership details for documents
+PASS  Settings has backup
+PASS  Settings has backup
+== Sample lot
+Sample lot counts: {'Pending deals': 1, 'Contracts in transit': 1, 'Active cars': 5, 'Need attention': 2, 'Missing titles': 1, 'Follow-ups due': 2, 'Overdue': 1, 'Open leads': 2}
+PASS  Sample lot dashboard counts are right
+PASS  Need-attention list says why
+PASS  BHPH sample deal shows a bi-weekly payment
+== Documents
+PASS  Deal shows the attorney note
+PASS  Installment contract PDF opens in the viewer
+PASS  Buyers Guide PDF opens
+PASS  Bill of sale PDF opens
+PASS  Odometer statement PDF opens
+PASS  Title worksheet PDF opens
+BHPH pack pages: 14
+PASS  BHPH deal pack has its checklist and all its forms (14 pages)
+Inventory photo size: 944x499
+PASS  Inventory cards show a big car photo (499 px tall)
+PASS  Inventory cards show the full VIN and stock number
+PASS  Car screen has the photo strip
+PASS  Car has a warranty choice
+== Inventory sort and layouts
+PASS  Inventory has the round add-car button
+PASS  Inventory sorts by price
+PASS  Inventory switches to the list layout
+PASS  Inventory switches to the grid layout
+PASS  Inventory goes back to large photos
+== New buyer on a deal
+PASS  Deal shows the buyer and car pickers
+PASS  New buyer opens the customer form with license scan
+PASS  New buyer comes back onto the deal
+== Deal packs and Documents
+PASS  Documents screen shows the cash deal pack
+Blank cash pack pages: 10
+PASS  Blank cash pack prints (10 pages)
+PASS  Documents screen lists all four deal packs
+PASS  Documents screen links the official 130-U
+PASS  Blank We Owe form opens
+PASS  Deal shows the pack button and Other packs
+Cash pack pages: 10
+PASS  Cash deal pack fills from the deal (10 pages)
+== Dark mode
+PASS  No crashes
+All checks passed

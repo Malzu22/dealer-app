@@ -1,0 +1,46 @@
+New deal | 
+ | More options
+Lender (for outside finance) | 
+Desk the deal | 
+Sale price | 
+4995 | Sale price
+Doc fee | 
+150 | Doc fee
+Sales tax % | 
+6.25 | Sales tax %
+Title and license | 
+Title and license | Title and license
+Service contract | 
+Service contract | Service contract
+GAP | 
+GAP | GAP
+Other fees | 
+Other fees | Other fees
+Trade-in (year make model) | 
+Trade-in (year make model) | Trade-in (year make model)
+Trade allowance | 
+Trade allowance | Trade allowance
+Trade payoff | 
+Trade payoff | Trade payoff
+Cash down | 
+1000 | Cash down
+APR % | 
+18 | APR %
+Number of payments | 
+36 | Number of payments
+Paid | 
+ | Paid
+Monthly | 
+First payment due | 
+2027-01-10 | First payment due
+Fixed payment (optional: works out the number of payments) | 
+Fixed payment (optional: works out the number of payments) | Fixed payment (optional: works out the number of payments)
+Sales tax: $312.19
+Total cash price: $5,457.19
+Total down: $1,000.00
+Amount financed: $4,457.19
+PAYMENT: $161.14 monthly × 36 (last one $161.06)
+Finance charge: $1,343.77
+Total of payments: $5,800.96
+Total sale price: $6,800.96
+Front gross on the car: $2,895 | 

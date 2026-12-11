@@ -1,0 +1,14 @@
+Pick a customer | 
+ | Add customer
+Search name, phone, email | Search
+All | 
+Follow-ups due | 
+Overdue | 
+Leads | 
+Working | 
+1 customer | 
+MG | 
+Maria Garcia | 
+2105550142  ·  Lead
+Follow up Dec 11, 2026: Bring proof of income | 
+Due today | 

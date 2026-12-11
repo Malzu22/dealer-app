@@ -1,0 +1,29 @@
+Add a customer | 
+City | City
+State | State
+ZIP | ZIP
+License details | 
+Date of birth | 
+Tap to pick | Date of birth
+License # | 
+License # | License #
+License state | 
+License state | License state
+License expires | 
+Tap to pick | License expires
+Follow-up | 
+Follow up on | 
+2026-12-11 | Follow up on
+Status | 
+ | Status
+Lead | 
+What to follow up about | 
+Bring proof of income | What to follow up about
+Tomorrow | 
++3 days | 
++1 week | 
+Lead source (walk-in, Facebook, CarGurus…) | 
+Lead source (walk-in, Facebook, CarGurus…) | Lead source (walk-in, Facebook, CarGurus…)
+Notes | 
+Notes | Notes
+Save | 

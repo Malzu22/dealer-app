@@ -1,0 +1,30 @@
+Maria Garcia | 
+ | More options
+Driver license | 
+Scan the barcode on the back of the license to fill in the name, address, birth date and license details. It's read on this phone and sent nowhere. | 
+Scan driver license | 
+Call | 
+Text | 
+Email | 
+Customer | 
+First name | 
+Maria | First name
+Middle | 
+Middle | Middle
+Last name | 
+Garcia | Last name
+Phone | 
+2105550142 | Phone
+Email | 
+Email | Email
+Street address | 
+Street address | Street address
+City | 
+City | City
+State | 
+State | State
+ZIP | 
+ZIP | ZIP
+License details | 
+Date of birth | 
+License # | 

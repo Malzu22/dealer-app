@@ -1,0 +1,31 @@
+Settings and backup | 
+2105550100 | Phone
+Email | Email
+Dealer license (GDN) | 
+P12345 | Dealer license (GDN)
+For complaints after sale, contact (name, phone) | 
+For complaints after sale, contact (name, phone) | For complaints after sale, contact (name, phone)
+BHPH late charge $ | 
+BHPH late charge $ | BHPH late charge $
+Late after days | 
+Late after days | Late after days
+Default warranty for new cars | 
+ | Default warranty for new cars
+As is, no dealer warranty | 
+We offer service contracts (ticks the box on the Buyers Guide) | 
+The late charge prints on in-house contracts. Leave it blank to fill it in by hand. Have your attorney check the amounts Texas allows. | 
+Save details | 
+Backup | 
+Your cars, customers, deals and photos live only on this phone. Save a backup file to your Drive, a computer or a USB stick, and restore it on a new phone. | 
+Save backup file | 
+Restore from backup file | 
+ | Home tab
+Home | 
+ | Inventory tab
+Inventory | 
+ | Deals tab
+Deals | 
+ | Customers tab
+Customers | 
+ | Settings tab
+Settings | 

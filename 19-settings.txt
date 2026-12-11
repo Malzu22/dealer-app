@@ -1,0 +1,36 @@
+Settings and backup | 
+Dealership | 
+Dealership name | 
+Adam Sports Car | Dealership name
+Sales tax % | 
+6.25 | Sales tax %
+Doc fee | 
+150 | Doc fee
+Title and license | 
+0 | Title and license
+Usual APR % | 
+18 | Usual APR %
+A car needs attention after this many days in stock | 
+60 | A car needs attention after this many days in stock
+Decode VINs online with NHTSA's free service (sends only the VIN) | 
+Save settings | 
+Dealership details for documents | 
+These print on the Buyers Guide, bill of sale, odometer statement and contracts. | 
+Street address | 
+Street address | Street address
+City | 
+San Antonio | City
+State | 
+TX | State
+ZIP | 
+ZIP | ZIP
+ | Home tab
+Home | 
+ | Inventory tab
+Inventory | 
+ | Deals tab
+Deals | 
+ | Customers tab
+Customers | 
+ | Settings tab
+Settings | 

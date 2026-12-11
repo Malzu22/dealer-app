@@ -1,0 +1,43 @@
+Inventory | 
+ | Add car
+Search stock #, VIN, make, model | Search
+In stock | 
+Available | 
+Need attention | 
+Missing titles | 
+5 cars  ·  asking $46,480 | 
+Sort: Price high | Sort cars
+ | Large photos layout
+ | List layout
+ | Grid layout, selected
+ | Car photo, grid
+Pending | 
+2018 Toyota RAV4 LE | 
+$17,995 | 
+88,000 mi | 
+ | Car photo, grid
+75 days in stock | 
+2013 Ford F-150 XLT | 
+$14,995 | 
+142,000 mi | 
+ | Car photo, grid
+2017 Volkswagen Jetta S | 
+$8,495 | 
+99,000 mi | 
+ | Car photo, grid
+Pending | 
+2003 Honda Accord EX | 
+$4,995 | 
+168,000 mi | 
+ | Car photo, grid
+No price | 
+ | Home tab
+Home | 
+ | Inventory tab
+Inventory | 
+ | Deals tab
+Deals | 
+ | Customers tab
+Customers | 
+ | Settings tab
+Settings | 

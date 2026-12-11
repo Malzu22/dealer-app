@@ -1,0 +1,34 @@
+Inventory | 
+ | Add car
+Search stock #, VIN, make, model | Search
+In stock | 
+Available | 
+Need attention | 
+Missing titles | 
+5 cars  ·  asking $46,480 | 
+Sort: Newest | Sort cars
+ | Large photos layout, selected
+ | List layout
+ | Grid layout
+ | Car photo
+No price | 
+2019 Tesla Model 3 | 
+No price | 
+61,000 mi   ·   Stock A1003   ·   3 days | 
+Title at DMV / in process | 
+VIN 5YJ3E1EA2KF317000 | 
+ | Car photo
+Pending | 
+2003 Honda Accord EX | 
+$4,995 | 
+168,000 mi   ·   Stock A1001   ·   12 days | 
+ | Home tab
+Home | 
+ | Inventory tab
+Inventory | 
+ | Deals tab
+Deals | 
+ | Customers tab
+Customers | 
+ | Settings tab
+Settings | 
