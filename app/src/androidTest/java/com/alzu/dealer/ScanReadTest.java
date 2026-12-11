@@ -82,7 +82,13 @@ public class ScanReadTest {
         }
         Bitmap b = Bitmap.createBitmap(mw, mh, Bitmap.Config.ARGB_8888);
         b.setPixels(px, 0, mw, 0, 0, mw, mh);
-        return b;
+        // White border all round, like a real label (ZXing leaves none on Data Matrix).
+        int pad = 60;
+        Bitmap out = Bitmap.createBitmap(mw + 2 * pad, mh + 2 * pad, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        c.drawColor(Color.WHITE);
+        c.drawBitmap(b, pad, pad, null);
+        return out;
     }
 
     private static List<String> readText(Bitmap b) throws Exception {

@@ -147,8 +147,25 @@ def crashed():
     return PKG in out and ("FATAL EXCEPTION" in out or "AndroidRuntime" in out)
 
 
+def dismiss_system_dialogs():
+    """The emulator sometimes says another app (like the launcher) isn't responding. Tap Wait."""
+    for _ in range(3):
+        ns = nodes()
+        if find("isn't responding", ns=ns) is None and find("keeps stopping", ns=ns) is None:
+            return
+        if "Dealer Desk" in " ".join(label(n) for n in ns):
+            log("NOTE  system says Dealer Desk isn't responding")
+        n = find("Wait", exact=True, ns=ns) or find("Close app", exact=True, ns=ns)
+        if n is None:
+            return
+        log("NOTE  closed a system 'isn't responding' dialog")
+        tap_node(n)
+        time.sleep(2)
+
+
 def step(name, fn):
     try:
+        dismiss_system_dialogs()
         fn()
     except Exception as e:  # keep going so one problem doesn't hide the rest
         log("FAIL  %s: %s" % (name, e))
@@ -164,6 +181,7 @@ def step(name, fn):
 def home():
     adb("shell", "am", "start", "-S", "-n", PKG + "/.MainActivity")
     time.sleep(2.5)
+    dismiss_system_dialogs()
 
 
 def seek(text, downs=5):
