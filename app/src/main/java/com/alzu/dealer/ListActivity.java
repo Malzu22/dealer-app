@@ -238,7 +238,11 @@ public class ListActivity extends Activity {
             } else if ("pending".equals(v.status)) {
                 it.badge = "Pending";
                 it.badgeColor = Ui.PURPLE;
-            } else if (!reason.isEmpty()) {
+            } else {
+                // The title status already shows under the car, so the photo tag leaves it out.
+                reason = reason.replace("title missing, ", "").replace("title missing", "");
+            }
+            if (it.badge == null && !reason.isEmpty()) {
                 it.badge = Character.toUpperCase(reason.charAt(0)) + reason.substring(1);
                 it.badgeColor = "missing".equals(v.title) ? Ui.RED : Ui.ORANGE;
             }

@@ -457,7 +457,7 @@ def sample_lot():
     shot("sample-dashboard-inventory")
     tap("Need attention ")
     shot("sample-need-attention")
-    check(find("title missing") is not None and find("no price") is not None, "Need-attention list says why")
+    check(find("Title missing") is not None and find("No price") is not None, "Need-attention list says why")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     time.sleep(1)
     tap("Pending deals ")
