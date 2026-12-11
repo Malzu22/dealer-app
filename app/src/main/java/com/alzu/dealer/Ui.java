@@ -57,6 +57,8 @@ final class Ui {
     static final int REQ_PHOTO_CAMERA = 48;
     static final int REQ_PHOTO_PICK = 49;
     static final int REQ_CAMERA_PERMISSION = 50;
+    static final int REQ_NEW_BUYER = 51;
+    static final int REQ_EDIT_BUYER = 52;
 
     private Ui() {}
 
@@ -600,7 +602,7 @@ final class Ui {
         bar.setPadding(dp(a, 6), dp(a, 6), dp(a, 6), dp(a, 6));
         String[][] tabs = {
                 {TAB_HOME, "Home"}, {"vehicles", "Inventory"}, {"deals", "Deals"}, {"customers", "Customers"}, {TAB_SETTINGS, "Settings"}};
-        int[] icons = {R.drawable.ic_home, R.drawable.ic_car, R.drawable.ic_doc, R.drawable.ic_person, R.drawable.ic_settings};
+        int[] icons = {R.drawable.ic_home, R.drawable.ic_car, R.drawable.ic_deal, R.drawable.ic_person, R.drawable.ic_settings};
         for (int i = 0; i < tabs.length; i++) {
             final String key = tabs[i][0];
             boolean on = key.equals(current);

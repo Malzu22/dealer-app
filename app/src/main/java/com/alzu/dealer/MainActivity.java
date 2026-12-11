@@ -99,7 +99,7 @@ public class MainActivity extends Activity {
         LinearLayout quick = Ui.row(this);
         quick.addView(quick("+ Car", R.drawable.ic_car, Ui.BLUE, VehicleActivity.class), Ui.weight(1));
         quick.addView(quick("+ Customer", R.drawable.ic_person, Ui.TEAL, CustomerActivity.class), Ui.weight(1));
-        quick.addView(quick("+ Deal", R.drawable.ic_doc, Ui.PURPLE, DealActivity.class), Ui.weight(1));
+        quick.addView(quick("+ Deal", R.drawable.ic_deal, Ui.PURPLE, DealActivity.class), Ui.weight(1));
         LinearLayout.LayoutParams qlp = Ui.wide();
         qlp.leftMargin = -Ui.dp(this, 4);
         qlp.rightMargin = -Ui.dp(this, 4);
@@ -132,7 +132,7 @@ public class MainActivity extends Activity {
         LinearLayout list = Ui.card(this);
         list.setPadding(Ui.dp(this, 14), Ui.dp(this, 6), Ui.dp(this, 14), Ui.dp(this, 6));
         if (section == 0) {
-            list.addView(Ui.statRow(this, "Pending deals", k.pendingDeals, Ui.BLUE, R.drawable.ic_doc, open("deals", "pending")));
+            list.addView(Ui.statRow(this, "Pending deals", k.pendingDeals, Ui.BLUE, R.drawable.ic_deal, open("deals", "pending")));
             list.addView(Ui.hairline(this, 52));
             list.addView(Ui.statRow(this, "Contracts in transit", k.inTransit, Ui.PURPLE, R.drawable.ic_truck, open("deals", "in_transit")));
             list.addView(Ui.hairline(this, 52));

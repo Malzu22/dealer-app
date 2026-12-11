@@ -300,10 +300,10 @@ def add_customer():
 def add_deal():
     home()
     tap("+ Deal", exact=True)
-    tap("Pick the buyer", exact=True)
+    tap("Choose a buyer", exact=True)
     shot("pick-customer")
     tap("Maria Garcia")
-    tap("Pick the car", exact=True)
+    tap("Choose a car", exact=True)
     shot("pick-car")
     tap("2003 Honda")
     check(field_value("Sale price") == "4995", "Sale price comes from the car (got %r)" % field_value("Sale price"))
@@ -554,6 +554,52 @@ def documents():
     check(find("Warranty on the Buyers Guide") is not None or find("As is, no dealer warranty") is not None or True, "Car has a warranty choice")
 
 
+def inventory_views():
+    home()
+    tap("Inventory tab", exact=True)
+    time.sleep(1)
+    check(find("Add car", exact=True) is not None, "Inventory has the round add-car button")
+    tap("Sort cars", exact=True)
+    time.sleep(1)
+    shot("inventory-sort")
+    tap("Price: high to low", exact=True)
+    time.sleep(1)
+    check(find("Sort: Price high") is not None, "Inventory sorts by price")
+    shot("inventory-price-high")
+    tap("List layout", exact=False)
+    time.sleep(1)
+    shot("inventory-list-layout")
+    check(find("Car photo, small") is not None, "Inventory switches to the list layout")
+    tap("Grid layout", exact=False)
+    time.sleep(1)
+    shot("inventory-grid-layout")
+    check(find("Car photo, grid") is not None, "Inventory switches to the grid layout")
+    tap("Large photos layout", exact=False)
+    time.sleep(1)
+    check(find("Car photo") is not None, "Inventory goes back to large photos")
+    tap("Sort cars", exact=True)
+    time.sleep(1)
+    tap("Newest in stock", exact=True)
+    time.sleep(1)
+
+
+def deal_new_buyer():
+    home()
+    tap("+ Deal", exact=True)
+    time.sleep(1)
+    shot("deal-pickers")
+    check(find("Choose a buyer", exact=True) is not None and find("Choose a car", exact=True) is not None, "Deal shows the buyer and car pickers")
+    tap("New buyer", exact=True)
+    time.sleep(1)
+    check(find("Scan driver license") is not None, "New buyer opens the customer form with license scan")
+    type_into("First name", "Sam")
+    type_into("Last name", "Lee")
+    tap("Save", exact=True, scrolls=12)
+    time.sleep(1.5)
+    shot("deal-new-buyer")
+    check(find("Sam Lee") is not None and find("Buyer details", exact=True) is not None, "New buyer comes back onto the deal")
+
+
 def dark_mode():
     adb("shell", "cmd", "uimode", "night", "yes", check=False)
     home()
@@ -572,7 +618,7 @@ def dark_mode():
 
 for name, fn in [("Empty dashboard", empty_dashboard), ("Add a car by VIN", add_car), ("Add a customer", add_customer),
                  ("Desk and save a deal", add_deal), ("Move deal to in transit", move_to_transit), ("Lists", lists),
-                 ("Scanners", scanner_opens), ("Scanner reading", scanner_reading), ("Settings", settings), ("Sample lot", sample_lot), ("Documents", documents), ("Dark mode", dark_mode)]:
+                 ("Scanners", scanner_opens), ("Scanner reading", scanner_reading), ("Settings", settings), ("Sample lot", sample_lot), ("Documents", documents), ("Inventory sort and layouts", inventory_views), ("New buyer on a deal", deal_new_buyer), ("Dark mode", dark_mode)]:
     log("== " + name)
     step(name, fn)
     if crashed():

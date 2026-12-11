@@ -34,13 +34,28 @@ public class ListActivity extends Activity {
     private LinearLayout chips;
     private TextView summary;
     private final Adapter adapter = new Adapter();
+    private String sort = "newest";
+    private String layout = "large";
+    private TextView sortPill;
+    private LinearLayout layoutSwitch;
+
+    static final String[][] SORTS = {
+            {"newest", "Newest in stock", "Newest"},
+            {"oldest", "Oldest in stock", "Oldest"},
+            {"price_low", "Price: low to high", "Price low"},
+            {"price_high", "Price: high to low", "Price high"},
+            {"miles_low", "Mileage: low to high", "Miles low"},
+            {"miles_high", "Mileage: high to low", "Miles high"},
+            {"make", "Make: A to Z", "Make"},
+            {"type", "Type: SUV, truck, sedan...", "Type"},
+            {"year", "Year: newest first", "Year"}};
 
     private static final class Item {
         long id;
         String title, line2, badge, right, photo, avatar;
         int badgeColor, icon, iconColor;
         // Inventory cards only
-        String specs, vin, titleStatus;
+        String specs, vin, titleStatus, miles;
         int titleColor;
     }
 
@@ -99,7 +114,32 @@ public class ListActivity extends Activity {
 
         summary = Ui.muted(this, "");
         summary.setPadding(Ui.dp(this, 4), Ui.dp(this, 6), 0, Ui.dp(this, 6));
-        root.addView(summary);
+        if ("vehicles".equals(mode)) {
+            android.content.SharedPreferences sp = getSharedPreferences("dealer_settings", MODE_PRIVATE);
+            sort = sp.getString("inv_sort", "newest");
+            layout = pick ? "list" : sp.getString("inv_layout", "large");
+            LinearLayout bar = new LinearLayout(this);
+            bar.setOrientation(LinearLayout.HORIZONTAL);
+            bar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            bar.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
+            bar.addView(summary, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            sortPill = sortButton();
+            bar.addView(sortPill);
+            if (!pick) {
+                layoutSwitch = new LinearLayout(this);
+                layoutSwitch.setOrientation(LinearLayout.HORIZONTAL);
+                layoutSwitch.setBackground(Ui.round(this, Ui.dark(this) ? 0x33767680 : 0x1F767680, 18));
+                int lp2 = Ui.dp(this, 3);
+                layoutSwitch.setPadding(lp2, lp2, lp2, lp2);
+                LinearLayout.LayoutParams sw = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                sw.leftMargin = Ui.dp(this, 8);
+                bar.addView(layoutSwitch, sw);
+                buildLayoutSwitch();
+            }
+            root.addView(bar);
+        } else {
+            root.addView(summary);
+        }
 
         ListView list = new ListView(this);
         list.setAdapter(adapter);
@@ -192,6 +232,116 @@ public class ListActivity extends Activity {
         }
     }
 
+    private void sortVehicles(List<Db.Vehicle> list) {
+        java.util.Comparator<Db.Vehicle> cmp;
+        switch (sort) {
+            case "oldest": cmp = (a, b) -> Fmt.nz(a.acquired).compareTo(Fmt.nz(b.acquired)); break;
+            case "price_low": cmp = (a, b) -> Double.compare(a.price <= 0 ? Double.MAX_VALUE : a.price, b.price <= 0 ? Double.MAX_VALUE : b.price); break;
+            case "price_high": cmp = (a, b) -> Double.compare(b.price, a.price); break;
+            case "miles_low": cmp = (a, b) -> Integer.compare(a.miles <= 0 ? Integer.MAX_VALUE : a.miles, b.miles <= 0 ? Integer.MAX_VALUE : b.miles); break;
+            case "miles_high": cmp = (a, b) -> Integer.compare(b.miles, a.miles); break;
+            case "make": cmp = (a, b) -> {
+                int m = Fmt.nz(a.make).compareToIgnoreCase(Fmt.nz(b.make));
+                return m != 0 ? m : Fmt.nz(a.model).compareToIgnoreCase(Fmt.nz(b.model));
+            }; break;
+            case "type": cmp = (a, b) -> {
+                String x = Fmt.empty(a.body) ? "~" : a.body, y = Fmt.empty(b.body) ? "~" : b.body;
+                int m = x.compareToIgnoreCase(y);
+                return m != 0 ? m : Fmt.nz(a.make).compareToIgnoreCase(Fmt.nz(b.make));
+            }; break;
+            case "year": cmp = (a, b) -> Integer.compare(b.year, a.year); break;
+            default: cmp = (a, b) -> {
+                int m = Fmt.nz(b.acquired).compareTo(Fmt.nz(a.acquired));
+                return m != 0 ? m : Long.compare(b.id, a.id);
+            };
+        }
+        java.util.Collections.sort(list, cmp);
+    }
+
+    private static String sortShort(String key) {
+        for (String[] s : SORTS) if (s[0].equals(key)) return s[2];
+        return "Newest";
+    }
+
+    private TextView sortButton() {
+        TextView t = Ui.text(this, "Sort: " + sortShort(sort), 13, true);
+        t.setTextColor(Ui.ink(this));
+        android.graphics.drawable.Drawable ic = getDrawable(R.drawable.ic_sort);
+        if (ic != null) {
+            ic = ic.mutate();
+            ic.setTint(Ui.ink(this));
+            int s = Ui.dp(this, 16);
+            ic.setBounds(0, 0, s, s);
+            t.setCompoundDrawables(ic, null, null, null);
+            t.setCompoundDrawablePadding(Ui.dp(this, 5));
+        }
+        int ph = Ui.dp(this, 11), pv = Ui.dp(this, 7);
+        t.setPadding(ph, pv, ph + Ui.dp(this, 2), pv);
+        t.setBackground(Ui.pressable(this, Ui.round(this, Ui.dark(this) ? 0x33767680 : 0x1F767680, 18), 18));
+        t.setContentDescription("Sort cars");
+        t.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String[] labels = new String[SORTS.length];
+                int checked = 0;
+                for (int i = 0; i < SORTS.length; i++) {
+                    labels[i] = SORTS[i][1];
+                    if (SORTS[i][0].equals(sort)) checked = i;
+                }
+                new android.app.AlertDialog.Builder(ListActivity.this)
+                        .setTitle("Sort cars by")
+                        .setSingleChoiceItems(labels, checked, new android.content.DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(android.content.DialogInterface d, int which) {
+                                sort = SORTS[which][0];
+                                getSharedPreferences("dealer_settings", MODE_PRIVATE).edit().putString("inv_sort", sort).apply();
+                                sortPill.setText("Sort: " + sortShort(sort));
+                                d.dismiss();
+                                refresh();
+                            }
+                        })
+                        .show();
+            }
+        });
+        return t;
+    }
+
+    private void buildLayoutSwitch() {
+        layoutSwitch.removeAllViews();
+        String[][] opts = {{"large", "Large photos"}, {"list", "List"}, {"grid", "Grid"}};
+        int[] icons = {R.drawable.ic_view_large, R.drawable.ic_view_list, R.drawable.ic_view_grid};
+        for (int i = 0; i < opts.length; i++) {
+            final String key = opts[i][0];
+            boolean on = key.equals(layout);
+            android.widget.FrameLayout f = new android.widget.FrameLayout(this);
+            int pad = Ui.dp(this, 5);
+            f.setPadding(Ui.dp(this, 8), pad, Ui.dp(this, 8), pad);
+            if (on) f.setBackground(Ui.round(this, Ui.accent(this), 15));
+            android.widget.ImageView ic = Ui.icon(this, icons[i], on ? 0xFFFFFFFF : Ui.sub(this), 18);
+            f.addView(ic, new android.widget.FrameLayout.LayoutParams(Ui.dp(this, 18), Ui.dp(this, 18)));
+            f.setContentDescription(opts[i][1] + " layout" + (on ? ", selected" : ""));
+            f.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    layout = key;
+                    getSharedPreferences("dealer_settings", MODE_PRIVATE).edit().putString("inv_layout", layout).apply();
+                    buildLayoutSwitch();
+                    adapter.notifyDataSetChanged();
+                }
+            });
+            layoutSwitch.addView(f);
+        }
+    }
+
+    private void open(Item it) {
+        if (pick) {
+            setResult(RESULT_OK, new Intent().putExtra("id", it.id));
+            finish();
+            return;
+        }
+        startActivity(new Intent(this, editor()).putExtra("id", it.id));
+    }
+
     private void refresh() {
         List<Item> out = new ArrayList<>();
         if ("vehicles".equals(mode)) vehicles(out);
@@ -204,7 +354,9 @@ public class ListActivity extends Activity {
     private void vehicles(List<Item> out) {
         int days = prefs.attentionDays();
         double total = 0;
-        for (Db.Vehicle v : db.vehicles(null, null, null)) {
+        List<Db.Vehicle> all = db.vehicles(null, null, null);
+        sortVehicles(all);
+        for (Db.Vehicle v : all) {
             boolean keep;
             switch (filter) {
                 case "active": keep = !"sold".equals(v.status); break;
@@ -226,6 +378,7 @@ public class ListActivity extends Activity {
             if (!Fmt.empty(v.stock)) sp.append("   ·   Stock ").append(v.stock);
             if (!"sold".equals(v.status)) sp.append("   ·   ").append(Fmt.days(v.daysInStock()));
             it.specs = sp.toString();
+            it.miles = v.miles > 0 ? String.format(java.util.Locale.US, "%,d mi", v.miles) : "Miles not set";
             it.vin = Fmt.empty(v.vin) ? "No VIN" : "VIN " + v.vin;
             if (!"sold".equals(v.status)) {
                 it.titleStatus = Ui.label(Ui.TITLE, Ui.TITLE_L, v.title);
@@ -277,7 +430,7 @@ public class ListActivity extends Activity {
             Item it = new Item();
             it.id = d.id;
             it.title = "#" + d.dealNo + "  " + cn;
-            it.icon = "bhph".equals(d.type) ? R.drawable.ic_money : "finance".equals(d.type) ? R.drawable.ic_trend : R.drawable.ic_doc;
+            it.icon = "bhph".equals(d.type) ? R.drawable.ic_money : "finance".equals(d.type) ? R.drawable.ic_trend : R.drawable.ic_deal;
             String money = d.financed() && d.payment > 0
                     ? Fmt.money(d.payment) + " " + Finance.freqLabel(d.frequency).toLowerCase(java.util.Locale.US) + " × " + d.term
                     : Fmt.money0(d.totalSalePrice);
@@ -330,8 +483,25 @@ public class ListActivity extends Activity {
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
-        MenuItem add = menu.add(0, 1, 0, "vehicles".equals(mode) ? "+ Car" : "deals".equals(mode) ? "+ Deal" : "+ Customer");
+        String what = "vehicles".equals(mode) ? "car" : "deals".equals(mode) ? "deal" : "customer";
+        final MenuItem add = menu.add(0, 1, 0, "Add " + what);
         add.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        android.widget.FrameLayout wrap = new android.widget.FrameLayout(this);
+        wrap.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 14), 0);
+        android.widget.FrameLayout btn = new android.widget.FrameLayout(this);
+        btn.setBackground(Ui.pressable(this, Ui.oval(Ui.accent(this)), 20));
+        btn.setElevation(Ui.dp(this, 3));
+        android.widget.ImageView plus = Ui.icon(this, R.drawable.ic_add, 0xFFFFFFFF, 24);
+        btn.addView(plus, new android.widget.FrameLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24), android.view.Gravity.CENTER));
+        btn.setContentDescription("Add " + what);
+        btn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                onOptionsItemSelected(add);
+            }
+        });
+        wrap.addView(btn, new android.widget.FrameLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40), android.view.Gravity.CENTER_VERTICAL));
+        add.setActionView(wrap);
         return true;
     }
 
@@ -362,14 +532,29 @@ public class ListActivity extends Activity {
     private final class Adapter extends BaseAdapter {
         List<Item> items = new ArrayList<>();
 
-        public int getCount() { return items.size(); }
-        public Object getItem(int i) { return items.get(i); }
-        public long getItemId(int i) { return items.get(i).id; }
+        private boolean grid() { return "vehicles".equals(mode) && "grid".equals(layout); }
+        public int getCount() { return grid() ? (items.size() + 1) / 2 : items.size(); }
+        public Object getItem(int i) { return items.get(grid() ? i * 2 : i); }
+        public long getItemId(int i) { return items.get(grid() ? i * 2 : i).id; }
 
         public View getView(int i, View convert, ViewGroup parent) {
-            Item it = items.get(i);
             ListActivity c = ListActivity.this;
-            if ("vehicles".equals(mode)) return carCard(c, it);
+            if (grid()) {
+                LinearLayout pair = new LinearLayout(c);
+                pair.setOrientation(LinearLayout.HORIZONTAL);
+                pair.setPadding(0, 0, 0, Ui.dp(c, 4));
+                for (int k = 0; k < 2; k++) {
+                    int idx = i * 2 + k;
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+                    if (k == 0) lp.rightMargin = Ui.dp(c, 4); else lp.leftMargin = Ui.dp(c, 4);
+                    pair.addView(idx < items.size() ? clickable(gridCard(c, items.get(idx)), items.get(idx)) : new View(c), lp);
+                }
+                return pair;
+            }
+            Item it = items.get(i);
+            if ("vehicles".equals(mode)) {
+                return clickable("list".equals(layout) ? listCard(c, it) : carCard(c, it), it);
+            }
             LinearLayout card = Ui.card(c);
             card.setPadding(Ui.dp(c, 12), Ui.dp(c, 12), Ui.dp(c, 12), Ui.dp(c, 12));
             LinearLayout row = new LinearLayout(c);
@@ -412,6 +597,135 @@ public class ListActivity extends Activity {
             card.setBackground(Ui.pressable(c, card.getBackground(), 16));
             LinearLayout wrap = new LinearLayout(c);
             wrap.setPadding(Ui.dp(c, 2), Ui.dp(c, 2), Ui.dp(c, 2), Ui.dp(c, 8));
+            wrap.addView(card, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            return wrap;
+        }
+
+        private View clickable(final View v, final Item it) {
+            View target = v instanceof LinearLayout && ((LinearLayout) v).getChildCount() > 0 ? ((LinearLayout) v).getChildAt(0) : v;
+            target.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View x) {
+                    open(it);
+                }
+            });
+            return v;
+        }
+
+        private TextView price(ListActivity c, Item it, float sp) {
+            boolean noPrice = it.right == null || "No price".equals(it.right);
+            TextView r = Ui.text(c, noPrice ? "No price" : it.right, noPrice ? sp - 3 : sp, true);
+            r.setTextColor(noPrice ? Ui.sub(c) : Ui.accent(c));
+            return r;
+        }
+
+        private View tag(ListActivity c, Item it) {
+            TextView b = Ui.text(c, it.badge, 11, true);
+            b.setTextColor(0xFFFFFFFF);
+            int ph = Ui.dp(c, 8), pv = Ui.dp(c, 3);
+            b.setPadding(ph, pv, ph, pv);
+            b.setBackground(Ui.round(c, (it.badgeColor & 0x00FFFFFF) | 0xE6000000, 20));
+            b.setMaxLines(1);
+            b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            return b;
+        }
+
+        private View picture(ListActivity c, Item it, int widthPx, int hPx, float radius) {
+            android.widget.FrameLayout pic = new android.widget.FrameLayout(c);
+            android.graphics.Bitmap bm = Fmt.empty(it.photo) ? null : Photos.wide(c, it.photo, widthPx);
+            if (bm != null) {
+                android.widget.ImageView img = new android.widget.ImageView(c);
+                img.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                img.setImageBitmap(bm);
+                img.setBackground(Ui.round(c, 0xFF000000, radius));
+                img.setClipToOutline(true);
+                pic.addView(img, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, hPx));
+            } else {
+                android.widget.FrameLayout empty = new android.widget.FrameLayout(c);
+                empty.setBackground(Ui.round(c, Ui.tint(Ui.BLUE, Ui.dark(c) ? 0x33 : 0x14), radius));
+                int s = Math.min(Ui.dp(c, 40), hPx / 2);
+                empty.addView(Ui.icon(c, R.drawable.ic_car, Ui.tint(Ui.accent(c), 0xB0), 40),
+                        new android.widget.FrameLayout.LayoutParams(s, s, android.view.Gravity.CENTER));
+                pic.addView(empty, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, hPx));
+            }
+            return pic;
+        }
+
+        /** Compact list row: photo on the left, the essentials on the right. */
+        private View listCard(ListActivity c, Item it) {
+            LinearLayout card = Ui.card(c);
+            int pad = Ui.dp(c, 10);
+            card.setPadding(pad, pad, Ui.dp(c, 14), pad);
+            LinearLayout row = new LinearLayout(c);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            int pw = Ui.dp(c, 118), ph = Ui.dp(c, 88);
+            View pic = picture(c, it, pw, ph, 12);
+            pic.setContentDescription("Car photo, small");
+            row.addView(pic, new LinearLayout.LayoutParams(pw, ph));
+            LinearLayout tx = new LinearLayout(c);
+            tx.setOrientation(LinearLayout.VERTICAL);
+            tx.setPadding(Ui.dp(c, 12), 0, 0, 0);
+            TextView title = Ui.text(c, it.title, 16, true);
+            title.setMaxLines(2);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            tx.addView(title);
+            TextView pr = price(c, it, 16);
+            pr.setPadding(0, Ui.dp(c, 2), 0, 0);
+            tx.addView(pr);
+            TextView sp = Ui.text(c, it.specs, 13, false);
+            sp.setTextColor(Ui.sub(c));
+            sp.setMaxLines(2);
+            sp.setPadding(0, Ui.dp(c, 2), 0, 0);
+            tx.addView(sp);
+            if (it.badge != null) {
+                LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                blp.topMargin = Ui.dp(c, 5);
+                tx.addView(tag(c, it), blp);
+            }
+            row.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            card.addView(row);
+            card.setBackground(Ui.pressable(c, card.getBackground(), 22));
+            LinearLayout wrap = new LinearLayout(c);
+            wrap.setPadding(Ui.dp(c, 2), Ui.dp(c, 2), Ui.dp(c, 2), Ui.dp(c, 6));
+            wrap.addView(card, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            return wrap;
+        }
+
+        /** Grid tile: photo on top, name, price and miles under it. */
+        private View gridCard(ListActivity c, Item it) {
+            LinearLayout card = Ui.card(c);
+            int pad = Ui.dp(c, 8);
+            card.setPadding(pad, pad, pad, Ui.dp(c, 12));
+            int ph = Ui.dp(c, 112);
+            int pw = c.getResources().getDisplayMetrics().widthPixels / 2;
+            android.widget.FrameLayout pic = (android.widget.FrameLayout) picture(c, it, pw, ph, 12);
+            pic.setContentDescription("Car photo, grid");
+            if (it.badge != null) {
+                android.widget.FrameLayout.LayoutParams blp = new android.widget.FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP | android.view.Gravity.START);
+                blp.setMargins(Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6), 0);
+                pic.addView(tag(c, it), blp);
+            }
+            card.addView(pic, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ph));
+            LinearLayout tx = new LinearLayout(c);
+            tx.setOrientation(LinearLayout.VERTICAL);
+            tx.setPadding(Ui.dp(c, 4), Ui.dp(c, 8), Ui.dp(c, 4), 0);
+            TextView title = Ui.text(c, it.title, 14, true);
+            title.setMaxLines(2);
+            title.setMinLines(2);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            tx.addView(title);
+            TextView pr = price(c, it, 15);
+            pr.setPadding(0, Ui.dp(c, 3), 0, 0);
+            tx.addView(pr);
+            TextView mi = Ui.text(c, it.miles, 12, false);
+            mi.setTextColor(Ui.sub(c));
+            tx.addView(mi);
+            card.addView(tx);
+            card.setBackground(Ui.pressable(c, card.getBackground(), 22));
+            LinearLayout wrap = new LinearLayout(c);
+            wrap.setPadding(Ui.dp(c, 2), Ui.dp(c, 2), Ui.dp(c, 2), Ui.dp(c, 4));
             wrap.addView(card, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             return wrap;
         }

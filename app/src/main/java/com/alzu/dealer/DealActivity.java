@@ -32,7 +32,7 @@ public class DealActivity extends Activity {
     private Db.Deal d;
     private Db.Customer customer;
     private Db.Vehicle vehicle;
-    private Button pickCustomer, pickVehicle;
+    private LinearLayout buyerTile, carTile, buyerActions;
     private Spinner type, stage, freq;
     private EditText dealNo, date, lender, price, docFee, taxRate, titleFees, service, gap, other;
     private EditText tradeDesc, tradeAllow, tradePayoff, down, apr, term, fixedPay, firstDue, notes;
@@ -99,22 +99,28 @@ public class DealActivity extends Activity {
 
         LinearLayout who = Ui.card(this);
         who.addView(Ui.cardHead(this, "Buyer and car", null, null));
-        pickCustomer = Ui.button(this, "", new View.OnClickListener() {
+        buyerTile = pickTile(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 startActivityForResult(new Intent(DealActivity.this, ListActivity.class)
                         .putExtra("mode", "customers").putExtra("pick", true), Ui.REQ_PICK_CUSTOMER);
             }
         });
-        pickVehicle = Ui.button(this, "", new View.OnClickListener() {
+        who.addView(buyerTile);
+        buyerActions = new LinearLayout(this);
+        buyerActions.setOrientation(LinearLayout.HORIZONTAL);
+        buyerActions.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 10));
+        who.addView(buyerActions);
+        carTile = pickTile(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 startActivityForResult(new Intent(DealActivity.this, ListActivity.class)
                         .putExtra("mode", "vehicles").putExtra("pick", true), Ui.REQ_PICK_VEHICLE);
             }
         });
-        who.addView(pickCustomer);
-        who.addView(pickVehicle);
+        who.addView(carTile);
+        View gap = new View(this);
+        who.addView(gap, new LinearLayout.LayoutParams(1, Ui.dp(this, 8)));
         showPicks();
         LinearLayout r1 = Ui.row(this);
         dealNo = Ui.field(r1, "Deal #", Fmt.empty(d.dealNo) ? db.nextDealNo() : d.dealNo, Ui.PLAIN);
@@ -232,10 +238,103 @@ public class DealActivity extends Activity {
         recalc();
     }
 
+    /** A tappable row for the buyer or the car. */
+    private LinearLayout pickTile(View.OnClickListener click) {
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.HORIZONTAL);
+        t.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        int p = Ui.dp(this, 12);
+        t.setPadding(p, p, Ui.dp(this, 8), p);
+        t.setBackground(Ui.pressable(this, Ui.round(this, Ui.dark(this) ? 0x26FFFFFF : 0x0F0F172A, 16), 16));
+        t.setOnClickListener(click);
+        t.setLayoutParams(Ui.wide());
+        return t;
+    }
+
+    private void fillTile(LinearLayout t, View lead, String label, String main, String sub, boolean empty) {
+        t.removeAllViews();
+        t.addView(lead);
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 6), 0);
+        TextView l = Ui.text(this, label, 12, true);
+        l.setTextColor(Ui.sub(this));
+        l.setAllCaps(true);
+        l.setLetterSpacing(0.06f);
+        tx.addView(l);
+        TextView m = Ui.text(this, main, 16, true);
+        if (empty) m.setTextColor(Ui.accent(this));
+        m.setMaxLines(2);
+        tx.addView(m);
+        if (!Fmt.empty(sub)) {
+            TextView s2 = Ui.text(this, sub, 13, false);
+            s2.setTextColor(Ui.sub(this));
+            s2.setMaxLines(2);
+            tx.addView(s2);
+        }
+        t.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        t.addView(Ui.icon(this, R.drawable.ic_chevron, Ui.sub(this), 20));
+        t.setContentDescription(label + ": " + main);
+    }
+
+    private TextView pill(String label, int icon, View.OnClickListener click) {
+        TextView b = Ui.text(this, label, 14, true);
+        b.setTextColor(Ui.accent(this));
+        android.graphics.drawable.Drawable ic = getDrawable(icon);
+        if (ic != null) {
+            ic = ic.mutate();
+            ic.setTint(Ui.accent(this));
+            int s = Ui.dp(this, 18);
+            ic.setBounds(0, 0, s, s);
+            b.setCompoundDrawables(ic, null, null, null);
+            b.setCompoundDrawablePadding(Ui.dp(this, 4));
+        }
+        int ph = Ui.dp(this, 12), pv = Ui.dp(this, 7);
+        b.setPadding(Ui.dp(this, 8), pv, ph, pv);
+        b.setBackground(Ui.pressable(this, Ui.round(this, Ui.tint(Ui.accent(this), Ui.dark(this) ? 0x33 : 0x1A), 18), 18));
+        b.setOnClickListener(click);
+        return b;
+    }
+
     private void showPicks() {
-        pickCustomer.setText(customer == null ? "Pick the buyer" : "Buyer: " + customer.name()
-                + (Fmt.empty(customer.phone) ? "" : "  ·  " + customer.phone));
-        pickVehicle.setText(vehicle == null ? "Pick the car" : "Car: #" + vehicle.stock + "  " + vehicle.name());
+        if (customer == null) {
+            fillTile(buyerTile, Ui.iconCircle(this, R.drawable.ic_person, Ui.accent(this), 44), "Buyer", "Choose a buyer", "From your customers", true);
+        } else {
+            StringBuilder sub = new StringBuilder();
+            if (!Fmt.empty(customer.phone)) sub.append(customer.phone);
+            if (!Fmt.empty(customer.email)) sub.append(sub.length() > 0 ? "  ·  " : "").append(customer.email);
+            if (sub.length() == 0 && !Fmt.empty(customer.city)) sub.append(customer.city);
+            fillTile(buyerTile, Ui.avatar(this, customer.name(), 44), "Buyer", customer.name(), sub.toString(), false);
+        }
+        buyerActions.removeAllViews();
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dp(this, 8);
+        lp.rightMargin = Ui.dp(this, 8);
+        buyerActions.addView(pill("New buyer", R.drawable.ic_add, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivityForResult(new Intent(DealActivity.this, CustomerActivity.class).putExtra("return_id", true), Ui.REQ_NEW_BUYER);
+            }
+        }), lp);
+        if (customer != null) {
+            final long cid = customer.id;
+            buyerActions.addView(pill("Buyer details", R.drawable.ic_person, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    startActivityForResult(new Intent(DealActivity.this, CustomerActivity.class).putExtra("id", cid), Ui.REQ_EDIT_BUYER);
+                }
+            }), lp);
+        }
+        if (vehicle == null) {
+            fillTile(carTile, Ui.iconCircle(this, R.drawable.ic_car, Ui.accent(this), 44), "Car", "Choose a car", "From your inventory", true);
+        } else {
+            StringBuilder sub = new StringBuilder();
+            if (!Fmt.empty(vehicle.stock)) sub.append("Stock ").append(vehicle.stock);
+            if (vehicle.price > 0) sub.append(sub.length() > 0 ? "  ·  " : "").append(Fmt.money0(vehicle.price));
+            if (vehicle.miles > 0) sub.append(sub.length() > 0 ? "  ·  " : "").append(String.format(java.util.Locale.US, "%,d mi", vehicle.miles));
+            View lead = Ui.photo(this, vehicle.mainPhoto(), 64, 48);
+            fillTile(carTile, lead, "Car", vehicle.name(), sub.toString(), false);
+        }
     }
 
     private Finance.Input input() {
@@ -402,7 +501,7 @@ public class DealActivity extends Activity {
     /** Saves without leaving the screen. Returns false (with a message) when something is missing. */
     private boolean persist() {
         if (customer == null || vehicle == null) {
-            Toast.makeText(this, "Pick the buyer and the car first.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Choose the buyer and the car first.", Toast.LENGTH_LONG).show();
             return false;
         }
         String newStage = Ui.STAGE[stage.getSelectedItemPosition()];
@@ -486,9 +585,15 @@ public class DealActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == Ui.REQ_EDIT_BUYER && customer != null) {
+            Db.Customer fresh = db.customer(customer.id);
+            if (fresh != null) customer = fresh;
+            showPicks();
+            return;
+        }
         if (res != RESULT_OK || data == null) return;
         long id = data.getLongExtra("id", 0);
-        if (req == Ui.REQ_PICK_CUSTOMER) {
+        if (req == Ui.REQ_PICK_CUSTOMER || req == Ui.REQ_NEW_BUYER) {
             customer = db.customer(id);
         } else if (req == Ui.REQ_PICK_VEHICLE) {
             vehicle = db.vehicle(id);

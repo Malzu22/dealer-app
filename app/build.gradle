@@ -10,8 +10,8 @@ android {
         applicationId "com.alzu.dealer"
         minSdk 26
         targetSdk 34
-        versionCode 5
-        versionName "3.2"
+        versionCode 6
+        versionName "3.3"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // Phones (arm) and the x86_64 test emulator. Keeps the scanner's on-phone models small.
         ndk { abiFilters "arm64-v8a", "armeabi-v7a", "x86_64" }
