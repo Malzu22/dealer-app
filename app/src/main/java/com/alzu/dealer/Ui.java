@@ -37,13 +37,15 @@ import java.util.Date;
 final class Ui {
     static final int NAVY = 0xFF14213D;
     static final int NAVY_2 = 0xFF1F3160;
-    static final int BLUE = 0xFF2563EB;
-    static final int GREEN = 0xFF16A34A;
-    static final int ORANGE = 0xFFEA8A1A;
-    static final int RED = 0xFFDC2626;
-    static final int PURPLE = 0xFF7C3AED;
-    static final int TEAL = 0xFF0D9488;
-    static final int GRAY = 0xFF6B7280;
+    // Apple-style system colors
+    static final int BLUE = 0xFF007AFF;
+    static final int GREEN = 0xFF28A745;
+    static final int ORANGE = 0xFFF08C00;
+    static final int RED = 0xFFFF3B30;
+    static final int PURPLE = 0xFFAF52DE;
+    static final int TEAL = 0xFF30A5C2;
+    static final int GRAY = 0xFF8E8E93;
+    static final int INDIGO = 0xFF5856D6;
 
     static final int REQ_SCAN_VIN = 41;
     static final int REQ_SCAN_LICENSE = 42;
@@ -65,13 +67,16 @@ final class Ui {
                 && (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
     }
 
-    static int bg(Context c) { return dark(c) ? 0xFF0B1220 : 0xFFF1F4F9; }
-    static int surface(Context c) { return dark(c) ? 0xFF161F31 : 0xFFFFFFFF; }
-    static int ink(Context c) { return dark(c) ? 0xFFE8EDF5 : 0xFF0F172A; }
-    static int sub(Context c) { return dark(c) ? 0xFF94A3B8 : 0xFF64748B; }
-    static int line(Context c) { return dark(c) ? 0xFF273349 : 0xFFE2E8F0; }
-    static int fieldBg(Context c) { return dark(c) ? 0xFF0F1828 : 0xFFF8FAFC; }
-    static int accent(Context c) { return dark(c) ? 0xFF5B8DEF : BLUE; }
+    static int bg(Context c) { return dark(c) ? 0xFF070A12 : 0xFFEEF1F8; }
+    /** Top and bottom of the glass background, for the system bars. */
+    static int bgTop(Context c) { return dark(c) ? 0xFF0A0F1E : 0xFFE9EEFA; }
+    static int bgBottom(Context c) { return dark(c) ? 0xFF05070D : 0xFFF4F1FA; }
+    static int surface(Context c) { return dark(c) ? 0x1FFFFFFF : 0xCCFFFFFF; }
+    static int ink(Context c) { return dark(c) ? 0xFFF5F5F7 : 0xFF1C1C1E; }
+    static int sub(Context c) { return dark(c) ? 0xFF9A9AA2 : 0xFF6E6E73; }
+    static int line(Context c) { return dark(c) ? 0x2EFFFFFF : 0x1F3C3C43; }
+    static int fieldBg(Context c) { return dark(c) ? 0x14FFFFFF : 0x99FFFFFF; }
+    static int accent(Context c) { return dark(c) ? 0xFF0A84FF : BLUE; }
 
     /** Soft tint of a color for backgrounds. */
     static int tint(int color, int alpha) {
@@ -81,17 +86,76 @@ final class Ui {
     /** Call first in every screen: colors the window, top bar and system bars. */
     static void setup(Activity a) {
         Window w = a.getWindow();
-        w.setBackgroundDrawable(new ColorDrawable(bg(a)));
-        w.setStatusBarColor(NAVY);
-        w.setNavigationBarColor(surface(a));
-        if (!dark(a) && Build.VERSION.SDK_INT >= 27) {
-            w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        w.setBackgroundDrawable(new GlassBackground(dark(a)));
+        w.setStatusBarColor(bgTop(a));
+        w.setNavigationBarColor(bgBottom(a));
+        if (!dark(a)) {
+            int flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (Build.VERSION.SDK_INT >= 27) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            w.getDecorView().setSystemUiVisibility(flags);
         }
         ActionBar bar = a.getActionBar();
         if (bar != null) {
-            bar.setBackgroundDrawable(new ColorDrawable(NAVY));
+            bar.setBackgroundDrawable(new ColorDrawable(bgTop(a)));
             bar.setElevation(0);
         }
+    }
+
+    /**
+     * The "liquid glass" backdrop: a soft gradient with a few large, blurred color glows.
+     * Cards sit on top of it as frosted panes.
+     */
+    static final class GlassBackground extends Drawable {
+        private final boolean dark;
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+        GlassBackground(boolean dark) {
+            this.dark = dark;
+        }
+
+        @Override
+        public void draw(android.graphics.Canvas canvas) {
+            android.graphics.Rect b = getBounds();
+            float w = b.width(), h = b.height();
+            if (w <= 0 || h <= 0) return;
+            paint.setShader(new android.graphics.LinearGradient(0, 0, 0, h,
+                    dark ? 0xFF0A0F1E : 0xFFE9EEFA, dark ? 0xFF05070D : 0xFFF4F1FA, android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawRect(b, paint);
+            glow(canvas, w * 0.05f, h * 0.10f, w * 0.85f, dark ? 0x552F6BFF : 0x663B82F6);
+            glow(canvas, w * 1.00f, h * 0.30f, w * 0.80f, dark ? 0x44A855F7 : 0x55C084FC);
+            glow(canvas, w * 0.15f, h * 0.70f, w * 0.90f, dark ? 0x3314B8A6 : 0x4D5EEAD4);
+            glow(canvas, w * 0.95f, h * 0.95f, w * 0.75f, dark ? 0x33F472B6 : 0x40F9A8D4);
+            paint.setShader(null);
+        }
+
+        private void glow(android.graphics.Canvas canvas, float x, float y, float r, int color) {
+            paint.setShader(new android.graphics.RadialGradient(x, y, r, new int[]{color, color & 0x00FFFFFF},
+                    null, android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawCircle(x, y, r, paint);
+        }
+
+        @Override public void setAlpha(int alpha) {}
+        @Override public void setColorFilter(android.graphics.ColorFilter cf) {}
+        @Override public int getOpacity() { return android.graphics.PixelFormat.OPAQUE; }
+    }
+
+    /** A frosted glass pane: light from the top, a fine bright edge, see-through body. */
+    static Drawable glass(Context c, float radiusDp) {
+        boolean d = dark(c);
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                d ? new int[]{0x2BFFFFFF, 0x12FFFFFF} : new int[]{0xEBFFFFFF, 0xB3FFFFFF});
+        g.setCornerRadius(dp(c, radiusDp));
+        g.setStroke(Math.max(1, dp(c, 1)), d ? 0x30FFFFFF : 0xF2FFFFFF);
+        if (d) return g;
+        // A faint outer line so white glass still reads on a pale background.
+        GradientDrawable edge = new GradientDrawable();
+        edge.setCornerRadius(dp(c, radiusDp + 1));
+        edge.setColor(0x00000000);
+        edge.setStroke(Math.max(1, dp(c, 1)), 0x0F1C1C3C);
+        android.graphics.drawable.LayerDrawable l = new android.graphics.drawable.LayerDrawable(new Drawable[]{edge, g});
+        int i = Math.max(1, dp(c, 1));
+        l.setLayerInset(1, i, i, i, i);
+        return l;
     }
 
     static int dp(Context c, float v) {
@@ -159,12 +223,11 @@ final class Ui {
     static LinearLayout card(Context c) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);
-        int p = dp(c, 16);
-        l.setPadding(p, dp(c, 14), p, p);
-        l.setBackground(dark(c) ? outlined(c, surface(c), line(c), 16) : round(c, surface(c), 16));
-        if (!dark(c)) l.setElevation(dp(c, 1.5f));
+        int p = dp(c, 18);
+        l.setPadding(p, dp(c, 16), p, p);
+        l.setBackground(glass(c, 22));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(c, 12);
+        lp.bottomMargin = dp(c, 14);
         l.setLayoutParams(lp);
         return l;
     }
@@ -227,7 +290,7 @@ final class Ui {
     static ScrollView scroll(Activity a, View content) {
         ScrollView s = new ScrollView(a);
         s.setFillViewport(true);
-        s.setBackgroundColor(bg(a));
+        s.setBackgroundColor(0x00000000);
         s.addView(content);
         return s;
     }
@@ -235,7 +298,7 @@ final class Ui {
     static LinearLayout page(Context c) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);
-        int p = dp(c, 14);
+        int p = dp(c, 16);
         l.setPadding(p, p, p, dp(c, 40));
         return l;
     }
@@ -369,6 +432,92 @@ final class Ui {
         return t;
     }
 
+    /** A tidy list row for the dashboard: icon, label, count, chevron. Screen readers and tests read "label count". */
+    static View statRow(Context c, String label, int count, int color, int iconRes, View.OnClickListener click) {
+        LinearLayout r = new LinearLayout(c);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        int ph = dp(c, 4);
+        r.setPadding(ph, dp(c, 10), ph, dp(c, 10));
+        r.setBackground(pressable(c, new ColorDrawable(0x00000000), 12));
+        int col = dark(c) ? lighten(color) : color;
+        r.addView(iconCircle(c, iconRes, col, 34));
+        TextView l = text(c, label, 16, false);
+        l.setPadding(dp(c, 14), 0, dp(c, 8), 0);
+        r.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView n = text(c, String.valueOf(count), 17, true);
+        n.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        n.setTextColor(count > 0 ? col : sub(c));
+        r.addView(n);
+        r.addView(chevron(c));
+        r.setContentDescription(label + " " + count);
+        r.setOnClickListener(click);
+        r.setLayoutParams(wide());
+        return r;
+    }
+
+    static ImageView chevron(Context c) {
+        ImageView i = icon(c, R.drawable.ic_chevron, tint(sub(c), 0x99), 18);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(c, 18), dp(c, 18));
+        lp.leftMargin = dp(c, 6);
+        i.setLayoutParams(lp);
+        return i;
+    }
+
+    /** Hairline between rows inside a glass card, indented past the icon. */
+    static View hairline(Context c, float indentDp) {
+        View v = new View(c);
+        v.setBackgroundColor(line(c));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(c, 0.7f)));
+        lp.leftMargin = dp(c, indentDp);
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    interface OnPick { void pick(int index); }
+
+    /** iOS-style segmented control. Each segment reads "<label> segment" for screen readers and tests. */
+    static LinearLayout segmented(Context c, String[] labels, int selected, final OnPick onPick) {
+        LinearLayout s = new LinearLayout(c);
+        s.setOrientation(LinearLayout.HORIZONTAL);
+        int pad = dp(c, 3);
+        s.setPadding(pad, pad, pad, pad);
+        s.setBackground(round(c, dark(c) ? 0x33767680 : 0x1F767680, 12));
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            boolean on = i == selected;
+            TextView t = text(c, labels[i], 14, on);
+            t.setGravity(Gravity.CENTER);
+            t.setSingleLine(true);
+            t.setPadding(0, dp(c, 8), 0, dp(c, 8));
+            if (on) {
+                t.setBackground(round(c, dark(c) ? 0xFF5A5A63 : 0xFFFFFFFF, 10));
+                t.setElevation(dp(c, 2));
+            }
+            t.setContentDescription(labels[i] + " segment");
+            t.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    onPick.pick(idx);
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            s.addView(t, lp);
+        }
+        LinearLayout.LayoutParams lp = wide();
+        lp.bottomMargin = dp(c, 14);
+        s.setLayoutParams(lp);
+        return s;
+    }
+
+    /** Big bold page title, the way iOS apps head their main screens. */
+    static TextView largeTitle(Context c, String s) {
+        TextView t = text(c, s, 32, true);
+        t.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        t.setLetterSpacing(-0.01f);
+        return t;
+    }
+
     // ---------- Buttons ----------
 
     static Button button(Context c, String label, View.OnClickListener click) {
@@ -382,7 +531,8 @@ final class Ui {
         b.setMinimumHeight(dp(c, 46));
         int ph = dp(c, 14);
         b.setPadding(ph, 0, ph, 0);
-        b.setBackground(pressable(c, outlined(c, surface(c), line(c), 12), 12));
+        b.setTextColor(accent(c));
+        b.setBackground(pressable(c, glass(c, 14), 14));
         b.setOnClickListener(click);
         LinearLayout.LayoutParams lp = wide();
         lp.topMargin = dp(c, 8);
@@ -394,7 +544,7 @@ final class Ui {
         Button b = button(c, label, click);
         b.setTextColor(0xFFFFFFFF);
         b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        b.setBackground(pressable(c, round(c, accent(c), 12), 12));
+        b.setBackground(pressable(c, round(c, accent(c), 14), 14));
         return b;
     }
 
@@ -436,15 +586,18 @@ final class Ui {
     static LinearLayout withTabs(final Activity a, View content, final String current) {
         LinearLayout root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(bg(a));
+        root.setBackgroundColor(0x00000000);
         root.addView(content, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        View top = new View(a);
-        top.setBackgroundColor(line(a));
-        root.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(a, 1))));
+        // A floating glass capsule, like iOS's tab bar.
         LinearLayout bar = new LinearLayout(a);
         bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setBackgroundColor(surface(a));
-        bar.setPadding(0, dp(a, 6), 0, dp(a, 6));
+        GradientDrawable barBg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                dark(a) ? new int[]{0xE62A2A33, 0xE61C1C22} : new int[]{0xF7FFFFFF, 0xE6FFFFFF});
+        barBg.setCornerRadius(dp(a, 30));
+        barBg.setStroke(Math.max(1, dp(a, 1)), dark(a) ? 0x33FFFFFF : 0x141C1C3C);
+        bar.setBackground(barBg);
+        bar.setElevation(dp(a, 6));
+        bar.setPadding(dp(a, 6), dp(a, 6), dp(a, 6), dp(a, 6));
         String[][] tabs = {
                 {TAB_HOME, "Home"}, {"vehicles", "Inventory"}, {"deals", "Deals"}, {"customers", "Customers"}, {TAB_SETTINGS, "Settings"}};
         int[] icons = {R.drawable.ic_home, R.drawable.ic_car, R.drawable.ic_doc, R.drawable.ic_person, R.drawable.ic_settings};
@@ -477,7 +630,9 @@ final class Ui {
             });
             bar.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         }
-        root.addView(bar);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.setMargins(dp(a, 14), dp(a, 4), dp(a, 14), dp(a, 10));
+        root.addView(bar, blp);
         return root;
     }
 
@@ -528,7 +683,7 @@ final class Ui {
         e.setTextColor(ink(c));
         e.setHintTextColor(tint(sub(c), 0x99));
         e.setTextSize(15);
-        e.setBackground(outlined(c, fieldBg(c), line(c), 10));
+        e.setBackground(outlined(c, fieldBg(c), line(c), 12));
         int ph = dp(c, 12), pv = dp(c, 11);
         e.setPadding(ph, pv, ph, pv);
     }

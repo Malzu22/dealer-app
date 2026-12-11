@@ -118,7 +118,7 @@ public class DocViewActivity extends Activity {
         android.graphics.drawable.Drawable d = getDrawable(res);
         if (d != null) {
             d = d.mutate();
-            d.setTint(0xFFFFFFFF);
+            d.setTint(Ui.ink(this));
         }
         return d;
     }

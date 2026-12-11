@@ -26,11 +26,14 @@ public class MainActivity extends Activity {
     private Prefs prefs;
     private LinearLayout page;
     private ScrollView scroll;
+    /** Which list the dashboard switcher shows: 0 deals, 1 inventory, 2 customers. */
+    private int section;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         Ui.setup(this);
+        if (getActionBar() != null) getActionBar().hide();
         db = Db.get(this);
         prefs = new Prefs(this);
         // Test builds and first-time tours can ask for sample cars. Only when the app is empty.
@@ -54,44 +57,41 @@ public class MainActivity extends Activity {
     private void render() {
         page.removeAllViews();
         final Db.Counts k = db.counts(prefs.attentionDays());
+        int p = Ui.dp(this, 16);
+        page.setPadding(p, Ui.dp(this, 12), p, Ui.dp(this, 24));
 
-        // Navy hero with this month's numbers
-        LinearLayout hero = new LinearLayout(this);
-        hero.setOrientation(LinearLayout.VERTICAL);
-        hero.setBackgroundColor(Ui.NAVY);
-        int hp = Ui.dp(this, 18);
-        hero.setPadding(hp, Ui.dp(this, 6), hp, Ui.dp(this, 46));
-        TextView date = Ui.text(this, new SimpleDateFormat("EEEE, MMMM d", Locale.US).format(new Date()), 13, false);
-        date.setTextColor(0xB3FFFFFF);
-        hero.addView(date);
-        TextView month = Ui.text(this, "This month", 22, true);
-        month.setTextColor(0xFFFFFFFF);
-        month.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 12));
-        hero.addView(month);
+        // Large title, iOS style
+        TextView date = Ui.text(this, new SimpleDateFormat("EEEE, MMMM d", Locale.US).format(new Date()).toUpperCase(Locale.US), 13, true);
+        date.setTextColor(Ui.sub(this));
+        date.setLetterSpacing(0.03f);
+        date.setPadding(Ui.dp(this, 4), Ui.dp(this, 8), 0, 0);
+        page.addView(date);
+        TextView name = Ui.largeTitle(this, prefs.dealerName());
+        name.setPadding(Ui.dp(this, 4), 0, 0, Ui.dp(this, 14));
+        page.addView(name);
+
+        // This month, on one glass card
+        LinearLayout hero = Ui.card(this);
+        hero.addView(Ui.text(this, "This month", 15, true));
         LinearLayout stats = new LinearLayout(this);
         stats.setOrientation(LinearLayout.HORIZONTAL);
-        stats.addView(stat("Sold", String.valueOf(k.soldThisMonth)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        stats.addView(stat("Front gross", Fmt.money0(db.frontGrossSince(Fmt.monthStart()))), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f));
-        stats.addView(stat("In stock", String.valueOf(k.active)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        stats.setPadding(0, Ui.dp(this, 10), 0, 0);
+        stats.addView(stat("Sold", String.valueOf(k.soldThisMonth), Ui.GREEN), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        stats.addView(stat("Front gross", Fmt.money0(db.frontGrossSince(Fmt.monthStart())), Ui.accent(this)), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f));
+        stats.addView(stat("In stock", String.valueOf(k.active), Ui.INDIGO), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         hero.addView(stats);
         page.addView(hero);
 
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        int p = Ui.dp(this, 14);
-        body.setPadding(p, 0, p, Ui.dp(this, 24));
-        LinearLayout.LayoutParams blp = Ui.wide();
-        blp.topMargin = -Ui.dp(this, 32);
-        page.addView(body, blp);
-
-        // Quick actions card, overlapping the hero
-        LinearLayout quickCard = Ui.card(this);
+        // Quick actions: three glass buttons
         LinearLayout quick = Ui.row(this);
         quick.addView(quick("+ Car", R.drawable.ic_car, Ui.BLUE, VehicleActivity.class), Ui.weight(1));
         quick.addView(quick("+ Customer", R.drawable.ic_person, Ui.TEAL, CustomerActivity.class), Ui.weight(1));
         quick.addView(quick("+ Deal", R.drawable.ic_doc, Ui.PURPLE, DealActivity.class), Ui.weight(1));
-        quickCard.addView(quick);
-        body.addView(quickCard);
+        LinearLayout.LayoutParams qlp = Ui.wide();
+        qlp.leftMargin = -Ui.dp(this, 4);
+        qlp.rightMargin = -Ui.dp(this, 4);
+        qlp.bottomMargin = Ui.dp(this, 16);
+        page.addView(quick, qlp);
 
         boolean empty = db.allVehicles().isEmpty() && db.allCustomers().isEmpty();
         if (empty) {
@@ -105,32 +105,49 @@ public class MainActivity extends Activity {
             tx.addView(Ui.muted(this, "Scan or type a VIN and the car's details fill in. Everything you add stays on this phone. Settings has backup and a sample lot to try the app."));
             r.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             e.addView(r);
-            body.addView(e);
+            page.addView(e);
         }
 
-        // Deals
-        LinearLayout deals = Ui.card(this);
-        deals.addView(Ui.cardHead(this, "Deals", "View all", open("deals", "open")));
-        LinearLayout dr = Ui.row(this);
-        dr.addView(Ui.tile(this, "Pending deals", k.pendingDeals, Ui.BLUE, R.drawable.ic_doc, open("deals", "pending")));
-        dr.addView(Ui.tile(this, "Contracts in transit", k.inTransit, Ui.PURPLE, R.drawable.ic_truck, open("deals", "in_transit")));
-        dr.addView(Ui.tile(this, "Sold this month", k.soldThisMonth, Ui.GREEN, R.drawable.ic_check, open("deals", "sold_month")));
-        deals.addView(dr);
-        body.addView(deals);
+        // One switcher instead of three busy cards, like DealerCenter's dashboard tabs
+        page.addView(Ui.segmented(this, new String[]{"Deals", "Inventory", "Customers"}, section, new Ui.OnPick() {
+            @Override
+            public void pick(int index) {
+                section = index;
+                render();
+            }
+        }));
+        LinearLayout list = Ui.card(this);
+        list.setPadding(Ui.dp(this, 14), Ui.dp(this, 6), Ui.dp(this, 14), Ui.dp(this, 6));
+        if (section == 0) {
+            list.addView(Ui.statRow(this, "Pending deals", k.pendingDeals, Ui.BLUE, R.drawable.ic_doc, open("deals", "pending")));
+            list.addView(Ui.hairline(this, 52));
+            list.addView(Ui.statRow(this, "Contracts in transit", k.inTransit, Ui.PURPLE, R.drawable.ic_truck, open("deals", "in_transit")));
+            list.addView(Ui.hairline(this, 52));
+            list.addView(Ui.statRow(this, "Sold this month", k.soldThisMonth, Ui.GREEN, R.drawable.ic_check, open("deals", "sold_month")));
+            list.addView(Ui.hairline(this, 52));
+            list.addView(Ui.statRow(this, "Open deals", k.pendingDeals + k.inTransit, Ui.GRAY, R.drawable.ic_trend, open("deals", "open")));
+        } else if (section == 1) {
+            list.addView(Ui.statRow(this, "Active cars", k.active, Ui.BLUE, R.drawable.ic_car, open("vehicles", "active")));
+            list.addView(Ui.hairline(this, 52));
+            list.addView(Ui.statRow(this, "Need attention", k.attention, Ui.ORANGE, R.drawable.ic_warning, open("vehicles", "attention")));
+            list.addView(Ui.hairline(this, 52));
+            list.addView(Ui.statRow(this, "Missing titles", k.missingTitles, Ui.RED, R.drawable.ic_doc, open("vehicles", "missing_title")));
+        } else {
+            list.addView(Ui.statRow(this, "Follow-ups due", k.followUpsDue, Ui.BLUE, R.drawable.ic_calendar, open("customers", "due")));
+            list.addView(Ui.hairline(this, 52));
+            list.addView(Ui.statRow(this, "Overdue", k.overdue, Ui.RED, R.drawable.ic_clock, open("customers", "overdue")));
+            list.addView(Ui.hairline(this, 52));
+            list.addView(Ui.statRow(this, "Open leads", k.leads, Ui.GREEN, R.drawable.ic_person, open("customers", "leads")));
+        }
+        page.addView(list);
 
-        // Inventory
-        LinearLayout inv = Ui.card(this);
-        inv.addView(Ui.cardHead(this, "Inventory", "View all", open("vehicles", "active")));
-        LinearLayout ir = Ui.row(this);
-        ir.addView(Ui.tile(this, "Active cars", k.active, Ui.BLUE, R.drawable.ic_car, open("vehicles", "active")));
-        ir.addView(Ui.tile(this, "Need attention", k.attention, Ui.ORANGE, R.drawable.ic_warning, open("vehicles", "attention")));
-        ir.addView(Ui.tile(this, "Missing titles", k.missingTitles, Ui.RED, R.drawable.ic_doc, open("vehicles", "missing_title")));
-        inv.addView(ir);
+        // Newest cars, as photo cards
         List<Db.Vehicle> newest = db.vehicles("status<>'sold'", null, "id DESC");
         if (!newest.isEmpty()) {
-            inv.addView(Ui.header(this, "Newest on the lot"));
+            page.addView(Ui.header(this, "Newest on the lot"));
             HorizontalScrollView hs = new HorizontalScrollView(this);
             hs.setHorizontalScrollBarEnabled(false);
+            hs.setClipToPadding(false);
             LinearLayout strip = new LinearLayout(this);
             strip.setOrientation(LinearLayout.HORIZONTAL);
             int shown = 0;
@@ -139,19 +156,10 @@ public class MainActivity extends Activity {
                 strip.addView(carCard(v));
             }
             hs.addView(strip);
-            inv.addView(hs);
+            LinearLayout.LayoutParams hlp = Ui.wide();
+            hlp.bottomMargin = Ui.dp(this, 14);
+            page.addView(hs, hlp);
         }
-        body.addView(inv);
-
-        // Customers
-        LinearLayout cust = Ui.card(this);
-        cust.addView(Ui.cardHead(this, "Customers", "View all", open("customers", "all")));
-        LinearLayout cr = Ui.row(this);
-        cr.addView(Ui.tile(this, "Follow-ups due", k.followUpsDue, Ui.BLUE, R.drawable.ic_calendar, open("customers", "due")));
-        cr.addView(Ui.tile(this, "Overdue", k.overdue, Ui.RED, R.drawable.ic_clock, open("customers", "overdue")));
-        cr.addView(Ui.tile(this, "Open leads", k.leads, Ui.GREEN, R.drawable.ic_person, open("customers", "leads")));
-        cust.addView(cr);
-        body.addView(cust);
 
         // Today's follow-ups, right on the dashboard
         List<Db.Customer> due = db.customers("follow_up<>'' AND follow_up IS NOT NULL AND follow_up<=?",
@@ -162,28 +170,28 @@ public class MainActivity extends Activity {
             int shown = 0;
             for (final Db.Customer c : due) {
                 if (shown++ >= 5) break;
-                if (shown > 1) fu.addView(Ui.divider(this));
+                if (shown > 1) fu.addView(Ui.hairline(this, 56));
                 fu.addView(callRow(c));
             }
-            body.addView(fu);
+            page.addView(fu);
         }
 
         String last = prefs.lastBackup();
         TextView lb = Ui.muted(this, Fmt.empty(last) ? "No backup saved yet. Settings > Save backup." : "Last backup: " + last);
         lb.setGravity(Gravity.CENTER);
         lb.setPadding(0, Ui.dp(this, 4), 0, 0);
-        body.addView(lb);
+        page.addView(lb);
     }
 
-    private View stat(String label, String value) {
+    private View stat(String label, String value, int color) {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
-        TextView v = Ui.text(this, value, 22, true);
-        v.setTextColor(0xFFFFFFFF);
-        v.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        TextView v = Ui.text(this, value, 26, true);
+        v.setTextColor(Ui.dark(this) ? Ui.lighten(color) : color);
+        v.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         v.setSingleLine(true);
-        TextView t = Ui.text(this, label, 12, false);
-        t.setTextColor(0xB3FFFFFF);
+        TextView t = Ui.text(this, label, 13, false);
+        t.setTextColor(Ui.sub(this));
         l.addView(v);
         l.addView(t);
         l.setContentDescription(label + " " + value);
@@ -196,8 +204,9 @@ public class MainActivity extends Activity {
         q.setGravity(Gravity.CENTER_HORIZONTAL);
         int p = Ui.dp(this, 8);
         q.setPadding(p, p, p, p);
-        q.setBackground(Ui.pressable(this, Ui.round(this, 0x00000000, 12), 12));
-        q.addView(Ui.iconCircle(this, icon, Ui.dark(this) ? Ui.lighten(color) : color, 44));
+        q.setPadding(p, Ui.dp(this, 12), p, Ui.dp(this, 10));
+        q.setBackground(Ui.pressable(this, Ui.glass(this, 20), 20));
+        q.addView(Ui.iconCircle(this, icon, Ui.dark(this) ? Ui.lighten(color) : color, 40));
         TextView t = Ui.text(this, label, 13, true);
         t.setPadding(0, Ui.dp(this, 6), 0, 0);
         t.setGravity(Gravity.CENTER);
@@ -214,13 +223,17 @@ public class MainActivity extends Activity {
     private View carCard(final Db.Vehicle v) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
+        c.setBackground(Ui.pressable(this, Ui.glass(this, 18), 18));
+        int cp = Ui.dp(this, 8);
+        c.setPadding(cp, cp, cp, Ui.dp(this, 10));
         c.addView(Ui.photo(this, v.mainPhoto(), 150, 100));
         TextView n = Ui.text(this, (v.year > 0 ? v.year + " " : "") + Fmt.nz(v.make) + " " + Fmt.nz(v.model), 13, true);
         n.setSingleLine(true);
-        n.setPadding(0, Ui.dp(this, 6), 0, 0);
+        n.setPadding(Ui.dp(this, 2), Ui.dp(this, 8), 0, 0);
         c.addView(n, new LinearLayout.LayoutParams(Ui.dp(this, 150), ViewGroup.LayoutParams.WRAP_CONTENT));
         TextView pr = Ui.text(this, v.price > 0 ? Fmt.money0(v.price) : "No price", 13, false);
         pr.setTextColor(v.price > 0 ? Ui.accent(this) : Ui.ORANGE);
+        pr.setPadding(Ui.dp(this, 2), 0, 0, 0);
         c.addView(pr);
         c.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -229,7 +242,7 @@ public class MainActivity extends Activity {
             }
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.rightMargin = Ui.dp(this, 12);
+        lp.rightMargin = Ui.dp(this, 10);
         c.setLayoutParams(lp);
         return c;
     }

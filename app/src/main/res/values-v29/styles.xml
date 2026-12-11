@@ -1,10 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Follows the phone's light or dark mode. The top bar blends into the glass background. -->
     <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.DayNight">
-        <item name="android:colorPrimary">#14213D</item>
-        <item name="android:colorPrimaryDark">#0D1629</item>
-        <item name="android:colorAccent">#1F6FEB</item>
-        <!-- White title and menu dots on the navy bar in light mode too. -->
-        <item name="android:actionBarTheme">@android:style/ThemeOverlay.Material.Dark.ActionBar</item>
+        <item name="android:colorAccent">#0A84FF</item>
     </style>
 </resources>

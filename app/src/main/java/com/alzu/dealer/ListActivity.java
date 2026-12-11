@@ -55,15 +55,15 @@ public class ListActivity extends Activity {
         Ui.setup(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Ui.bg(this));
-        int p = Ui.dp(this, 12);
+        root.setBackgroundColor(0x00000000);
+        int p = Ui.dp(this, 14);
         root.setPadding(p, Ui.dp(this, 10), p, 0);
 
         // Search box with an icon
         LinearLayout sb = new LinearLayout(this);
         sb.setOrientation(LinearLayout.HORIZONTAL);
         sb.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        sb.setBackground(Ui.outlined(this, Ui.surface(this), Ui.line(this), 14));
+        sb.setBackground(Ui.round(this, Ui.dark(this) ? 0x33767680 : 0x1F767680, 12));
         sb.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 6), 0);
         sb.addView(Ui.icon(this, R.drawable.ic_search, Ui.sub(this), 20));
         EditText search = new EditText(this);
@@ -103,6 +103,8 @@ public class ListActivity extends Activity {
         list.setDivider(null);
         list.setDividerHeight(0);
         list.setSelector(new android.graphics.drawable.ColorDrawable(0));
+        list.setCacheColorHint(0);
+        list.setBackgroundColor(0);
         list.setClipToPadding(false);
         list.setPadding(0, 0, 0, Ui.dp(this, 12));
         list.setOnItemClickListener(new AdapterView.OnItemClickListener() {
@@ -170,7 +172,7 @@ public class ListActivity extends Activity {
                 t.setBackground(Ui.round(this, Ui.accent(this), 18));
                 t.setTextColor(0xFFFFFFFF);
             } else {
-                t.setBackground(Ui.pressable(this, Ui.outlined(this, Ui.surface(this), Ui.line(this), 18), 18));
+                t.setBackground(Ui.pressable(this, Ui.glass(this, 18), 18));
                 t.setTextColor(Ui.ink(this));
             }
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);

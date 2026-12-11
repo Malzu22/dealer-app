@@ -74,12 +74,15 @@ public class DealActivity extends Activity {
 
         LinearLayout page = Ui.page(this);
 
-        // Navy summary with the number that matters
+        // Blue glass summary with the number that matters
         LinearLayout sum = new LinearLayout(this);
         sum.setOrientation(LinearLayout.VERTICAL);
         int sp = Ui.dp(this, 18);
         sum.setPadding(sp, Ui.dp(this, 14), sp, Ui.dp(this, 16));
-        sum.setBackground(Ui.round(this, Ui.NAVY, 18));
+        android.graphics.drawable.GradientDrawable sg = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{0xFF2F6BFF, 0xFF5856D6});
+        sg.setCornerRadius(Ui.dp(this, 22));
+        sum.setBackground(sg);
         sumLabel = Ui.text(this, "", 13, false);
         sumLabel.setTextColor(0xB3FFFFFF);
         sumBig = Ui.text(this, "", 30, true);

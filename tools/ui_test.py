@@ -77,6 +77,8 @@ def scroll_top():
 
 
 def tap(text, exact=False, scrolls=6):
+    if not exact and text.endswith(" ") and text.strip() in SEG:
+        show_seg(text)
     for i in range(scrolls + 1):
         n = find(text, exact)
         if n is not None:
@@ -176,7 +178,24 @@ def seek(text, downs=5):
     return None
 
 
+SEG = {"Pending deals": "Deals", "Contracts in transit": "Deals", "Sold this month": "Deals", "Open deals": "Deals",
+       "Active cars": "Inventory", "Need attention": "Inventory", "Missing titles": "Inventory",
+       "Follow-ups due": "Customers", "Overdue": "Customers", "Open leads": "Customers"}
+
+
+def show_seg(label_text):
+    """The dashboard shows one list at a time; pick the segment that holds this row."""
+    seg = SEG.get(label_text.strip())
+    if seg is None:
+        return
+    n = seek(seg + " segment")
+    if n is not None:
+        tap_node(n)
+        time.sleep(0.8)
+
+
 def tile(label_text):
+    show_seg(label_text)
     n = seek(label_text + " ")
     if n is None:
         return None
@@ -364,6 +383,10 @@ def sample_lot():
     want = {"Pending deals": 1, "Contracts in transit": 1, "Active cars": 5, "Need attention": 2,
             "Missing titles": 1, "Follow-ups due": 2, "Overdue": 1, "Open leads": 2}
     check(got == want, "Sample lot dashboard counts are right")
+    scroll_top()
+    shot("sample-dashboard-customers")
+    show_seg("Active cars")
+    shot("sample-dashboard-inventory")
     tap("Need attention ")
     shot("sample-need-attention")
     check(find("title missing") is not None and find("no price") is not None, "Need-attention list says why")
