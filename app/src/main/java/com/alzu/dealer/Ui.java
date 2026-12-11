@@ -638,6 +638,15 @@ final class Ui {
         return root;
     }
 
+    /** Opens a web address in the phone's browser. */
+    static void openUrl(Context c, String url) {
+        try {
+            c.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)));
+        } catch (Exception e) {
+            android.widget.Toast.makeText(c, "No browser found to open " + url, android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
     static void goTab(Activity a, String key, String current) {
         if (key.equals(current)) return;
         if (TAB_SETTINGS.equals(key)) {

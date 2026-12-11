@@ -457,7 +457,8 @@ def sample_lot():
     shot("sample-dashboard-inventory")
     tap("Need attention ")
     shot("sample-need-attention")
-    check(find("Title missing") is not None and find("No price") is not None, "Need-attention list says why")
+    has_price = find("No price") is not None
+    check(has_price and seek("Title missing", 4) is not None, "Need-attention list says why")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     time.sleep(1)
     tap("Pending deals ")
@@ -519,7 +520,7 @@ def documents():
     check(ok, "Title worksheet PDF opens")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     time.sleep(1)
-    ok = open_doc("Deal packet")
+    ok = open_doc("Print BHPH deal pack")
     shot("doc-packet")
     pages = 0
     for _ in range(20):
@@ -530,8 +531,8 @@ def documents():
         if pages:
             break
         scroll_down()
-    log("Deal packet pages: %d" % pages)
-    check(ok and pages >= 6, "Deal packet has all the BHPH documents (%d pages)" % pages)
+    log("BHPH pack pages: %d" % pages)
+    check(ok and pages >= 12, "BHPH deal pack has its checklist and all its forms (%d pages)" % pages)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     time.sleep(1)
     # Inventory with sample photos
@@ -600,6 +601,60 @@ def deal_new_buyer():
     check(find("Sam Lee") is not None and find("Buyer details", exact=True) is not None, "New buyer comes back onto the deal")
 
 
+def pdf_pages():
+    pages = 0
+    for _ in range(25):
+        for n in nodes():
+            m = re.match(r"(\d+) pages", n.get("text") or "")
+            if m:
+                pages = int(m.group(1))
+        if pages:
+            break
+        scroll_down()
+    return pages
+
+
+def packs():
+    home()
+    tap("Docs", exact=True)
+    time.sleep(1.5)
+    shot("documents-screen")
+    check(find("Cash deal pack", exact=True) is not None and find("Trade-in pack", exact=True) is not None, "Documents screen lists the deal packs")
+    ok = open_doc("Print blank cash deal pack")
+    shot("blank-cash-pack")
+    pages = pdf_pages()
+    log("Blank cash pack pages: %d" % pages)
+    check(ok and pages >= 10, "Blank cash pack prints (%d pages)" % pages)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(1)
+    check(seek("Application for Texas Title (Form 130-U)", 12) is not None, "Documents screen links the official 130-U")
+    shot("documents-official")
+    ok = open_doc("We Owe")
+    shot("blank-we-owe")
+    check(ok, "Blank We Owe form opens")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(1)
+    # Cash pack filled from a deal
+    home()
+    tap("Pending deals ")
+    tap("Dana Lopez")
+    time.sleep(1)
+    n = seek("Other packs", 10)
+    shot("deal-pack-buttons")
+    check(n is not None and find("Print BHPH deal pack", exact=True) is not None, "Deal shows the pack button and Other packs")
+    tap_node(n)
+    time.sleep(1)
+    tap("Cash deal pack", exact=True)
+    ok = wait_for("Page 1", 20)
+    time.sleep(1)
+    shot("doc-cash-pack")
+    pages = pdf_pages()
+    log("Cash pack pages: %d" % pages)
+    check(ok and pages >= 10, "Cash deal pack fills from the deal (%d pages)" % pages)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(1)
+
+
 def dark_mode():
     adb("shell", "cmd", "uimode", "night", "yes", check=False)
     home()
@@ -618,7 +673,7 @@ def dark_mode():
 
 for name, fn in [("Empty dashboard", empty_dashboard), ("Add a car by VIN", add_car), ("Add a customer", add_customer),
                  ("Desk and save a deal", add_deal), ("Move deal to in transit", move_to_transit), ("Lists", lists),
-                 ("Scanners", scanner_opens), ("Scanner reading", scanner_reading), ("Settings", settings), ("Sample lot", sample_lot), ("Documents", documents), ("Inventory sort and layouts", inventory_views), ("New buyer on a deal", deal_new_buyer), ("Dark mode", dark_mode)]:
+                 ("Scanners", scanner_opens), ("Scanner reading", scanner_reading), ("Settings", settings), ("Sample lot", sample_lot), ("Documents", documents), ("Inventory sort and layouts", inventory_views), ("New buyer on a deal", deal_new_buyer), ("Deal packs and Documents", packs), ("Dark mode", dark_mode)]:
     log("== " + name)
     step(name, fn)
     if crashed():

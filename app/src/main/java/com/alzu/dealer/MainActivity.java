@@ -95,11 +95,12 @@ public class MainActivity extends Activity {
         hero.addView(stats);
         page.addView(hero);
 
-        // Quick actions: three glass buttons
+        // Quick actions: four glass buttons
         LinearLayout quick = Ui.row(this);
         quick.addView(quick("+ Car", R.drawable.ic_car, Ui.BLUE, VehicleActivity.class), Ui.weight(1));
         quick.addView(quick("+ Customer", R.drawable.ic_person, Ui.TEAL, CustomerActivity.class), Ui.weight(1));
         quick.addView(quick("+ Deal", R.drawable.ic_deal, Ui.PURPLE, DealActivity.class), Ui.weight(1));
+        quick.addView(quick("Docs", R.drawable.ic_doc, Ui.ORANGE, DocsActivity.class), Ui.weight(1));
         LinearLayout.LayoutParams qlp = Ui.wide();
         qlp.leftMargin = -Ui.dp(this, 4);
         qlp.rightMargin = -Ui.dp(this, 4);

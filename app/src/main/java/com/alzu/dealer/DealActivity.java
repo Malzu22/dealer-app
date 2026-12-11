@@ -39,6 +39,8 @@ public class DealActivity extends Activity {
     private LinearLayout financeBox;
     private TextView result, sumLabel, sumBig, sumLine;
     private LinearLayout docsList;
+    private Button packBtn;
+    private TextView packNote;
     private String docsType = "";
     private Finance.Result last;
     private String originalStage;
@@ -189,18 +191,48 @@ public class DealActivity extends Activity {
         LinearLayout docs = Ui.card(this);
         docs.addView(Ui.cardHead(this, "Documents", null, null));
         docs.addView(Ui.callout(this, "Have your attorney or lender check the contract wording before customers sign. Signature lines are left blank for the people signing.", Ui.ORANGE));
+        packBtn = Ui.primary(this, "Print the deal pack", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openDoc(Docs.packFor(docsType));
+            }
+        });
+        LinearLayout.LayoutParams pbl = Ui.wide();
+        pbl.topMargin = Ui.dp(this, 8);
+        docs.addView(packBtn, pbl);
+        packNote = Ui.muted(this, "");
+        packNote.setPadding(Ui.dp(this, 2), Ui.dp(this, 6), 0, Ui.dp(this, 4));
+        docs.addView(packNote);
+        LinearLayout pills = Ui.row(this);
+        pills.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 8));
+        pills.addView(pill("Other packs", R.drawable.ic_doc, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                choosePack();
+            }
+        }));
+        pills.addView(Ui.gap(this, 0), new LinearLayout.LayoutParams(Ui.dp(this, 8), 1));
+        pills.addView(pill("Form 130-U", R.drawable.ic_doc, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Ui.openUrl(DealActivity.this, Docs.URL_130U);
+            }
+        }));
+        pills.addView(Ui.gap(this, 0), new LinearLayout.LayoutParams(Ui.dp(this, 8), 1));
+        pills.addView(pill("POA", R.drawable.ic_doc, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Ui.openUrl(DealActivity.this, Docs.URL_POA);
+            }
+        }));
+        android.widget.HorizontalScrollView ps = new android.widget.HorizontalScrollView(this);
+        ps.setHorizontalScrollBarEnabled(false);
+        ps.addView(pills);
+        docs.addView(ps);
+        docs.addView(Ui.header(this, "One form at a time"));
         docsList = new LinearLayout(this);
         docsList.setOrientation(LinearLayout.VERTICAL);
         docs.addView(docsList);
-        docs.addView(Ui.primary(this, "Deal packet", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                openDoc(Docs.PACKET);
-            }
-        }));
-        TextView packetNote = Ui.muted(this, "Buyers Guide, bill of sale and odometer statement in one PDF, plus the contract and schedule on BHPH deals.");
-        packetNote.setPadding(Ui.dp(this, 2), Ui.dp(this, 6), 0, 0);
-        docs.addView(packetNote);
         page.addView(docs);
 
         LinearLayout actions = Ui.row(this);
@@ -402,8 +434,23 @@ public class DealActivity extends Activity {
         if (!t.equals(docsType)) renderDocs(t);
     }
 
+    private void choosePack() {
+        final String[] names = new String[Docs.PACKS.length];
+        for (int i = 0; i < names.length; i++) names[i] = Docs.packName(Docs.PACKS[i]);
+        new AlertDialog.Builder(this).setTitle("Print a pack").setItems(names, new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface dialog, int which) {
+                openDoc(Docs.PACKS[which]);
+            }
+        }).setNegativeButton("Cancel", null).show();
+    }
+
     private void renderDocs(String t) {
         docsType = t;
+        String pack = Docs.packFor(t);
+        packBtn.setText("Print " + Docs.packName(pack));
+        int n = Docs.packContents(pack).length;
+        packNote.setText(Docs.packNote(pack) + " " + n + " forms in one PDF, with a checklist on top.");
         docsList.removeAllViews();
         Db.Deal probe = new Db.Deal();
         probe.type = t;

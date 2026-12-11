@@ -40,6 +40,7 @@
         <activity android:name=".SettingsActivity" android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".DocViewActivity" android:exported="false" />
+        <activity android:name=".DocsActivity" android:exported="false" />
         <!-- Shares the app's own PDFs and takes camera photos. Only the docs and camera cache folders. -->
         <provider
             android:name="androidx.core.content.FileProvider"
