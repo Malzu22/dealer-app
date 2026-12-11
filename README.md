@@ -16,6 +16,6 @@ GitHub Actions builds every push to main: unit tests, signed release APK, then a
 the `latest` release only when the emulator test passes.
 
 ## Libraries
-- ZXing Android Embedded 4.3.0 and ZXing core (Apache 2.0) for VIN and PDF417 license scanning.
+- Google ML Kit (on-device barcode scanning and text recognition, free) with CameraX for VIN barcodes, the printed VIN and PDF417 license scanning.
 - NHTSA vPIC (free US government API) for VIN details.
 - Deal math ported from In-House Finance.

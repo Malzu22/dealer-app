@@ -178,7 +178,7 @@ public class SettingsActivity extends Activity {
         }));
         page.addView(tryIt);
 
-        page.addView(Ui.muted(this, "Dealer Desk 3.1 · Barcode reading by ZXing (Apache 2.0) · VIN data from NHTSA vPIC"));
+        page.addView(Ui.muted(this, "Dealer Desk 3.1 · Scanning by Google ML Kit, on the phone · VIN data from NHTSA vPIC"));
         setContentView(Ui.withTabs(this, Ui.scroll(this, page), Ui.TAB_SETTINGS));
     }
 
