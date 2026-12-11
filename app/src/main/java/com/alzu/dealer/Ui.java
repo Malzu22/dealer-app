@@ -465,7 +465,9 @@ final class Ui {
             TextView l = text(a, tabs[i][1], 11, on);
             l.setTextColor(color);
             l.setPadding(0, dp(a, 2), 0, 0);
-            t.addView(l);
+            l.setGravity(Gravity.CENTER);
+            l.setSingleLine(true);
+            t.addView(l, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             t.setContentDescription(tabs[i][1] + " tab");
             t.setOnClickListener(new View.OnClickListener() {
                 @Override

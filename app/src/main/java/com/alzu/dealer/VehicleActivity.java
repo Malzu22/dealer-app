@@ -356,6 +356,7 @@ public class VehicleActivity extends Activity {
         TextView t = Ui.text(this, "Add photo", 13, true);
         t.setTextColor(Ui.accent(this));
         t.setPadding(0, Ui.dp(this, 4), 0, 0);
+        t.setGravity(Gravity.CENTER);
         add.addView(t);
         add.setOnClickListener(new View.OnClickListener() {
             @Override

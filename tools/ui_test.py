@@ -83,6 +83,10 @@ def tap(text, exact=False, scrolls=6):
             tap_node(n)
             return True
         scroll_down()
+    n = seek(text, scrolls) if not exact else None
+    if n is not None:
+        tap_node(n)
+        return True
     raise AssertionError("couldn't find '%s' on screen" % text)
 
 
@@ -159,8 +163,21 @@ def home():
     time.sleep(2.5)
 
 
+def seek(text, downs=5):
+    n = find(text)
+    if n is not None:
+        return n
+    scroll_top()
+    for _ in range(downs + 1):
+        n = find(text)
+        if n is not None:
+            return n
+        scroll_down()
+    return None
+
+
 def tile(label_text):
-    n = find(label_text + " ")
+    n = seek(label_text + " ")
     if n is None:
         return None
     m = re.search(r"(\d+)$", n.get("content-desc") or "")
@@ -238,7 +255,7 @@ def add_customer():
     time.sleep(1.5)
     home()
     check(tile("Follow-ups due") == 1, "Dashboard shows 1 follow-up due (got %r)" % tile("Follow-ups due"))
-    check(find("Call today") is not None and find("Maria Garcia") is not None, "Today's follow-up is listed on the dashboard")
+    check(seek("Call today") is not None and seek("Maria Garcia") is not None, "Today's follow-up is listed on the dashboard")
     shot("dashboard-after-customer")
 
 
@@ -321,7 +338,7 @@ def settings():
     shot("settings")
     check(find("Dealership details for documents") is not None, "Settings has the dealership details for documents")
     type_into("Street address", "123 Main St")
-    type_into("Phone", "(210) 555-0100")
+    type_into("Phone", "2105550100")
     type_into("Dealer license (GDN)", "P12345")
     tap("Save details", exact=True, scrolls=8)
     time.sleep(1)
@@ -338,6 +355,8 @@ def sample_lot():
     adb("shell", "pm", "clear", PKG, check=False)
     adb("shell", "am", "start", "-S", "-n", PKG + "/.MainActivity", "--ez", "sample_data", "true")
     time.sleep(3)
+    wait_for("This month", 30)
+    time.sleep(2)
     shot("sample-dashboard")
     got = {k: tile(k) for k in ["Pending deals", "Contracts in transit", "Active cars", "Need attention",
                                  "Missing titles", "Follow-ups due", "Overdue", "Open leads"]}
