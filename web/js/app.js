@@ -1,6 +1,7 @@
 import { auth, db, F } from './fb.js';
 import * as KEYS from './keys.js';
 import * as L from './logic.js';
+import * as FM from './forms.js';
 
 // ---------- tiny helpers ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -196,7 +197,7 @@ window.addEventListener('hashchange', () => render(true));
 // ---------- page frame ----------
 const PAGES = [
   ['dashboard', 'Dashboard'], ['inventory', 'Inventory'], ['customers', 'Customers', 'crm'], ['deals', 'Deals'],
-  ['approvals', 'Approvals'], ['website', 'Website', 'website'], ['lenders', 'Lenders', 'lenders'], ['credit', 'Credit', 'credit'],
+  ['forms', 'Forms'], ['approvals', 'Approvals'], ['website', 'Website', 'website'], ['lenders', 'Lenders', 'lenders'], ['credit', 'Credit', 'credit'],
   ['assistants', 'AI assistants', 'assistants'], ['team', 'Team'], ['settings', 'Settings & add-ons'],
 ];
 let lastRoute = '';
@@ -323,7 +324,11 @@ function vehicleForm(v = null) {
       ${field('cost', 'Cost', x.cost, { type: 'number' })}${field('recon', 'Recon', x.recon, { type: 'number' })}${field('price', 'Asking price', x.price, { type: 'number' })}
       ${field('status', 'Status', x.status, { options: L.VEHICLE_STATUS })}${field('title', 'Title', x.title, { options: L.TITLE })}
       ${field('sold_date', 'Sold date', x.sold_date, { type: 'date' })}${field('warranty', 'Warranty', x.warranty, { options: L.WARRANTY })}
+      ${field('brand', 'Title brand', x.brand || '', { options: L.BRAND })}
       ${field('notes', 'Notes', x.notes, { type: 'textarea', wide: true })}
+      <div class="f wide" style="margin-top:4px"><b>Bought from</b> <span class="muted" style="font-size:12px">Who sold the car to you. It goes on the dealer purchase order and your records.</span></div>
+      ${field('seller_name', 'Seller name', x.seller_name)}${field('seller_phone', 'Seller phone', x.seller_phone, { type: 'tel' })}
+      ${field('seller_address', 'Seller address', x.seller_address, { wide: true })}
     </form>
     <div class="warn-text" id="vinmsg"></div>
     <h3>Photos</h3><div class="photos" id="ph"></div>
@@ -333,7 +338,7 @@ function vehicleForm(v = null) {
       <span class="muted" id="phmsg" style="align-self:center;font-size:12px">On a phone, Upload photos also opens Google Drive, Dropbox, OneDrive and iCloud.</span></div>
     ${deals.length ? `<h3>Deals</h3><table><tbody>${deals.map(d => dealRow(d, true)).join('')}</tbody></table>` : ''}
     ${v?.updated_by ? `<p class="muted" style="font-size:12px">Last changed by ${esc(v.updated_by)}</p>` : ''}
-    <div class="actions">${v && isManager() ? '<button class="btn danger left" id="del">Delete</button>' : ''}${v ? '<button class="btn" id="deal">Start a deal</button>' : ''}
+    <div class="actions">${v && isManager() ? '<button class="btn danger left" id="del">Delete</button>' : ''}<button class="btn" id="carforms">Print forms</button>${v ? '<button class="btn" id="deal">Start a deal</button>' : ''}
       <button class="btn" data-close>Cancel</button><button class="btn primary" id="save">Save</button></div>`, (el, close) => {
     const f = $('#vf', el);
     const drawPhotos = () => {
@@ -381,6 +386,44 @@ function vehicleForm(v = null) {
       await F.deleteDoc(dref('vehicles', v.id)); await unpublish(v.id); logActivity('delete car', L.vehicleName(v)); close();
     });
     $('#deal', el)?.addEventListener('click', () => { close(); dealForm(null, { vehicle_id: v.id, price: v.price }); });
+    $('#carforms', el).onclick = () => carForms({ ...(v || {}), ...L.clean(L.VEHICLE_FIELDS, readForm(f)) });
+  });
+}
+const formButton = k => `<button class="btn" data-form="${k}"><b>${esc(FM.formName(k))}</b><span>${esc(FM.FORMS[k]?.[1] || '')}</span></button>`;
+// Forms made from a car alone: the window Buyers Guide, the purchase order, the title brand notice.
+function carForms(car) {
+  const keys = ['buyers_guide', 'purchase_order', ...(car.brand ? ['brand_sign'] : [])];
+  modal(`<h2>Print forms for ${esc(L.vehicleName(car))}</h2>
+    <div class="formlist">${keys.map(formButton).join('')}</div>
+    ${car.brand ? '' : '<p class="muted">Set a title brand on the car to print the rebuilt or branded title window notice.</p>'}
+    <div class="actions"><button class="btn" data-close>Close</button></div>`, (el, close) => {
+    $$('[data-form]', el).forEach(b => b.onclick = () => {
+      const x = FM.context({ vehicle: car, dealer: S.dealer });
+      close();
+      FM.show(FM.formName(b.dataset.form) + ' · ' + L.vehicleName(car), FM.build(b.dataset.form, x));
+    });
+  });
+}
+// Every form for a deal, filled from the deal, the car, the buyer and the dealership.
+function dealForms(deal) {
+  const car = S.data.vehicles.find(v => v.id === deal.vehicle_id) || {};
+  const cust = S.data.customers.find(c => c.id === deal.customer_id) || {};
+  const x = FM.context({ deal, vehicle: car, customer: cust, dealer: S.dealer });
+  const pack = FM.packFor(deal.type);
+  const open = key => FM.show(FM.formName(key) + (deal.deal_no ? ' · Deal #' + deal.deal_no : ''), FM.build(key, x));
+  const items = FM.packItems(pack, x);
+  modal(`<h2>Forms for deal ${esc(deal.deal_no || '')}</h2>
+    <p class="muted">Filled from the deal, the car and the buyer. Signature lines stay blank. Have your attorney or lender check the wording of the dealer forms before customers sign.</p>
+    <div class="card" style="margin:0 0 12px"><h3 style="margin-top:0">${esc(FM.PACK_NAMES[pack])}</h3><p class="muted" style="margin:4px 0 10px">${esc(FM.PACK_NOTES[pack])} ${items.length} forms, with a checklist on top.</p>
+      <button class="btn primary" data-form="${pack}">Print ${esc(FM.PACK_NAMES[pack].toLowerCase())}</button>
+      <div style="margin-top:8px">Other packs: ${FM.PACKS.filter(k => k !== pack).map(k => `<button class="btn small" data-form="${k}">${esc(FM.PACK_NAMES[k])}</button>`).join(' ')}</div></div>
+    <h3>One form at a time</h3>
+    <div class="formlist">${FM.dealForms(deal, car).map(formButton).join('')}</div>
+    <h3>Official state forms</h3>
+    <p class="muted">These open on txdmv.gov so you always print the current version. In webDEALER the title application fills in for you; the title worksheet above has every detail for it.</p>
+    <div class="formlist">${['tx_130u', 'tx_poa'].map(k => `<a class="btn" href="${FM.OFFICIAL[k][1]}" target="_blank" rel="noopener"><b>${esc(FM.OFFICIAL[k][0])}</b><span>Opens on txdmv.gov</span></a>`).join('')}</div>
+    <div class="actions"><button class="btn" data-close>Close</button></div>`, (el, close) => {
+    $$('[data-form]', el).forEach(b => b.onclick = () => { close(); open(b.dataset.form); });
   });
 }
 // ---------- photos ----------
@@ -655,6 +698,7 @@ function dealForm(d = null, preset = {}) {
     </form><div class="sum" id="sum"></div></div>
     <div class="actions">${d && isManager() ? '<button class="btn danger left" id="del">Delete</button>' : ''}
       ${d && addon('lenders') && x.type !== 'cash' ? '<button class="btn" id="credit">Credit application</button>' : ''}
+      <button class="btn" id="forms">Forms</button>
       <button class="btn" data-close>Cancel</button><button class="btn primary" id="save">Save deal</button></div>`, (el, close) => {
     const f = $('#df', el);
     const calc = () => {
@@ -703,6 +747,11 @@ function dealForm(d = null, preset = {}) {
       await F.deleteDoc(dref('deals', d.id)); logActivity('delete deal', d.deal_no); close();
     });
     $('#credit', el)?.addEventListener('click', () => creditApp({ ...d, ...readForm(f) }));
+    $('#forms', el).onclick = () => {
+      const v = readForm(f);
+      if (!v.customer_id || !v.vehicle_id) return toast('Pick a customer and a car first');
+      dealForms({ ...(d || {}), ...L.clean(L.DEAL_FIELDS, v) });
+    };
   });
 }
 function nextDealNo() {
@@ -988,6 +1037,21 @@ VIEWS.team = async main => {
 };
 
 // ----- settings, add-ons and phone import -----
+// ----- forms -----
+const hostOf = u => new URL(u).hostname.split('.').slice(-2).join('.');
+VIEWS.forms = main => {
+  const blankShow = key => FM.show(FM.formName(key) + ' (blank)', FM.build(key, FM.blankContext(key, S.dealer)));
+  const missing = ['license', 'phone', 'street'].filter(k => !S.dealer[k]);
+  main.innerHTML = head('Forms') + `
+    <p class="muted">To fill forms from a deal, open the deal and press Forms. Here you can print blank packs and forms to fill by hand. Signature lines are always blank. Have your attorney or lender check the wording of the dealer forms before customers sign.</p>
+    ${missing.length ? `<div class="card warn-text">Your dealer license (GDN), phone and address print on every form. Add them in <a href="#/settings">Settings & add-ons</a>.</div>` : ''}
+    <div class="card"><h2>Deal packs</h2><div class="formlist">${FM.PACKS.map(k => `<button class="btn" data-blank="${k}"><b>${esc(FM.PACK_NAMES[k])}</b><span>${esc(FM.PACK_NOTES[k])}</span></button>`).join('')}</div></div>
+    <div class="card"><h2>Blank forms</h2><div class="formlist">${FM.BLANK_FORMS.map(k => `<button class="btn" data-blank="${k}"><b>${esc(FM.formName(k))}</b><span>${esc(FM.FORMS[k][1])}</span></button>`).join('')}</div></div>
+    <div class="card"><h2>Official state and IRS forms</h2><p class="muted">These open on the state or IRS website so you always print the current version. In webDEALER the title application fills in for you.</p>
+      <div class="formlist">${Object.values(FM.OFFICIAL).map(([n, u]) => `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener"><b>${esc(n)}</b><span>${esc(hostOf(u))}</span></a>`).join('')}</div></div>`;
+  $$('[data-blank]', main).forEach(b => b.onclick = () => blankShow(b.dataset.blank));
+};
+
 VIEWS.settings = main => {
   const d = S.dealer, a = d.addons || {};
   const own = S.role === 'owner';
@@ -1004,6 +1068,11 @@ VIEWS.settings = main => {
       ${field('name', 'Name', d.name)}${field('phone', 'Phone', d.phone)}${field('street', 'Street', d.street)}${field('city', 'City', d.city)}${field('state', 'State', d.state)}${field('zip', 'ZIP', d.zip)}
       ${field('docFee', 'Default doc fee', d.docFee, { type: 'number' })}${field('taxRate', 'Default sales tax %', d.taxRate, { type: 'number' })}
       ${field('attentionDays', 'Flag cars after this many days', d.attentionDays, { type: 'number' })}
+      <div class="f wide" style="margin-top:6px"><b>On your forms</b> <span class="muted" style="font-size:12px">These print on the bill of sale, Buyers Guide, contract and other forms.</span></div>
+      ${field('license', 'Dealer license (GDN)', d.license)}${field('email', 'Email', d.email, { type: 'email' })}
+      ${field('complaints', 'Complaints after sale go to (Buyers Guide)', d.complaints, { wide: true })}
+      ${field('lateFee', 'BHPH late charge ($)', d.lateFee, { type: 'number' })}${field('lateDays', 'Late after this many days', d.lateDays, { type: 'number' })}
+      ${field('serviceContracts', 'You sell service contracts', d.serviceContracts ? 'yes' : 'no', { options: { no: 'No', yes: 'Yes (ticks the box on the Buyers Guide)' } })}
     </form><div class="actions"><button class="btn primary" id="save" ${own ? '' : 'disabled'}>Save</button></div></div>
     <div class="card"><h2>Bring in data from the Dealer Desk phone app</h2>
       <p class="muted">On the phone: Settings → Back up. Then pick that file here (.zip or .json). Cars, customers, deals and notes come in; running it again updates them instead of doubling them.</p>
@@ -1017,7 +1086,9 @@ VIEWS.settings = main => {
   $('#save').onclick = async () => {
     const v = readForm($('#df'));
     await F.updateDoc(dref(), { name: v.name, phone: v.phone, street: v.street, city: v.city, state: v.state, zip: v.zip,
-      docFee: +v.docFee || 0, taxRate: +v.taxRate || 0, attentionDays: +v.attentionDays || 60 });
+      docFee: +v.docFee || 0, taxRate: +v.taxRate || 0, attentionDays: +v.attentionDays || 60,
+      license: v.license.trim(), email: v.email.trim(), complaints: v.complaints.trim(), lateFee: +v.lateFee || 0, lateDays: +v.lateDays || 0,
+      serviceContracts: v.serviceContracts === 'yes' });
     toast('Saved');
   };
   $('#imp').onchange = e => importBackup(e.target.files[0]);

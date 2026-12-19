@@ -9,9 +9,11 @@ export const DEAL_TYPE = { cash: 'Cash', bhph: 'BHPH (in-house)', finance: 'Outs
 export const STAGE = { pending: 'Pending', in_transit: 'Contract in transit', sold: 'Sold / funded', cancelled: 'Cancelled' };
 export const FREQ = { monthly: 'Monthly', semimonthly: 'Semi-monthly', biweekly: 'Bi-weekly', weekly: 'Weekly' };
 export const WARRANTY = { as_is: 'As is, no dealer warranty', implied: 'Implied warranties only' };
+export const BRAND = { '': 'Clean (no brand)', rebuilt: 'Rebuilt salvage', salvage: 'Salvage', flood: 'Flood damage' };
 
 export const VEHICLE_FIELDS = ['stock', 'vin', 'year', 'make', 'model', 'trim', 'body', 'engine', 'color', 'miles',
-  'cost', 'recon', 'price', 'acquired', 'status', 'title', 'sold_date', 'notes', 'warranty'];
+  'cost', 'recon', 'price', 'acquired', 'status', 'title', 'sold_date', 'notes', 'warranty', 'brand', 'seller_name', 'seller_address',
+  'seller_phone'];
 export const CUSTOMER_FIELDS = ['first', 'middle', 'last', 'phone', 'email', 'street', 'city', 'state', 'zip', 'dob',
   'dl_number', 'dl_state', 'dl_expiry', 'source', 'status', 'follow_up', 'follow_up_note', 'notes'];
 export const DEAL_FIELDS = ['deal_no', 'customer_id', 'vehicle_id', 'type', 'stage', 'date', 'lender', 'price', 'doc_fee',
