@@ -34,6 +34,13 @@ final class Docs {
     static final String PRODUCTS = "optional_products";
     static final String AS_IS = "as_is";
     static final String ODOMETER_TRADE = "odometer_trade";
+    static final String BRAND_ACK = "brand_ack";
+    static final String BRAND_SIGN = "brand_sign";
+    static final String PURCHASE_ORDER = "purchase_order";
+    static final String RECEIPT = "receipt";
+    static final String PAYOFF = "trade_payoff";
+    static final String PRIVACY = "privacy";
+    static final String CREDIT_APP = "credit_app";
 
     // Deal packs, modeled on the dealership's DealerCenter print packs.
     static final String PACK_CASH = "pack_cash";
@@ -49,6 +56,10 @@ final class Docs {
     static final String URL_130U = "https://www.txdmv.gov/sites/default/files/form_files/130-U.pdf";
     static final String URL_POA = "https://www.txdmv.gov/sites/default/files/form_files/VTR-271.pdf";
     static final String URL_FORMS = "https://www.txdmv.gov/forms";
+    static final String URL_VTR61 = "https://www.txdmv.gov/sites/default/files/form_files/VTR-61.pdf";
+    static final String URL_SOF = "https://www.txdmv.gov/sites/default/files/form_files/VTR-130-SOF.pdf";
+    static final String URL_14312 = "https://comptroller.texas.gov/forms/14-312.pdf";
+    static final String URL_8300 = "https://www.irs.gov/pub/irs-pdf/f8300.pdf";
 
     static boolean isPack(String key) {
         return PACKET.equals(key) || key.startsWith("pack_");
@@ -95,16 +106,17 @@ final class Docs {
             case PACK_FINANCE:
                 return new String[]{TX_130U, BUYERS_GUIDE, TX_POA};
             case PACK_BHPH:
-                return new String[]{BILL_OF_SALE, CONTRACT, SCHEDULE, TX_130U, TX_POA, INSURANCE, ODOMETER, AIRBAG, CONTACT, PRODUCTS, BUYERS_GUIDE, WE_OWE};
+                return new String[]{CREDIT_APP, BILL_OF_SALE, CONTRACT, SCHEDULE, PRIVACY, RECEIPT, TX_130U, TX_POA, INSURANCE, ODOMETER, AIRBAG, CONTACT, PRODUCTS, BUYERS_GUIDE, WE_OWE};
             case PACK_TRADE:
-                return new String[]{TX_130U, BILL_OF_SALE, AS_IS, ODOMETER, ODOMETER_TRADE, BUYERS_GUIDE, TX_POA, TX_REPO};
+                return new String[]{TX_130U, BILL_OF_SALE, AS_IS, ODOMETER, ODOMETER_TRADE, PAYOFF, BUYERS_GUIDE, TX_POA, TX_REPO};
             default:
-                return new String[]{BILL_OF_SALE, TX_130U, TX_POA, INSURANCE, ODOMETER, AIRBAG, CONTACT, PRODUCTS, BUYERS_GUIDE, WE_OWE};
+                return new String[]{BILL_OF_SALE, RECEIPT, TX_130U, TX_POA, INSURANCE, ODOMETER, AIRBAG, CONTACT, PRODUCTS, BUYERS_GUIDE, WE_OWE};
         }
     }
 
     /** Every form the app draws, for the blank forms list. */
-    static final String[] BLANK_FORMS = {BILL_OF_SALE, BUYERS_GUIDE, ODOMETER, ODOMETER_TRADE, AS_IS, INSURANCE, AIRBAG, CONTACT, PRODUCTS, WE_OWE};
+    static final String[] BLANK_FORMS = {BILL_OF_SALE, BUYERS_GUIDE, ODOMETER, ODOMETER_TRADE, AS_IS, INSURANCE, AIRBAG, CONTACT, PRODUCTS, WE_OWE,
+            PURCHASE_ORDER, BRAND_ACK, BRAND_SIGN, RECEIPT, PAYOFF, CREDIT_APP, PRIVACY};
 
     static String docName(String key) {
         switch (key) {
@@ -122,6 +134,13 @@ final class Docs {
             case CONTACT: return "Contact consent";
             case PRODUCTS: return "Optional products disclosure";
             case AS_IS: return "As-is acknowledgement";
+            case BRAND_ACK: return "Rebuilt or branded title disclosure";
+            case BRAND_SIGN: return "Rebuilt vehicle window notice";
+            case PURCHASE_ORDER: return "Dealer purchase order (buying a car)";
+            case RECEIPT: return "Payment receipt";
+            case PAYOFF: return "Trade-in payoff authorization";
+            case PRIVACY: return "Privacy notice";
+            case CREDIT_APP: return "Credit application";
             case TX_130U: return "Application for Texas Title (Form 130-U)";
             case TX_POA: return "Limited power of attorney (Form VTR-271)";
             case TX_REPO: return "Repossessed vehicle affidavit (TxDMV)";
@@ -138,6 +157,13 @@ final class Docs {
             case PRODUCTS: return "Service contract and GAP are optional";
             case AS_IS: return "Buyer's signed as-is or warranty statement";
             case ODOMETER_TRADE: return "Mileage statement for the car traded in";
+            case BRAND_ACK: return "Buyer signs that the car has a rebuilt, salvage or flood title";
+            case BRAND_SIGN: return "Notice for the car window that it was rebuilt from salvage";
+            case PURCHASE_ORDER: return "When you buy a car from a person or a trade";
+            case RECEIPT: return "Down payment or payment in full";
+            case PAYOFF: return "Buyer lets you pay off the loan on the trade";
+            case PRIVACY: return "How you use the buyer's information (in-house financing)";
+            case CREDIT_APP: return "Buyer's job, income and references for in-house financing";
             case TX_130U: case TX_POA: return "Official TxDMV form, opens on txdmv.gov";
             case TX_REPO: return "Official TxDMV form, from the TxDMV forms page";
             default: return "";
@@ -154,6 +180,13 @@ final class Docs {
             l.add(new String[]{CONTRACT, "Retail installment contract", "In-house financing with Truth in Lending box"});
             l.add(new String[]{SCHEDULE, "Payment schedule", "Every payment with its due date"});
         }
+        if ("bhph".equals(d.type)) {
+            l.add(new String[]{CREDIT_APP, docName(CREDIT_APP), docDesc(CREDIT_APP)});
+            l.add(new String[]{PRIVACY, docName(PRIVACY), docDesc(PRIVACY)});
+        }
+        l.add(new String[]{BRAND_ACK, docName(BRAND_ACK), "Required for a rebuilt salvage car (43 TAC 215.160)"});
+        l.add(new String[]{RECEIPT, docName(RECEIPT), docDesc(RECEIPT)});
+        l.add(new String[]{PAYOFF, docName(PAYOFF), docDesc(PAYOFF)});
         l.add(new String[]{INSURANCE, docName(INSURANCE), docDesc(INSURANCE)});
         l.add(new String[]{AIRBAG, docName(AIRBAG), docDesc(AIRBAG)});
         l.add(new String[]{CONTACT, docName(CONTACT), docDesc(CONTACT)});
@@ -216,6 +249,11 @@ final class Docs {
         return f;
     }
 
+    /** A form made from a car alone (purchase order, window notice). */
+    static File forCar(Context c, String key, Db.Vehicle v, Prefs prefs) throws Exception {
+        return make(c, key, null, v, null, prefs);
+    }
+
     /** A form or pack with nothing filled in, to print and fill by hand. */
     static File blank(Context c, String key, Prefs prefs) throws Exception {
         Db.Deal d = new Db.Deal();
@@ -225,6 +263,7 @@ final class Docs {
         else if (PACK_FINANCE.equals(key)) d.type = "finance";
         Db.Vehicle v = new Db.Vehicle();
         v.warranty = "as_is";
+        if (BRAND_ACK.equals(key) || BRAND_SIGN.equals(key)) v.brand = "rebuilt";
         return make(c, key, d, v, new Db.Customer(), prefs, true);
     }
 
@@ -237,6 +276,17 @@ final class Docs {
             int at = l.indexOf(ODOMETER);
             l.add(at < 0 ? l.size() : at + 1, ODOMETER_TRADE);
         }
+        if (x.d != null && x.d.tradePayoff > 0 && !l.contains(PAYOFF)) {
+            int at = l.indexOf(ODOMETER_TRADE);
+            l.add(at < 0 ? l.size() : at + 1, PAYOFF);
+        }
+        // A rebuilt, salvage or flood title needs the buyer's signed disclosure (43 TAC 215.160).
+        if (x.v.branded() && !l.contains(BRAND_ACK)) {
+            int at = l.indexOf(BILL_OF_SALE);
+            l.add(at < 0 ? Math.min(1, l.size()) : at + 1, BRAND_ACK);
+        }
+        // A deal with nothing paid at signing needs no receipt.
+        if (x.d != null && !Fmt.empty(x.d.dealNo) && x.r != null && receiptAmount(x) <= 0) l.remove(RECEIPT);
         return l;
     }
 
@@ -256,6 +306,13 @@ final class Docs {
             case CONTACT: contact(p, x); break;
             case PRODUCTS: products(p, x); break;
             case AS_IS: asIs(p, x); break;
+            case BRAND_ACK: brandAck(p, x); break;
+            case BRAND_SIGN: brandSign(p, x); break;
+            case PURCHASE_ORDER: purchaseOrder(p, x); break;
+            case RECEIPT: receipt(p, x); break;
+            case PAYOFF: payoff(p, x); break;
+            case PRIVACY: privacy(p, x); break;
+            case CREDIT_APP: creditApp(p, x); break;
             default: break;
         }
     }
@@ -599,6 +656,7 @@ final class Docs {
         for (String k : items) {
             String line = "**" + n + ". " + docName(k) + "**";
             if (isOfficial(k)) line += "  Official TxDMV form, not in this PDF. Fill it in webDEALER or print the current one from txdmv.gov.";
+            else if (BRAND_ACK.equals(k)) line += "  Buyer signs it separately and gets the original.";
             else if (p.blank && madeFromDeal(k)) line += "  Made from a saved deal in the app, so it's not in the blank pack.";
             p.check(false, 10, line);
             n++;
@@ -740,6 +798,235 @@ final class Docs {
         p.gap(8);
         p.signatures("Buyer", "Date", "Co-buyer", "Date");
         p.signatures("Dealer representative", "Date", "", "");
+    }
+
+    // ---------- Rebuilt / branded title disclosure (43 TAC 215.160) ----------
+
+    static final String REBUILT_WORDS = "This motor vehicle has been repaired, rebuilt or, reconstructed after formerly being titled as a salvage motor vehicle.";
+
+    static String brandName(String brand) {
+        if ("salvage".equals(brand)) return "Salvage";
+        if ("flood".equals(brand)) return "Flood damage";
+        if ("rebuilt".equals(brand)) return "Rebuilt salvage";
+        return "";
+    }
+
+    static String brandAckText(String brand) {
+        if ("salvage".equals(brand)) {
+            return "I am aware at the time of purchase that this motor vehicle has a SALVAGE title. It is a damaged vehicle. It may not be registered or driven on public roads until it is repaired, inspected and issued a rebuilt title.";
+        }
+        if ("flood".equals(brand)) {
+            return "I am aware at the time of purchase that this motor vehicle's title is branded FLOOD DAMAGE, meaning the vehicle has been damaged by water.";
+        }
+        return "I am aware at the time of purchase that this motor vehicle has been repaired, rebuilt, or reconstructed and was formerly titled as a salvage motor vehicle.";
+    }
+
+    static void brandAck(P p, Data x) {
+        String brand = Fmt.empty(x.v.brand) ? "rebuilt" : x.v.brand;
+        p.footer = x.p.dealerName() + "  ·  " + (Fmt.empty(x.dealNo()) ? "" : "Deal #" + x.dealNo() + "  ·  ") + "Title brand disclosure";
+        p.newPage();
+        dealerHeader(p, x, "rebuilt".equals(brand) ? "REBUILT VEHICLE DISCLOSURE" : "TITLE BRAND DISCLOSURE");
+        p.boxes(new String[]{"BUYER NAME", "ADDRESS"}, new String[]{x.buyerName(), x.buyerAddress()}, new float[]{0.4f, 0.6f});
+        vehicleBoxes(p, x);
+        p.boxes(new String[]{"TITLE BRAND"}, new String[]{brandName(brand)}, new float[]{1f});
+        p.gap(10);
+        p.flow(P.L, P.CW, 14, "**" + brandAckText(brand) + "**");
+        p.gap(10);
+        p.flow(P.L, P.CW, 14, "**Buyer's acknowledgement:** By signing below, I confirm I read this disclosure before I bought the vehicle.");
+        p.gap(6);
+        p.signatures("Buyer signs here (separate signature)", "Date", "Co-buyer signs here", "Date");
+        p.gap(4);
+        p.signatures("Dealer representative", "Date", "", "");
+        p.gap(8);
+        p.flow(P.L, P.CW, 9, "The buyer keeps the signed original. The dealer keeps a copy with the sale records. Texas rule 43 TAC 215.160 requires this signed acknowledgement, in 14-point type or larger, when a dealer sells a vehicle that was formerly titled as salvage.");
+    }
+
+    static void brandSign(P p, Data x) {
+        String brand = Fmt.empty(x.v.brand) ? "rebuilt" : x.v.brand;
+        p.footer = null;
+        p.newPage();
+        p.gap(30);
+        p.text("rebuilt".equals(brand) ? "REBUILT SALVAGE VEHICLE" : "TITLE BRAND: " + brandName(brand).toUpperCase(Locale.US), 30, true);
+        p.gap(24);
+        String words = "rebuilt".equals(brand) ? REBUILT_WORDS
+                : "salvage".equals(brand) ? "This motor vehicle has a salvage title. It may not be registered or driven on public roads until it is repaired, inspected and issued a rebuilt title."
+                : "This motor vehicle has a title branded flood damage.";
+        p.flow(P.L, P.CW, 30, "**" + words + "**");
+        p.gap(30);
+        p.flow(P.L, P.CW, 16, (x.yearStr() + " " + Fmt.nz(x.v.make) + " " + Fmt.nz(x.v.model)).trim()
+                + (Fmt.empty(x.v.stock) ? "" : "   ·   Stock " + x.v.stock));
+        p.flow(P.L, P.CW, 16, "VIN " + (Fmt.empty(x.v.vin) ? "_________________________" : x.v.vin));
+        p.gap(20);
+        p.flow(P.L, P.CW, 9, "Post where it can be read from outside the vehicle while it is offered for sale (43 TAC 215.160).");
+    }
+
+    // ---------- Dealer purchase order (the dealer buys a car) ----------
+
+    static void purchaseOrder(P p, Data x) {
+        p.footer = x.p.dealerName() + "  ·  " + (Fmt.empty(x.v.stock) ? "" : "Stock " + x.v.stock + "  ·  ") + "Dealer purchase order";
+        p.newPage();
+        dealerHeader(p, x, "VEHICLE PURCHASE ORDER");
+        p.flow(P.L, P.CW, 9.5f, "The dealer named above (the Buyer) agrees to buy, and the Seller agrees to sell, the vehicle below on these terms.");
+        p.gap(6);
+        p.bar("SELLER");
+        p.boxes(new String[]{"SELLER NAME", "PHONE"}, new String[]{x.v.sellerName, x.v.sellerPhone}, new float[]{0.65f, 0.35f});
+        p.boxes(new String[]{"ADDRESS", "ID / DRIVER LICENSE # AND STATE"}, new String[]{x.v.sellerAddress, ""}, new float[]{0.6f, 0.4f});
+        p.gap(6);
+        p.bar("VEHICLE");
+        vehicleBoxes(p, x);
+        p.boxes(new String[]{"TITLE # / STATE", "TITLE BRAND", "KEYS"}, new String[]{"", Fmt.empty(x.v.brand) ? "" : brandName(x.v.brand), ""}, new float[]{0.45f, 0.35f, 0.2f});
+        p.gap(6);
+        p.bar("PRICE AND PAYMENT");
+        boolean blank = p.blank || x.v.cost <= 0;
+        p.boxes(new String[]{"PURCHASE PRICE", "DATE OF PURCHASE", "PAID BY (CHECK # / CASH / OTHER)"},
+                new String[]{blank ? "" : Fmt.money(x.v.cost), Fmt.empty(x.v.acquired) ? "" : Fmt.nice(x.v.acquired), ""}, new float[]{0.3f, 0.3f, 0.4f});
+        p.boxes(new String[]{"LIENHOLDER TO BE PAID OFF (IF ANY)", "PAYOFF AMOUNT", "NET PAID TO SELLER"}, new String[]{"", "", ""}, new float[]{0.5f, 0.25f, 0.25f});
+        p.gap(6);
+        p.flow(P.L, P.CW, 9, "**Seller's statements.** The Seller states that the Seller owns the vehicle and has the right to sell it; that the title is or will be signed over to the Buyer free of liens except any lien listed above, which will be paid from the purchase price; and that the Seller knows of no title brand (salvage, rebuilt, flood) or odometer problem except as written here: ____________________________________________.");
+        p.gap(4);
+        p.flow(P.L, P.CW, 9, "The Seller also signs an odometer disclosure statement. The Buyer keeps a copy of the Seller's photo ID and of the title, front and back, with this order.");
+        p.gap(6);
+        p.signatures("Seller", "Date", "Co-seller", "Date");
+        p.signatures("For the Buyer (dealer)", "Date", "Printed name and title", "");
+    }
+
+    // ---------- Payment receipt ----------
+
+    static double receiptAmount(Data x) {
+        if (x.d == null || x.r == null) return 0;
+        if (x.d.financed()) return x.d.cashDown;
+        return x.d.cashDown + Math.max(0, x.r.amountFinanced);
+    }
+
+    static void receipt(P p, Data x) {
+        p.footer = x.p.dealerName() + "  ·  " + (Fmt.empty(x.dealNo()) ? "" : "Deal #" + x.dealNo() + "  ·  ") + "Payment receipt";
+        p.newPage();
+        dealerHeader(p, x, "PAYMENT RECEIPT");
+        double amount = p.blank ? 0 : receiptAmount(x);
+        boolean financed = x.d != null && x.d.financed();
+        p.boxes(new String[]{"RECEIVED FROM", "PHONE"}, new String[]{x.buyerName(), x.c.phone}, new float[]{0.65f, 0.35f});
+        vehicleBoxes(p, x);
+        p.gap(6);
+        p.boxes(new String[]{"AMOUNT RECEIVED", "FOR"}, new String[]{amount > 0 ? Fmt.money(amount) : "",
+                p.blank ? "" : financed ? "Down payment" : "Payment in full"}, new float[]{0.35f, 0.65f});
+        p.gap(4);
+        p.check(false, 10, "Cash");
+        p.check(false, 10, "Cashier's check or money order #______________");
+        p.check(false, 10, "Personal check #______________");
+        p.check(false, 10, "Card (last 4 digits only) ________");
+        p.check(false, 10, "Other: ______________________________");
+        p.gap(8);
+        p.flow(P.L, P.CW, 9, "**Cash over $10,000.** If the dealer receives more than $10,000 in cash for one sale (or related payments), the dealer must file IRS Form 8300 within 15 days. For a car sale, cash includes currency and cashier's checks, bank drafts and money orders of $10,000 or less.");
+        p.gap(8);
+        p.signatures("Received by (dealer)", "Date", "Buyer", "Date");
+    }
+
+    // ---------- Trade-in payoff authorization ----------
+
+    static void payoff(P p, Data x) {
+        p.footer = x.p.dealerName() + "  ·  " + (Fmt.empty(x.dealNo()) ? "" : "Deal #" + x.dealNo() + "  ·  ") + "Trade-in payoff authorization";
+        p.newPage();
+        dealerHeader(p, x, "TRADE-IN PAYOFF AUTHORIZATION");
+        p.boxes(new String[]{"OWNER OF THE TRADE-IN", "PHONE"}, new String[]{x.buyerName(), x.c.phone}, new float[]{0.65f, 0.35f});
+        p.boxes(new String[]{"ADDRESS"}, new String[]{x.buyerAddress()}, new float[]{1f});
+        p.gap(6);
+        p.bar("TRADE-IN");
+        p.boxes(new String[]{"YEAR, MAKE, MODEL", "VIN"}, new String[]{x.d == null ? "" : x.d.tradeDesc, ""}, new float[]{0.5f, 0.5f});
+        p.gap(6);
+        p.bar("LOAN TO BE PAID OFF");
+        p.boxes(new String[]{"LIENHOLDER", "PHONE"}, new String[]{"", ""}, new float[]{0.65f, 0.35f});
+        p.boxes(new String[]{"LIENHOLDER ADDRESS", "LOAN / ACCOUNT #"}, new String[]{"", ""}, new float[]{0.6f, 0.4f});
+        double est = x.d == null || p.blank ? 0 : x.d.tradePayoff;
+        p.boxes(new String[]{"ESTIMATED PAYOFF", "GOOD THROUGH", "VERIFIED WITH (NAME, DATE)"}, new String[]{est > 0 ? Fmt.money(est) : "", "", ""}, new float[]{0.3f, 0.25f, 0.45f});
+        p.gap(6);
+        p.flow(P.L, P.CW, 9.5f, "I authorize " + x.p.dealerName() + " to get the payoff amount from the lienholder above and to pay off that loan as part of this sale. I authorize the lienholder to release the payoff amount and the title to the dealer.");
+        p.gap(4);
+        p.flow(P.L, P.CW, 9.5f, "The estimated payoff is part of this deal. If the lienholder's actual payoff is higher, I will pay the difference to the dealer within ____ days after the dealer tells me. If it is lower, the dealer will refund the difference to me, unless the lienholder refunds it to me directly.");
+        p.gap(4);
+        p.flow(P.L, P.CW, 9.5f, "Until the payoff is received by the lienholder, I remain responsible for my payments on that loan.");
+        p.gap(8);
+        p.signatures("Owner", "Date", "Co-owner", "Date");
+        p.signatures("Dealer representative", "Date", "", "");
+    }
+
+    // ---------- Privacy notice (GLBA, based on the federal model form) ----------
+
+    static void privacy(P p, Data x) {
+        String n = x.p.dealerName();
+        p.footer = n + "  ·  Privacy notice";
+        p.newPage();
+        p.boxes(new String[]{"FACTS"}, new String[]{"WHAT DOES " + n.toUpperCase(Locale.US) + " DO WITH YOUR PERSONAL INFORMATION?"}, new float[]{1f});
+        p.gap(4);
+        p.flow(P.L, P.CW, 10, "**Why?**");
+        p.flow(P.L, P.CW, 9, "Financial companies choose how they share your personal information. Federal law gives consumers the right to limit some but not all sharing. Federal law also requires us to tell you how we collect, share, and protect your personal information. Please read this notice carefully to understand what we do.");
+        p.gap(4);
+        p.flow(P.L, P.CW, 10, "**What?**");
+        p.flow(P.L, P.CW, 9, "The types of personal information we collect and share depend on the product or service you have with us. This information can include: Social Security number and income; account balances and payment history; credit history and credit scores. When you are no longer our customer, we continue to share your information as described in this notice.");
+        p.gap(4);
+        p.flow(P.L, P.CW, 10, "**How?**");
+        p.flow(P.L, P.CW, 9, "All financial companies need to share customers' personal information to run their everyday business. In the section below, we list the reasons financial companies can share their customers' personal information; the reasons " + n + " chooses to share; and whether you can limit this sharing.");
+        p.gap(6);
+        float[] w = {0.6f, 0.2f, 0.2f};
+        p.boxes(new String[]{"REASONS WE CAN SHARE YOUR PERSONAL INFORMATION", "DO WE SHARE?", "CAN YOU LIMIT THIS SHARING?"},
+                new String[]{"For our everyday business purposes (process your transactions, maintain your account, respond to court orders and legal investigations, or report to credit bureaus)", "Yes", "No"}, w);
+        String[] rows = {"For our marketing purposes (to offer our products and services to you)", "For joint marketing with other financial companies",
+                "For our affiliates' everyday business purposes: information about your transactions and experiences",
+                "For our affiliates' everyday business purposes: information about your creditworthiness", "For our affiliates to market to you", "For nonaffiliates to market to you"};
+        for (String r : rows) p.boxes(new String[]{"", "", ""}, new String[]{r, "No", "We don't share"}, w);
+        p.gap(6);
+        p.kv("Questions?", "Call " + (Fmt.empty(x.p.phone()) ? "_______________" : x.p.phone()) + " or visit us at " + (x.dealerAddress().isEmpty() ? "the dealership" : x.dealerAddress()) + ".");
+        p.gap(8);
+        p.bar("WHAT WE DO");
+        p.flow(P.L, P.CW, 9, "**How do we protect your personal information?** To protect your personal information from unauthorized access and use, we use security measures that comply with federal law. These measures include computer safeguards and secured files and buildings.");
+        p.gap(3);
+        p.flow(P.L, P.CW, 9, "**How do we collect your personal information?** We collect your personal information, for example, when you apply for financing, give us your income information, provide employment information, give us your contact information, or make a payment. We also collect your personal information from others, such as credit bureaus.");
+        p.gap(3);
+        p.flow(P.L, P.CW, 9, "**Why can't you limit all sharing?** Federal law gives you the right to limit only sharing for affiliates' everyday business purposes (information about your creditworthiness), affiliates from using your information to market to you, and sharing for nonaffiliates to market to you. State laws and individual companies may give you additional rights to limit sharing.");
+        p.gap(6);
+        p.bar("DEFINITIONS");
+        p.flow(P.L, P.CW, 9, "**Affiliates:** companies related by common ownership or control. " + n + " has no affiliates that share your information.");
+        p.flow(P.L, P.CW, 9, "**Nonaffiliates:** companies not related by common ownership or control. " + n + " does not share with nonaffiliates so they can market to you.");
+        p.flow(P.L, P.CW, 9, "**Joint marketing:** a formal agreement between nonaffiliated financial companies that together market financial products or services to you. " + n + " doesn't jointly market.");
+        p.gap(8);
+        p.flow(P.L, P.CW, 8.5f, "Based on the federal model privacy form. If you share information in ways not shown here, change this notice with your attorney before you use it.");
+        p.signatures("Received by buyer", "Date", "", "");
+    }
+
+    // ---------- Credit application (in-house financing) ----------
+
+    static void creditApp(P p, Data x) {
+        p.footer = x.p.dealerName() + "  ·  " + (Fmt.empty(x.dealNo()) ? "" : "Deal #" + x.dealNo() + "  ·  ") + "Credit application";
+        p.newPage();
+        dealerHeader(p, x, "CREDIT APPLICATION");
+        p.bar("APPLICANT");
+        p.boxes(new String[]{"FULL NAME", "DATE OF BIRTH", "SOCIAL SECURITY #"}, new String[]{x.buyerName(), Fmt.empty(x.c.dob) ? "" : Fmt.nice(x.c.dob), ""}, new float[]{0.5f, 0.2f, 0.3f});
+        p.boxes(new String[]{"DRIVER LICENSE # / STATE", "PHONE", "EMAIL"},
+                new String[]{(Fmt.nz(x.c.dlNumber) + (Fmt.empty(x.c.dlState) ? "" : " / " + x.c.dlState)).trim(), x.c.phone, x.c.email}, new float[]{0.35f, 0.25f, 0.4f});
+        p.boxes(new String[]{"HOME ADDRESS", "TIME THERE"}, new String[]{x.buyerAddress(), ""}, new float[]{0.75f, 0.25f});
+        p.boxes(new String[]{"OWN / RENT / OTHER", "MONTHLY RENT OR MORTGAGE", "LANDLORD OR MORTGAGE CO. / PHONE"}, new String[]{"", "", ""}, new float[]{0.2f, 0.25f, 0.55f});
+        p.boxes(new String[]{"PREVIOUS ADDRESS (IF LESS THAN 2 YEARS)", "TIME THERE"}, new String[]{"", ""}, new float[]{0.75f, 0.25f});
+        p.gap(6);
+        p.bar("EMPLOYMENT AND INCOME");
+        p.boxes(new String[]{"EMPLOYER", "POSITION", "TIME THERE"}, new String[]{"", "", ""}, new float[]{0.45f, 0.3f, 0.25f});
+        p.boxes(new String[]{"EMPLOYER ADDRESS", "EMPLOYER PHONE"}, new String[]{"", ""}, new float[]{0.65f, 0.35f});
+        p.boxes(new String[]{"GROSS INCOME", "PAID (WEEKLY / BI-WEEKLY / MONTHLY)", "NEXT PAYDAY"}, new String[]{"", "", ""}, new float[]{0.3f, 0.4f, 0.3f});
+        p.boxes(new String[]{"PREVIOUS EMPLOYER (IF LESS THAN 2 YEARS)", "TIME THERE"}, new String[]{"", ""}, new float[]{0.75f, 0.25f});
+        p.boxes(new String[]{"OTHER INCOME AND SOURCE (optional)", "AMOUNT"}, new String[]{"", ""}, new float[]{0.7f, 0.3f});
+        p.flow(P.L, P.CW, 8, "You don't have to list alimony, child support or separate maintenance income unless you want it counted.");
+        p.gap(6);
+        p.bar("REFERENCES (NOT LIVING WITH YOU)");
+        float[] rw = {0.35f, 0.25f, 0.4f};
+        p.boxes(new String[]{"NAME", "PHONE", "RELATIONSHIP / CITY"}, new String[]{"1.", "", ""}, rw);
+        for (int i = 2; i <= 4; i++) p.boxes(new String[]{"", "", ""}, new String[]{i + ".", "", ""}, rw);
+        p.gap(6);
+        p.bar("CO-APPLICANT (IF ANY)");
+        p.boxes(new String[]{"FULL NAME", "DATE OF BIRTH", "PHONE"}, new String[]{"", "", ""}, new float[]{0.5f, 0.2f, 0.3f});
+        p.boxes(new String[]{"EMPLOYER", "GROSS INCOME"}, new String[]{"", ""}, new float[]{0.7f, 0.3f});
+        p.gap(6);
+        p.flow(P.L, P.CW, 8.5f, "I certify that the information in this application is true and complete. I authorize " + x.p.dealerName() + " to check my credit, employment and references, and to share this application with companies that may finance or buy my contract. If my application is denied, I may ask for the reasons.");
+        p.gap(2);
+        p.box(8, "**Equal Credit Opportunity Act notice:** The federal Equal Credit Opportunity Act prohibits creditors from discriminating against credit applicants on the basis of race, color, religion, national origin, sex, marital status, age (provided the applicant has the capacity to enter into a binding contract); because all or part of the applicant's income derives from any public assistance program; or because the applicant has in good faith exercised any right under the Consumer Credit Protection Act. The federal agency that administers compliance with this law concerning this creditor is the Federal Trade Commission, Consumer Response Center, Washington, DC 20580.");
+        p.signatures("Applicant", "Date", "Co-applicant", "Date");
     }
 
     // ---------- Retail installment contract (in-house / BHPH) ----------

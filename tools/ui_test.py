@@ -657,6 +657,78 @@ def packs():
     time.sleep(1)
 
 
+def back():
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(1)
+
+
+def new_forms():
+    home()
+    tap("Docs", exact=True)
+    time.sleep(1.5)
+    check(seek("Rebuilt vehicle statement (Form VTR-61)", 16) is not None, "Documents screen links the official VTR-61")
+    check(seek("Cash over $10,000 report (IRS Form 8300)", 16) is not None, "Documents screen links IRS Form 8300")
+    shot("documents-official-more")
+    for name in ["Rebuilt or branded title disclosure", "Rebuilt vehicle window notice", "Dealer purchase order (buying a car)",
+                 "Payment receipt", "Trade-in payoff authorization", "Credit application", "Privacy notice"]:
+        seek(name, 18)
+        ok = open_doc(name)
+        shot("blank-" + re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-"))
+        check(ok, "Blank form opens: " + name)
+        back()
+    # Mark the BHPH sample car as rebuilt and say who sold it to the dealer.
+    home()
+    tap("Active cars ")
+    time.sleep(1)
+    tap("2018 Toyota RAV4")
+    time.sleep(1.5)
+    tap("Clean (no brand)", exact=True, scrolls=10)
+    tap("Rebuilt salvage", exact=True)
+    type_into("Seller name", "Pat Gomez", scrolls=10)
+    type_into("Seller address", "100 Main St, San Antonio, TX 78201", scrolls=10)
+    shot("car-brand-seller")
+    tap("Save", exact=True, scrolls=10)
+    time.sleep(1.5)
+    home()
+    tap("Active cars ")
+    time.sleep(1)
+    tap("2018 Toyota RAV4")
+    time.sleep(1.5)
+    check(seek("Rebuilt salvage", 10) is not None and seek("Pat Gomez", 10) is not None, "Car keeps its title brand and seller")
+    more = find("More options")
+    check(more is not None, "Car screen has a menu")
+    if more is not None:
+        tap_node(more)
+        ok = find("Print title brand window notice", exact=True) is not None
+        tap("Print dealer purchase order", exact=True)
+        ok2 = wait_for("Page 1", 20)
+        shot("doc-purchase-order")
+        check(ok and ok2, "Car menu prints the purchase order and offers the window notice")
+        back()
+        tap_node(find("More options"))
+        tap("Print title brand window notice", exact=True)
+        ok3 = wait_for("Page 1", 20)
+        shot("doc-window-notice")
+        check(ok3, "Rebuilt window notice prints from the car")
+        back()
+    # The BHPH deal pack now carries the rebuilt disclosure, credit application, privacy notice and receipt.
+    home()
+    tap("Pending deals ")
+    tap("Dana Lopez")
+    time.sleep(1)
+    ok = open_doc("Rebuilt or branded title disclosure")
+    shot("doc-rebuilt-disclosure")
+    check(ok, "Rebuilt disclosure fills from the deal")
+    back()
+    seek("Print BHPH deal pack", 12)
+    ok = open_doc("Print BHPH deal pack")
+    pages = pdf_pages()
+    shot("doc-bhph-pack-full")
+    log("BHPH pack with new forms: %d pages" % pages)
+    check(ok and pages >= 17, "BHPH pack has the new forms too (%d pages)" % pages)
+    back()
+
+
 def dark_mode():
     adb("shell", "cmd", "uimode", "night", "yes", check=False)
     home()
@@ -675,7 +747,7 @@ def dark_mode():
 
 for name, fn in [("Empty dashboard", empty_dashboard), ("Add a car by VIN", add_car), ("Add a customer", add_customer),
                  ("Desk and save a deal", add_deal), ("Move deal to in transit", move_to_transit), ("Lists", lists),
-                 ("Scanners", scanner_opens), ("Scanner reading", scanner_reading), ("Settings", settings), ("Sample lot", sample_lot), ("Documents", documents), ("Inventory sort and layouts", inventory_views), ("New buyer on a deal", deal_new_buyer), ("Deal packs and Documents", packs), ("Dark mode", dark_mode)]:
+                 ("Scanners", scanner_opens), ("Scanner reading", scanner_reading), ("Settings", settings), ("Sample lot", sample_lot), ("Documents", documents), ("Inventory sort and layouts", inventory_views), ("New buyer on a deal", deal_new_buyer), ("Deal packs and Documents", packs), ("New forms", new_forms), ("Dark mode", dark_mode)]:
     log("== " + name)
     step(name, fn)
     if crashed():

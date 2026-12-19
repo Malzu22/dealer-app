@@ -825,6 +825,8 @@ final class Ui {
     static final String[] STAGE_L = {"Pending", "Contract in transit", "Sold / funded", "Cancelled"};
     static final String[] WARRANTY = {"as_is", "implied"};
     static final String[] WARRANTY_L = {"As is, no dealer warranty", "Implied warranties only"};
+    static final String[] BRAND = {"", "rebuilt", "salvage", "flood"};
+    static final String[] BRAND_L = {"Clean (no brand)", "Rebuilt salvage", "Salvage", "Flood damage"};
 
     static String label(String[] keys, String[] labels, String key) {
         return labels[indexOf(keys, key)];

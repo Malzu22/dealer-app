@@ -37,7 +37,8 @@ public class VehicleActivity extends Activity {
     private Prefs prefs;
     private Db.Vehicle v;
     private EditText vin, year, make, model, trim, body, engine, color, miles, stock, acquired, cost, recon, price, notes;
-    private Spinner status, title, warranty;
+    private Spinner status, title, warranty, brand;
+    private EditText sellerName, sellerAddress, sellerPhone;
     private List<String> photos = new ArrayList<>();
     private LinearLayout photoStrip;
     private TextView photoCount;
@@ -138,8 +139,17 @@ public class VehicleActivity extends Activity {
         status = Ui.choice(stockCard, "Status", Ui.VEHICLE_STATUS_L, Ui.indexOf(Ui.VEHICLE_STATUS, v.status));
         title = Ui.choice(stockCard, "Title", Ui.TITLE_L, Ui.indexOf(Ui.TITLE, v.title));
         warranty = Ui.choice(stockCard, "Warranty on the Buyers Guide", Ui.WARRANTY_L, Math.max(0, Ui.indexOf(Ui.WARRANTY, v.warranty)));
+        brand = Ui.choice(stockCard, "Title brand", Ui.BRAND_L, Math.max(0, Ui.indexOf(Ui.BRAND, v.brand)));
         notes = Ui.field(stockCard, "Notes", v.notes, Ui.MULTI);
         page.addView(stockCard);
+
+        LinearLayout boughtCard = Ui.card(this);
+        boughtCard.addView(Ui.cardHead(this, "Bought from", null, null));
+        boughtCard.addView(Ui.muted(this, "Who sold the car to you. It goes on the dealer purchase order and your records."));
+        sellerName = Ui.field(boughtCard, "Seller name", v.sellerName, Ui.TEXT);
+        sellerAddress = Ui.field(boughtCard, "Seller address", v.sellerAddress, Ui.TEXT);
+        sellerPhone = Ui.field(boughtCard, "Seller phone", v.sellerPhone, Ui.PHONE);
+        page.addView(boughtCard);
 
         LinearLayout actions = Ui.row(this);
         actions.addView(Ui.primary(this, "Save", new View.OnClickListener() {
@@ -312,6 +322,10 @@ public class VehicleActivity extends Activity {
         v.title = Ui.TITLE[title.getSelectedItemPosition()];
         v.notes = Ui.str(notes);
         v.warranty = Ui.WARRANTY[warranty.getSelectedItemPosition()];
+        v.brand = Ui.BRAND[brand.getSelectedItemPosition()];
+        v.sellerName = Ui.str(sellerName);
+        v.sellerAddress = Ui.str(sellerAddress);
+        v.sellerPhone = Ui.str(sellerPhone);
         v.photos = Photos.join(photos);
         db.save(v);
         Toast.makeText(this, "Saved " + v.name(), Toast.LENGTH_SHORT).show();
@@ -532,6 +546,8 @@ public class VehicleActivity extends Activity {
         if (v.id > 0) {
             menu.add(0, 1, 0, "Start a deal");
             menu.add(0, 3, 0, "Print Buyers Guide (window form)");
+            menu.add(0, 4, 0, "Print dealer purchase order");
+            if (v.branded()) menu.add(0, 5, 0, "Print title brand window notice");
             menu.add(0, 2, 0, "Delete car");
         }
         return true;
@@ -549,6 +565,16 @@ public class VehicleActivity extends Activity {
                 DocViewActivity.open(this, f, "Buyers Guide");
             } catch (Exception e) {
                 Toast.makeText(this, "Couldn't make the Buyers Guide: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            }
+            return true;
+        }
+        if (item.getItemId() == 4 || item.getItemId() == 5) {
+            String key = item.getItemId() == 4 ? Docs.PURCHASE_ORDER : Docs.BRAND_SIGN;
+            try {
+                File f = Docs.forCar(this, key, db.vehicle(v.id), prefs);
+                DocViewActivity.open(this, f, Docs.docName(key));
+            } catch (Exception e) {
+                Toast.makeText(this, "Couldn't make the form: " + e.getMessage(), Toast.LENGTH_LONG).show();
             }
             return true;
         }

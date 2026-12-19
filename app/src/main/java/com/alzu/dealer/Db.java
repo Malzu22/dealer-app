@@ -20,7 +20,7 @@ final class Db extends SQLiteOpenHelper {
     }
 
     private Db(Context c) {
-        super(c, "dealer.db", null, 2);
+        super(c, "dealer.db", null, 3);
     }
 
     // ---------- Records ----------
@@ -35,6 +35,18 @@ final class Db extends SQLiteOpenHelper {
         String photos = "";
         /** What the Buyers Guide says: as_is or implied. */
         String warranty = "as_is";
+        /** Title brand: "" (clean), rebuilt, salvage or flood. */
+        String brand = "";
+        /** Who the dealer bought the car from, for the dealer purchase order and 43 TAC 215.144 records. */
+        String sellerName = "", sellerAddress = "", sellerPhone = "";
+
+        boolean rebuilt() {
+            return "rebuilt".equals(brand);
+        }
+
+        boolean branded() {
+            return !Fmt.empty(brand);
+        }
 
         String mainPhoto() {
             return Photos.main(photos);
@@ -99,7 +111,7 @@ final class Db extends SQLiteOpenHelper {
 
     @Override
     public void onCreate(SQLiteDatabase db) {
-        db.execSQL("CREATE TABLE vehicles (id INTEGER PRIMARY KEY AUTOINCREMENT, stock TEXT, vin TEXT, year INTEGER, make TEXT, model TEXT, trim TEXT, body TEXT, engine TEXT, color TEXT, miles INTEGER, cost REAL, recon REAL, price REAL, acquired TEXT, status TEXT, title TEXT, sold_date TEXT, notes TEXT, updated INTEGER, photos TEXT, warranty TEXT)");
+        db.execSQL("CREATE TABLE vehicles (id INTEGER PRIMARY KEY AUTOINCREMENT, stock TEXT, vin TEXT, year INTEGER, make TEXT, model TEXT, trim TEXT, body TEXT, engine TEXT, color TEXT, miles INTEGER, cost REAL, recon REAL, price REAL, acquired TEXT, status TEXT, title TEXT, sold_date TEXT, notes TEXT, updated INTEGER, photos TEXT, warranty TEXT, brand TEXT, seller_name TEXT, seller_address TEXT, seller_phone TEXT)");
         db.execSQL("CREATE TABLE customers (id INTEGER PRIMARY KEY AUTOINCREMENT, first TEXT, middle TEXT, last TEXT, phone TEXT, email TEXT, street TEXT, city TEXT, state TEXT, zip TEXT, dob TEXT, dl_number TEXT, dl_state TEXT, dl_expiry TEXT, source TEXT, status TEXT, follow_up TEXT, follow_up_note TEXT, notes TEXT, updated INTEGER)");
         db.execSQL("CREATE TABLE deals (id INTEGER PRIMARY KEY AUTOINCREMENT, deal_no TEXT, customer_id INTEGER, vehicle_id INTEGER, type TEXT, stage TEXT, date TEXT, lender TEXT, price REAL, doc_fee REAL, tax_rate REAL, title_fees REAL, service_contract REAL, gap REAL, other_fees REAL, trade_allowance REAL, trade_payoff REAL, trade_desc TEXT, cash_down REAL, apr REAL, target_payment REAL, term INTEGER, frequency TEXT, first_due TEXT, amount_financed REAL, payment REAL, total_sale_price REAL, notes TEXT, updated INTEGER)");
         db.execSQL("CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER, date TEXT, text TEXT)");
@@ -114,6 +126,12 @@ final class Db extends SQLiteOpenHelper {
         if (oldV < 2) {
             db.execSQL("ALTER TABLE vehicles ADD COLUMN photos TEXT");
             db.execSQL("ALTER TABLE vehicles ADD COLUMN warranty TEXT");
+        }
+        if (oldV < 3) {
+            db.execSQL("ALTER TABLE vehicles ADD COLUMN brand TEXT");
+            db.execSQL("ALTER TABLE vehicles ADD COLUMN seller_name TEXT");
+            db.execSQL("ALTER TABLE vehicles ADD COLUMN seller_address TEXT");
+            db.execSQL("ALTER TABLE vehicles ADD COLUMN seller_phone TEXT");
         }
     }
 
@@ -141,6 +159,10 @@ final class Db extends SQLiteOpenHelper {
         c.put("notes", v.notes);
         c.put("photos", v.photos);
         c.put("warranty", v.warranty);
+        c.put("brand", v.brand);
+        c.put("seller_name", v.sellerName);
+        c.put("seller_address", v.sellerAddress);
+        c.put("seller_phone", v.sellerPhone);
         c.put("updated", System.currentTimeMillis());
         return c;
     }
@@ -168,6 +190,10 @@ final class Db extends SQLiteOpenHelper {
         v.notes = s(c, "notes");
         v.photos = s(c, "photos");
         v.warranty = Fmt.empty(s(c, "warranty")) ? "as_is" : s(c, "warranty");
+        v.brand = s(c, "brand");
+        v.sellerName = s(c, "seller_name");
+        v.sellerAddress = s(c, "seller_address");
+        v.sellerPhone = s(c, "seller_phone");
         return v;
     }
 
