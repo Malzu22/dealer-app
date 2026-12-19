@@ -509,7 +509,8 @@ async function publishCar(id, v) {
   else if (old.coverOf === main.id && old.cover) { pub.cover = old.cover; pub.coverOf = main.id; }
   else {
     const full = await photoFull(main);
-    pub.cover = full ? await toJpeg(await (await fetch(full)).blob(), 720, 0.72).catch(() => main.thumb) : main.thumb;
+    pub.cover = main.thumb || '';
+    if (full) try { pub.cover = await toJpeg(await (await fetch(full)).blob(), 720, 0.72); } catch { /* keep the thumbnail */ }
     pub.coverOf = main.id;
   }
   await F.setDoc(ref, { ...pub, updated: Date.now() });
