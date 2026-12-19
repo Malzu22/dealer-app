@@ -54,10 +54,10 @@
 <div class="cars" id="cars"></div><div id="about"></div></main>
 <footer><div class="in" id="foot"></div></footer>
 <script type="module">
-import { db, F } from '/js/fb.js';
+import { db, F } from './js/fb.js';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = n => (Number(n) || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
-const slug = location.pathname.split('/')[2] || new URLSearchParams(location.search).get('s') || '';
+const slug = new URLSearchParams(location.search).get('s') || (location.pathname.match(/\/s\/([^/]+)/) || [])[1] || '';
 const name = c => [c.year, c.make, c.model, c.trim].filter(Boolean).join(' ');
 let site, cars = [];
 // Photos are saved as pictures inside the database: a car lists photo ids, each one is a

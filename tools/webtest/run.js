@@ -52,7 +52,7 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   check(await page.inputValue('[name=make]') === 'Mini' && await page.inputValue('[name=model]') === 'Cooper S', 'VIN decode fills year/make/model');
   await page.fill('[name=miles]', '41000'); await page.fill('[name=cost]', '11000'); await page.fill('[name=recon]', '600'); await page.fill('[name=price]', '15900');
   await page.fill('[name=color]', 'British Racing Green');
-  await page.setInputFiles('#pf', { name: 'mini.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAGklEQVR4nGNgYPj/n4GBgYGJgYGBgQHGAAAP5gIFfwGxWAAAAABJRU5ErkJggg==', 'base64') });
+  await page.setInputFiles('#pf', { name: 'mini.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAK0lEQVR4nO3NMQ0AAAgDsAlDCUqQjww4mvRvavpExGKxWCwWi8VisVj8N16kwPHdvCng0wAAAABJRU5ErkJggg==', 'base64') });
   await wait(700);
   check(await page.locator('.ph img').count() === 1, 'car photo uploads');
   check(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('mockfs'))).some(k => /\/photos\//.test(k))), 'car photo is saved in the database');
@@ -160,7 +160,7 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   // public site and a lead
   const site = await ctx.newPage();
   site.on('pageerror', e => errors.push('site: ' + e.message));
-  await site.goto('https://dealer.test/s/rush-motors'); await site.waitForTimeout(600);
+  await site.goto('https://dealer.test/site.html?s=rush-motors'); await site.waitForTimeout(600);
   check(await site.isVisible('h1:has-text("Rush Motors")'), 'public site loads');
   check(await site.locator('.car').count() === 2, 'public site lists the 2 priced cars');
   check(!(await site.content()).includes('11000'), 'cost is not on the public site');

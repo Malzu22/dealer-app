@@ -1,5 +1,9 @@
 import { auth, db, F } from './fb.js';
 import * as KEYS from './keys.js';
+import { config as FBCONFIG } from './fb.js';
+// Works on Firebase Hosting and on GitHub Pages (where the site sits in a folder).
+const siteUrl = slug => new URL('site.html?s=' + encodeURIComponent(slug), location.href.split('#')[0]).href;
+const connectorUrl = key => `https://us-central1-${FBCONFIG.projectId}.cloudfunctions.net/mcp/${key}`;
 import * as L from './logic.js';
 import * as FM from './forms.js';
 
@@ -835,7 +839,7 @@ async function decide(a, ok) {
 VIEWS.website = main => {
   const slug = S.dealer.slug || slugify(S.dealer.name);
   const live = S.dealer.slug && S.dealer.siteEnabled;
-  const url = location.origin + '/s/' + slug;
+  const url = siteUrl(slug);
   main.innerHTML = head('Website') + `
     <div class="card"><h2>Your inventory website</h2>
       <p class="muted">Cars that are in stock and have a price show on your site with their year, make, model, miles and price. Cost, recon and customer info never show. Visitors can ask about a car, and it lands in Customers → Website leads.</p>
@@ -849,7 +853,7 @@ VIEWS.website = main => {
       <div class="actions">${live ? '<button class="btn" id="off">Take site offline</button>' : ''}<button class="btn" id="sync">Republish all cars</button><button class="btn primary" id="pub">${live ? 'Save' : 'Publish site'}</button></div>
     </div>`;
   const f = $('#wf');
-  f.slug.oninput = () => { f.slug.value = slugify(f.slug.value); $('#sitelink').textContent = location.origin + '/s/' + f.slug.value; };
+  f.slug.oninput = () => { f.slug.value = slugify(f.slug.value); $('#sitelink').textContent = siteUrl(f.slug.value); };
   const publish = async enabled => {
     const v = readForm(f);
     const s = S.dealer.slug || slugify(v.slug);
@@ -1001,7 +1005,7 @@ function addAssistant() {
       const key = newKey();
       const hash = await sha256(key);
       await F.setDoc(F.doc(db, 'assistantKeys', hash), { dealerId: S.dealer.id, dealerName: S.dealer.name, name, enabled: true, created: Date.now(), createdBy: me() });
-      const url = location.origin + '/mcp/' + key;
+      const url = connectorUrl(key);
       $('#make', el).remove();
       $('#out', el).innerHTML = `<p><b>${esc(name)}</b>'s connector address. Copy it now; it's only shown once.</p><div class="mono" id="u">${esc(url)}</div>
         <div class="actions" style="justify-content:flex-start"><button class="btn" id="cp">Copy</button></div>
@@ -1102,7 +1106,7 @@ async function importBackup(file) {
   try {
     let json;
     if (file.name.toLowerCase().endsWith('.zip')) {
-      if (!window.JSZip) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = '/vendor/jszip.min.js'; s.onload = res; s.onerror = rej; document.head.append(s); });
+      if (!window.JSZip) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vendor/jszip.min.js'; s.onload = res; s.onerror = rej; document.head.append(s); });
       const zip = await window.JSZip.loadAsync(file);
       json = JSON.parse(await zip.file('backup.json').async('string'));
     } else json = JSON.parse(await file.text());
