@@ -60,6 +60,15 @@ const money = n => (Number(n) || 0).toLocaleString('en-US', { style: 'currency',
 const slug = location.pathname.split('/')[2] || new URLSearchParams(location.search).get('s') || '';
 const name = c => [c.year, c.make, c.model, c.trim].filter(Boolean).join(' ');
 let site, cars = [];
+// Photos are saved as pictures inside the database: a car lists photo ids, each one is a
+// document in sites/{slug}/photos. Older entries are plain links.
+const isUrl = p => /^(https?:|data:)/.test(String(p || ''));
+const pics = new Map();
+const pic = p => {
+  if (isUrl(p)) return Promise.resolve(p);
+  if (!pics.has(p)) pics.set(p, F.getDoc(F.doc(db, 'sites', slug, 'photos', p)).then(s => s.data()?.data || '').catch(() => ''));
+  return pics.get(p);
+};
 
 async function load() {
   const s = await F.getDoc(F.doc(db, 'sites', slug)).catch(() => null);
@@ -89,7 +98,7 @@ function draw() {
     .sort((a, b) => sort === 'low' ? a.price - b.price : sort === 'high' ? b.price - a.price : sort === 'miles' ? (a.miles || 0) - (b.miles || 0) : (b.updated || 0) - (a.updated || 0));
   document.getElementById('count').textContent = rows.length + (rows.length === 1 ? ' car' : ' cars');
   document.getElementById('cars').innerHTML = rows.map(c => `<div class="car">
-    <div class="pics" data-pics="${esc(c.id)}">${(c.photos || []).length ? `<img src="${esc(c.photos[0])}" alt="${esc(name(c))}" loading="lazy">${c.photos.length > 1 ? `<button class="nav" style="left:0" data-step="-1">‹</button><button class="nav" style="right:0" data-step="1">›</button><span class="n">1 / ${c.photos.length}</span>` : ''}` : '<div class="none">Photos coming soon</div>'}</div>
+    <div class="pics" data-pics="${esc(c.id)}">${(c.photos || []).length ? `<img src="${esc(c.cover || (isUrl(c.photos[0]) ? c.photos[0] : ''))}" data-first="${esc(c.photos[0])}" alt="${esc(name(c))}" loading="lazy">${c.photos.length > 1 ? `<button class="nav" style="left:0" data-step="-1">‹</button><button class="nav" style="right:0" data-step="1">›</button><span class="n">1 / ${c.photos.length}</span>` : ''}` : '<div class="none">Photos coming soon</div>'}</div>
     ${c.status === 'pending' ? '<span class="tag">Sale pending</span>' : ''}
     <h2>${esc(name(c))}</h2><div class="price">${money(c.price)}</div>
     <div class="meta">${[(c.miles ? Number(c.miles).toLocaleString() + ' miles' : ''), c.color, c.body, c.engine].filter(Boolean).map(esc).join(' · ')}</div>
@@ -98,9 +107,13 @@ function draw() {
     <button data-id="${esc(c.id)}">Ask about this car</button></div>`).join('') || '<div class="empty">No cars listed right now. Check back soon.</div>';
   document.querySelectorAll('[data-pics]').forEach(box => {
     const car = cars.find(c => c.id === box.dataset.pics); let i = 0;
+    const first = box.querySelector('img');
+    if (first && !first.getAttribute('src')) pic(first.dataset.first).then(src => { if (src && i === 0) first.src = src; });
     box.querySelectorAll('[data-step]').forEach(b => b.onclick = () => {
       i = (i + Number(b.dataset.step) + car.photos.length) % car.photos.length;
-      box.querySelector('img').src = car.photos[i]; box.querySelector('.n').textContent = (i + 1) + ' / ' + car.photos.length;
+      const shown = i, img = box.querySelector('img');
+      box.querySelector('.n').textContent = (i + 1) + ' / ' + car.photos.length;
+      pic(car.photos[i]).then(src => { if (shown === i && src) img.src = src; });
     });
   });
   document.querySelectorAll('[data-id]').forEach(b => b.onclick = () => ask(cars.find(c => c.id === b.dataset.id)));

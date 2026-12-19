@@ -55,6 +55,7 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   await page.setInputFiles('#pf', { name: 'mini.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAGklEQVR4nGNgYPj/n4GBgYGJgYGBgQHGAAAP5gIFfwGxWAAAAABJRU5ErkJggg==', 'base64') });
   await wait(700);
   check(await page.locator('.ph img').count() === 1, 'car photo uploads');
+  check(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('mockfs'))).some(k => /\/photos\//.test(k))), 'car photo is saved in the database');
   await page.click('#dbx'); await wait(200);
   check(await page.isVisible('text=Dropbox isn\'t set up yet'), 'Dropbox button explains setup until its key is added');
   await shot('03-car-form');
@@ -163,7 +164,7 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   check(await site.isVisible('h1:has-text("Rush Motors")'), 'public site loads');
   check(await site.locator('.car').count() === 2, 'public site lists the 2 priced cars');
   check(!(await site.content()).includes('11000'), 'cost is not on the public site');
-  check(await site.locator('.car:has-text("Mini") .pics img').count() === 1, 'car photo shows on the public site');
+  check(await site.locator('.car:has-text("Mini") .pics img[src^="data:image/jpeg"]').count() === 1, 'car photo shows on the public site');
   check(await site.isVisible('a.prequal'), 'Get pre-qualified button on the site');
   await site.screenshot({ path: path.join(SHOTS, '12-public-site.png') });
   await site.click('.car:has-text("Mini") button'); await site.waitForTimeout(200);

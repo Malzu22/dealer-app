@@ -32,10 +32,10 @@ service cloud.firestore {
         allow update, delete: if owner(d) && uid != request.auth.uid;
       }
 
-      // Inventory, CRM and deals: everyone at the dealership can work them.
+      // Inventory, CRM, deals and car photos: everyone at the dealership can work them.
       match /{col}/{id} {
-        allow read: if member(d) && col in ['vehicles', 'customers', 'deals', 'notes', 'approvals', 'activity'];
-        allow write: if member(d) && col in ['vehicles', 'customers', 'deals', 'notes'];
+        allow read: if member(d) && col in ['vehicles', 'customers', 'deals', 'notes', 'approvals', 'activity', 'photos'];
+        allow write: if member(d) && col in ['vehicles', 'customers', 'deals', 'notes', 'photos'];
         allow create: if member(d) && col == 'activity';
         allow update: if manager(d) && col == 'approvals';
       }
@@ -67,6 +67,11 @@ service cloud.firestore {
       allow delete: if signedIn() && manager(resource.data.dealerId);
 
       match /cars/{id} {
+        allow read: if true;
+        allow write: if signedIn() && member(get(/databases/$(database)/documents/sites/$(slug)).data.dealerId);
+      }
+      // Public copies of car photos (each one shrunk to fit a single document).
+      match /photos/{id} {
         allow read: if true;
         allow write: if signedIn() && member(get(/databases/$(database)/documents/sites/$(slug)).data.dealerId);
       }

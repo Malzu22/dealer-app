@@ -36,10 +36,13 @@ the `latest` release only when the emulator test passes.
   buttons switch on once their public keys are added in `web/js/keys.js`.
 
 ### Put it online (one time)
-1. In the Firebase console make a project, turn on Authentication (Google + Email/Password), Firestore and Storage,
-   and switch it to the Blaze plan (needed for the assistant connector; small use stays in the free tier).
-2. `npm i -g firebase-tools && firebase login`, put the project id in `.firebaserc`, then
-   `cd functions && npm i && cd .. && firebase deploy`.
+Live at https://dealer-desk-app.web.app (Firebase project `dealer-desk-app`, free Spark plan).
+1. In the Firebase console make a project, register a web app, turn on Authentication (Google + Email/Password)
+   and Firestore. No Storage needed: car photos are shrunk in the browser and saved in Firestore
+   (`dealers/<id>/photos`, public copies in `sites/<slug>/photos`), which the free plan allows.
+2. `npm i -g firebase-tools`, sign in (`firebase login`, or Google Cloud application-default credentials),
+   then `firebase deploy --only firestore,hosting`.
+3. The AI assistant connector (`functions/`) needs the Blaze plan: `cd functions && npm i && cd .. && firebase deploy --only functions`.
 
 ### Tests
 - `cd functions && npm test` (assistant connector, against an in-memory database)

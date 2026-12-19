@@ -85,7 +85,8 @@ export function buildServer(who) {
     const v = await one('vehicles', id);
     if (!v) return fail('No car with that id.');
     const deals = (await col('deals').where('vehicle_id', '==', id).get()).docs.map(d => ({ id: d.id, ...d.data() }));
-    return text({ ...v, days_in_stock: L.daysInStock(v), deals });
+    const { photos, ...car } = v; // photos are pictures saved in the database; just count them
+    return text({ ...car, photo_count: (photos || []).length, days_in_stock: L.daysInStock(v), deals });
   });
 
   tool('search_customers', 'List or search customers and leads by name, phone or email; filter by status (lead, active, sold, lost) or follow-ups due.', {

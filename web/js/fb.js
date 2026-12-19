@@ -14,10 +14,8 @@ if (local && !config.projectId) config.projectId = 'demo-dealer-desk';
 export const app = F.initializeApp(config);
 export const auth = F.getAuth(app);
 export const db = F.getFirestore(app);
-export const storage = F.getStorage(app);
 if (local) {
   F.connectAuthEmulator(auth, 'http://' + location.hostname + ':9099', { disableWarnings: true });
   F.connectFirestoreEmulator(db, location.hostname, 8080);
-  F.connectStorageEmulator(storage, location.hostname, 9199);
 }
 export { F };

@@ -1,4 +1,4 @@
-import { auth, db, storage, F } from './fb.js';
+import { auth, db, F } from './fb.js';
 import * as KEYS from './keys.js';
 import * as L from './logic.js';
 
@@ -296,7 +296,7 @@ VIEWS.inventory = (main, [preset]) => {
     <div class="table-wrap"><table><thead><tr><th>Stock</th><th>Vehicle</th><th>VIN</th><th class="num">Miles</th><th class="num">Price</th><th class="num">Cost + recon</th><th class="num">Days</th><th>Status</th><th>Title</th></tr></thead>
     <tbody>${rows.map(v => {
       const why = L.attentionReason(v, days);
-      return `<tr class="click" data-v="${v.id}"><td>${esc(v.stock)}</td><td>${v.photos?.length ? `<img class="thumb" src="${esc(v.photos[0].url)}" alt="">` : ''}<b>${esc(L.vehicleName(v))}</b> <span class="muted">${esc(v.color || '')}</span>${why ? `<div class="warn-text">${esc(why)}</div>` : ''}</td>
+      return `<tr class="click" data-v="${v.id}"><td>${esc(v.stock)}</td><td>${v.photos?.length ? `<img class="thumb" src="${esc(photoSrc(v.photos[0]))}" alt="">` : ''}<b>${esc(L.vehicleName(v))}</b> <span class="muted">${esc(v.color || '')}</span>${why ? `<div class="warn-text">${esc(why)}</div>` : ''}</td>
         <td class="muted">${esc(v.vin)}</td><td class="num">${(v.miles || 0).toLocaleString()}</td><td class="num">${money0(v.price)}</td>
         <td class="num">${money0((v.cost || 0) + (v.recon || 0))}</td><td class="num">${L.daysInStock(v)}</td><td>${pill(L.VEHICLE_STATUS, v.status)}</td><td>${pill(L.TITLE, v.title)}</td></tr>`;
     }).join('')}</tbody></table>${rows.length ? '' : '<div class="empty">No cars here.</div>'}</div>`;
@@ -311,6 +311,7 @@ function vehicleForm(v = null) {
   const x = v || { status: 'available', title: 'in_hand', acquired: L.today(), warranty: 'as_is', stock: nextStock() };
   const carId = v?.id || F.doc(dcol('vehicles')).id;
   let photos = [...(x.photos || [])];
+  const removed = [];
   const deals = v ? S.data.deals.filter(d => d.vehicle_id === v.id) : [];
   modal(`<h2>${v ? esc(L.vehicleName(v)) : 'Add a car'}</h2>
     <form class="form" id="vf">
@@ -336,8 +337,8 @@ function vehicleForm(v = null) {
       <button class="btn" data-close>Cancel</button><button class="btn primary" id="save">Save</button></div>`, (el, close) => {
     const f = $('#vf', el);
     const drawPhotos = () => {
-      $('#ph', el).innerHTML = photos.map((p, i) => `<div class="ph"><img src="${esc(p.url)}" alt=""><button type="button" data-rmph="${i}" title="Remove">×</button>${i === 0 ? '<span>Main</span>' : `<button type="button" class="main" data-main="${i}">Make main</button>`}</div>`).join('') || '<p class="muted">No photos yet.</p>';
-      $$('[data-rmph]', el).forEach(b => b.onclick = () => { const [p] = photos.splice(+b.dataset.rmph, 1); F.deleteObject(F.storageRef(storage, p.path)).catch(() => {}); drawPhotos(); });
+      $('#ph', el).innerHTML = photos.map((p, i) => `<div class="ph"><img src="${esc(photoSrc(p))}" alt=""><button type="button" data-rmph="${i}" title="Remove">×</button>${i === 0 ? '<span>Main</span>' : `<button type="button" class="main" data-main="${i}">Make main</button>`}</div>`).join('') || '<p class="muted">No photos yet.</p>';
+      $$('[data-rmph]', el).forEach(b => b.onclick = () => { removed.push(...photos.splice(+b.dataset.rmph, 1)); drawPhotos(); });
       $$('[data-main]', el).forEach(b => b.onclick = () => { const [p] = photos.splice(+b.dataset.main, 1); photos.unshift(p); drawPhotos(); });
     };
     drawPhotos();
@@ -345,6 +346,7 @@ function vehicleForm(v = null) {
       const msg = $('#phmsg', el);
       let i = 0;
       for (const file of files) {
+        if (photos.length >= MAX_PHOTOS) { msg.textContent = `A car can have up to ${MAX_PHOTOS} photos.`; return; }
         msg.textContent = `Uploading ${++i} of ${files.length}…`;
         try { photos.push(await uploadPhoto(carId, file)); drawPhotos(); }
         catch (e) { msg.textContent = 'Couldn\'t upload a photo: ' + e.message; return; }
@@ -370,35 +372,58 @@ function vehicleForm(v = null) {
       if (data.status === 'sold' && !data.sold_date) data.sold_date = L.today();
       data.photos = photos;
       await saveDoc('vehicles', carId, data, !v);
+      removed.forEach(dropPhoto);
       close(); toast('Car saved');
     };
     $('#del', el)?.addEventListener('click', async () => {
       if (!confirm('Delete this car for good?')) return;
-      for (const p of v.photos || []) F.deleteObject(F.storageRef(storage, p.path)).catch(() => {});
+      (v.photos || []).forEach(dropPhoto);
       await F.deleteDoc(dref('vehicles', v.id)); await unpublish(v.id); logActivity('delete car', L.vehicleName(v)); close();
     });
     $('#deal', el)?.addEventListener('click', () => { close(); dealForm(null, { vehicle_id: v.id, price: v.price }); });
   });
 }
 // ---------- photos ----------
-// Shrinks big phone photos to 1600px JPEG before uploading.
-async function shrink(file) {
-  if (!file.type.startsWith('image/') || /gif|svg/.test(file.type)) return file;
-  const img = await createImageBitmap(file).catch(() => null);
-  if (!img) return file;
-  const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+// Photos live in the database, so the site runs on Firebase's free plan (no Cloud Storage).
+// Each photo is shrunk in the browser to a JPEG under Firestore's 1 MB document limit and saved
+// as its own document in dealers/{id}/photos. The car keeps a small thumbnail of each photo for
+// lists. Older photos saved as Storage links ({ url, path }) still show.
+const MAX_PHOTOS = 20;
+const MAX_PHOTO_CHARS = 900000; // base64 data URL, leaves room under the 1 MiB document limit
+async function toJpeg(src, max, quality) {
+  const img = await createImageBitmap(src);
+  const scale = Math.min(1, max / Math.max(img.width, img.height));
   const c = document.createElement('canvas');
-  c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
-  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-  return await new Promise(r => c.toBlob(b => r(b || file), 'image/jpeg', 0.85));
+  c.width = Math.max(1, Math.round(img.width * scale)); c.height = Math.max(1, Math.round(img.height * scale));
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0, c.width, c.height);
+  img.close?.();
+  return c.toDataURL('image/jpeg', quality);
+}
+async function fitJpeg(src) {
+  for (const [max, q] of [[1400, 0.8], [1200, 0.72], [1000, 0.66], [800, 0.6], [640, 0.55]]) {
+    const d = await toJpeg(src, max, q);
+    if (d.length <= MAX_PHOTO_CHARS) return d;
+  }
+  throw new Error('it is too large to save');
 }
 async function uploadPhoto(carId, file) {
-  const blob = await shrink(file);
-  const path = `dealers/${S.dealer.id}/photos/${carId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
-  const r = F.storageRef(storage, path);
-  await F.uploadBytes(r, blob, { contentType: blob.type || 'image/jpeg' });
-  return { url: await F.getDownloadURL(r), path };
+  let data, thumb;
+  try { data = await fitJpeg(file); thumb = await toJpeg(file, 280, 0.7); }
+  catch (e) { throw new Error(`${file.name || 'this file'} couldn't be read as a picture (JPG or PNG work best)`); }
+  const ref = F.doc(dcol('photos'));
+  await F.setDoc(ref, { carId, data, at: Date.now(), by: me() });
+  return { id: ref.id, thumb };
 }
+const photoSrc = p => (p && (p.thumb || p.url)) || '';
+const photoCache = new Map();
+function photoFull(p) {
+  if (!p.id) return Promise.resolve(p.url || '');
+  if (!photoCache.has(p.id)) photoCache.set(p.id, F.getDoc(dref('photos', p.id)).then(s => s.data()?.data || p.thumb || '').catch(() => p.thumb || ''));
+  return photoCache.get(p.id);
+}
+function dropPhoto(p) { if (p?.id) F.deleteDoc(dref('photos', p.id)).catch(() => {}); }
 const loadScript = (src, attrs = {}) => new Promise((res, rej) => {
   if ([...document.scripts].some(s => s.src === src)) return res();
   const s = document.createElement('script'); s.src = src; Object.assign(s, attrs);
@@ -461,14 +486,39 @@ const PUBLIC_CAR = ['stock', 'vin', 'year', 'make', 'model', 'trim', 'body', 'en
 async function publishCar(id, v) {
   if (!addon('website') || !S.dealer.slug) return;
   const ref = F.doc(db, 'sites', S.dealer.slug, 'cars', id);
-  if (v.status === 'sold' || !(v.price > 0)) return F.deleteDoc(ref).catch(() => {});
+  if (v.status === 'sold' || !(v.price > 0)) return unpublish(id);
+  const photos = (v.photos || []).slice(0, MAX_PHOTOS);
+  // Public copies of the photos live in sites/{slug}/photos so visitors never read dealer data.
+  const sitePhotos = F.collection(db, 'sites', S.dealer.slug, 'photos');
+  const have = new Set();
+  for (const d of (await F.getDocs(F.query(sitePhotos, F.where('carId', '==', id)))).docs) {
+    if (photos.some(p => p.id === d.id)) have.add(d.id); else await F.deleteDoc(d.ref).catch(() => {});
+  }
+  for (const p of photos) if (p.id && !have.has(p.id)) {
+    const data = await photoFull(p);
+    if (data) await F.setDoc(F.doc(sitePhotos, p.id), { carId: id, data });
+  }
   const pub = Object.fromEntries(PUBLIC_CAR.map(k => [k, v[k] ?? '']));
   pub.description = v.public_description || '';
-  pub.photos = (v.photos || []).map(p => p.url).slice(0, 30);
+  pub.photos = photos.map(p => p.id || p.url);
+  // A sharper picture for the car's card, made from the main photo.
+  const old = (await F.getDoc(ref).catch(() => null))?.data() || {};
+  const main = photos[0];
+  if (!main) { pub.cover = ''; pub.coverOf = ''; }
+  else if (!main.id) { pub.cover = main.url; pub.coverOf = main.url; }
+  else if (old.coverOf === main.id && old.cover) { pub.cover = old.cover; pub.coverOf = main.id; }
+  else {
+    const full = await photoFull(main);
+    pub.cover = full ? await toJpeg(await (await fetch(full)).blob(), 720, 0.72).catch(() => main.thumb) : main.thumb;
+    pub.coverOf = main.id;
+  }
   await F.setDoc(ref, { ...pub, updated: Date.now() });
 }
 async function unpublish(id) {
-  if (S.dealer.slug) await F.deleteDoc(F.doc(db, 'sites', S.dealer.slug, 'cars', id)).catch(() => {});
+  if (!S.dealer.slug) return;
+  await F.deleteDoc(F.doc(db, 'sites', S.dealer.slug, 'cars', id)).catch(() => {});
+  const left = await F.getDocs(F.query(F.collection(db, 'sites', S.dealer.slug, 'photos'), F.where('carId', '==', id))).catch(() => null);
+  for (const d of left?.docs || []) await F.deleteDoc(d.ref).catch(() => {});
 }
 
 // ----- customers / CRM -----
@@ -777,7 +827,7 @@ async function syncSite() {
   const existing = await F.getDocs(F.collection(db, 'sites', S.dealer.slug, 'cars'));
   const keep = new Set();
   for (const v of S.data.vehicles) { await publishCar(v.id, v); if (v.status !== 'sold' && v.price > 0) keep.add(v.id); }
-  for (const d of existing.docs) if (!keep.has(d.id)) await F.deleteDoc(d.ref);
+  for (const d of existing.docs) if (!keep.has(d.id)) await unpublish(d.id);
 }
 
 // ----- lenders add-on (RouteOne / Dealertrack) -----
