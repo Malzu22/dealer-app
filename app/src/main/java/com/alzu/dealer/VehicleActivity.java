@@ -370,7 +370,7 @@ public class VehicleActivity extends Activity {
     private void addPhoto() {
         new AlertDialog.Builder(this)
                 .setTitle("Add a photo")
-                .setItems(new String[]{"Take a photo", "Pick from gallery"}, new DialogInterface.OnClickListener() {
+                .setItems(new String[]{"Take a photo", "Pick from gallery", "Google Drive, Dropbox or other drives"}, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int which) {
                         if (which == 0) {
@@ -378,6 +378,18 @@ public class VehicleActivity extends Activity {
                                 requestPermissions(new String[]{android.Manifest.permission.CAMERA}, Ui.REQ_CAMERA_PERMISSION);
                             } else {
                                 takePhoto();
+                            }
+                        } else if (which == 2) {
+                            // The system file picker lists Google Drive, Dropbox, OneDrive and any other
+                            // cloud drive app installed on the phone in its side menu.
+                            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                            i.setType("image/*");
+                            i.addCategory(Intent.CATEGORY_OPENABLE);
+                            i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                            try {
+                                startActivityForResult(i, Ui.REQ_PHOTO_PICK);
+                            } catch (Exception e) {
+                                Toast.makeText(VehicleActivity.this, "No file picker found", Toast.LENGTH_LONG).show();
                             }
                         } else {
                             Intent i = new Intent(Intent.ACTION_GET_CONTENT);

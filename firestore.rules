@@ -1,0 +1,84 @@
+rules_version = '2';
+// Dealer Desk: every dealership is its own account. People see only the dealerships
+// they are members of. The assistant connector uses the server key and checks its own rules.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function member(d) { return signedIn() && exists(/databases/$(database)/documents/dealers/$(d)/members/$(request.auth.uid)); }
+    function role(d) { return get(/databases/$(database)/documents/dealers/$(d)/members/$(request.auth.uid)).data.role; }
+    function manager(d) { return member(d) && role(d) in ['owner', 'manager']; }
+    function owner(d) { return member(d) && role(d) == 'owner'; }
+    function myEmail() { return request.auth.token.email.lower(); }
+
+    // A user sees their own memberships across dealerships.
+    match /{path=**}/members/{uid} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    match /dealers/{d} {
+      allow read: if member(d);
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if owner(d) && request.resource.data.ownerUid == resource.data.ownerUid;
+      allow delete: if false;
+
+      match /members/{uid} {
+        allow read: if member(d);
+        // Founder adds themself as owner right after creating the dealership.
+        allow create: if signedIn() && uid == request.auth.uid && (
+          (get(/databases/$(database)/documents/dealers/$(d)).data.ownerUid == request.auth.uid && request.resource.data.role == 'owner')
+          || (exists(/databases/$(database)/documents/invites/$(myEmail()))
+              && get(/databases/$(database)/documents/invites/$(myEmail())).data.dealerId == d
+              && request.resource.data.role == get(/databases/$(database)/documents/invites/$(myEmail())).data.role));
+        allow update, delete: if owner(d) && uid != request.auth.uid;
+      }
+
+      // Inventory, CRM and deals: everyone at the dealership can work them.
+      match /{col}/{id} {
+        allow read: if member(d) && col in ['vehicles', 'customers', 'deals', 'notes', 'approvals', 'activity'];
+        allow write: if member(d) && col in ['vehicles', 'customers', 'deals', 'notes'];
+        allow create: if member(d) && col == 'activity';
+        allow update: if manager(d) && col == 'approvals';
+      }
+
+      // Assistant list (names only; keys are stored hashed in /assistantKeys).
+      match /assistants/{id} {
+        allow read: if member(d);
+        allow write: if manager(d);
+      }
+    }
+
+    match /assistantKeys/{hash} {
+      allow read: if signedIn() && resource.data.dealerId is string && manager(resource.data.dealerId);
+      allow create: if signedIn() && manager(request.resource.data.dealerId);
+      allow update, delete: if signedIn() && manager(resource.data.dealerId) && request.resource.data.dealerId == resource.data.dealerId;
+    }
+
+    match /invites/{email} {
+      allow read: if signedIn() && (email == myEmail() || manager(resource.data.dealerId));
+      allow create, update: if signedIn() && manager(request.resource.data.dealerId) && email == email.lower();
+      allow delete: if signedIn() && (email == myEmail() || manager(resource.data.dealerId));
+    }
+
+    // Public dealer websites: anyone can read; only that dealership can change.
+    match /sites/{slug} {
+      allow read: if true;
+      allow create: if signedIn() && manager(request.resource.data.dealerId) && slug.matches('^[a-z0-9-]{3,40}$');
+      allow update: if signedIn() && manager(resource.data.dealerId) && request.resource.data.dealerId == resource.data.dealerId;
+      allow delete: if signedIn() && manager(resource.data.dealerId);
+
+      match /cars/{id} {
+        allow read: if true;
+        allow write: if signedIn() && member(get(/databases/$(database)/documents/sites/$(slug)).data.dealerId);
+      }
+      // Website visitors can send a lead; only the dealership can read them.
+      match /leads/{id} {
+        allow create: if get(/databases/$(database)/documents/sites/$(slug)).data.enabled == true
+          && request.resource.data.keys().hasOnly(['name', 'phone', 'email', 'message', 'car', 'carId', 'at'])
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() < 100
+          && (!('message' in request.resource.data) || request.resource.data.message.size() < 2000)
+          && request.resource.data.at is int;
+        allow read, update, delete: if signedIn() && member(get(/databases/$(database)/documents/sites/$(slug)).data.dealerId);
+      }
+    }
+  }
+}

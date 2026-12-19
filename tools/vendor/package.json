@@ -1,0 +1,2 @@
+{ "private": true, "scripts": { "build": "esbuild entry.js --bundle --format=esm --minify --outfile=../../web/vendor/firebase.js && cp node_modules/jszip/dist/jszip.min.js ../../web/vendor/jszip.min.js" },
+  "dependencies": { "firebase": "13.5.1", "jszip": "3.10.2", "esbuild": "^0.25.0" } }

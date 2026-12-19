@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Used cars</title>
+<style>
+  :root { --ink: #16202c; --muted: #677487; --line: #e4e8ee; --accent: #1f6feb; --bg: #f5f6f8; font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: var(--bg); }
+  header { background: #0f2238; color: #fff; padding: 34px 20px 28px; }
+  header .in, main, footer .in { max-width: 1100px; margin: 0 auto; }
+  header h1 { margin: 0; font-size: 30px; }
+  header p { margin: 6px 0 0; color: #c4d3e6; }
+  header .contact { margin-top: 14px; display: flex; gap: 18px; flex-wrap: wrap; font-size: 14px; color: #dfe8f3; }
+  header a { color: #fff; font-weight: 700; }
+  main { padding: 22px 20px 50px; }
+  .bar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; align-items: center; }
+  .bar input, .bar select { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: inherit; background: #fff; }
+  .bar input { flex: 1; min-width: 200px; }
+  .count { color: var(--muted); font-size: 14px; }
+  .cars { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+  .car { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 0 0 18px; overflow: hidden; display: flex; flex-direction: column; gap: 6px; }
+  .car > *:not(.pics) { margin-left: 18px; margin-right: 18px; }
+  .pics { position: relative; aspect-ratio: 4/3; background: #e9edf2; margin-bottom: 8px; }
+  .pics img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pics .nav { position: absolute; top: 50%; transform: translateY(-50%); border: 0; background: rgba(0,0,0,.45); color: #fff; width: 32px; height: 32px; border-radius: 16px; cursor: pointer; margin: 0 6px; padding: 0; }
+  .pics .n { position: absolute; right: 8px; bottom: 8px; background: rgba(0,0,0,.55); color: #fff; font-size: 12px; padding: 1px 8px; border-radius: 10px; }
+  .pics .none { display: flex; align-items: center; justify-content: center; height: 100%; color: #8a96a6; font-size: 14px; }
+  .prequal { display: inline-block; margin-top: 14px; background: #fff; color: #0f2238 !important; padding: 9px 16px; border-radius: 8px; font-weight: 800; }
+  .car h2 { font-size: 17px; margin: 0; }
+  .car .price { font-size: 24px; font-weight: 800; color: var(--accent); }
+  .car .meta { color: var(--muted); font-size: 13px; }
+  .car .tag { align-self: flex-start; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 20px; background: #fff3dc; color: #a35f00; }
+  .car button { margin-top: auto; border: 0; background: var(--accent); color: #fff; padding: 10px; border-radius: 8px; font: inherit; font-weight: 700; cursor: pointer; }
+  .empty { text-align: center; color: var(--muted); padding: 50px 10px; }
+  .about { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-top: 24px; white-space: pre-line; }
+  footer { border-top: 1px solid var(--line); padding: 18px 20px; color: var(--muted); font-size: 13px; background: #fff; }
+  .back { position: fixed; inset: 0; background: rgba(10, 20, 35, .5); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .box { background: #fff; border-radius: 12px; padding: 22px; width: min(440px, 100%); }
+  .box h3 { margin: 0 0 4px; } .box p { color: var(--muted); margin: 0 0 14px; font-size: 14px; }
+  .box input, .box textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: inherit; margin-bottom: 10px; }
+  .box .row { display: flex; gap: 8px; justify-content: flex-end; }
+  .box button { border: 1px solid var(--line); background: #fff; padding: 9px 14px; border-radius: 8px; font: inherit; font-weight: 700; cursor: pointer; }
+  .box button.go { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .msg { font-size: 14px; color: #1a7f4b; min-height: 18px; }
+</style>
+</head>
+<body>
+<header><div class="in" id="top"><h1>Loading…</h1></div></header>
+<main><div class="bar"><input id="q" placeholder="Search make, model, year"><select id="sort">
+  <option value="new">Newest arrivals</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option><option value="miles">Lowest miles</option>
+</select><span class="count" id="count"></span></div>
+<div class="cars" id="cars"></div><div id="about"></div></main>
+<footer><div class="in" id="foot"></div></footer>
+<script type="module">
+import { db, F } from '/js/fb.js';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = n => (Number(n) || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+const slug = location.pathname.split('/')[2] || new URLSearchParams(location.search).get('s') || '';
+const name = c => [c.year, c.make, c.model, c.trim].filter(Boolean).join(' ');
+let site, cars = [];
+
+async function load() {
+  const s = await F.getDoc(F.doc(db, 'sites', slug)).catch(() => null);
+  if (!s?.exists() || !s.data().enabled) {
+    document.getElementById('top').innerHTML = '<h1>This page isn\'t available</h1>';
+    document.querySelector('main').innerHTML = '<div class="empty">The dealership hasn\'t published this site, or the address is wrong.</div>';
+    return;
+  }
+  site = s.data();
+  document.title = site.name + ' | Used cars';
+  const addr = [site.street, site.city, site.state, site.zip].filter(Boolean).join(', ');
+  document.getElementById('top').innerHTML = `<h1>${esc(site.name)}</h1><p>${esc(site.tagline || '')}</p>
+    <div class="contact">${site.phone ? `<span>Call <a href="tel:${esc(site.phone)}">${esc(site.phone)}</a></span>` : ''}
+    ${addr ? `<span><a href="https://maps.google.com/?q=${encodeURIComponent(addr)}" target="_blank" rel="noopener">${esc(addr)}</a></span>` : ''}
+    ${site.hours ? `<span>${esc(site.hours)}</span>` : ''}</div>
+    ${site.prequalUrl ? `<a class="prequal" href="${esc(site.prequalUrl)}" target="_blank" rel="noopener">Get pre-qualified</a>` : ''}`;
+  document.getElementById('about').innerHTML = site.about ? `<div class="about"><h3 style="margin-top:0">About us</h3>${esc(site.about)}</div>` : '';
+  document.getElementById('foot').textContent = '© ' + new Date().getFullYear() + ' ' + site.name + '. Prices exclude tax, title, license and dealer fees.';
+  const c = await F.getDocs(F.collection(db, 'sites', slug, 'cars'));
+  cars = c.docs.map(d => ({ id: d.id, ...d.data() }));
+  draw();
+}
+function draw() {
+  const q = document.getElementById('q').value.toLowerCase();
+  const sort = document.getElementById('sort').value;
+  const rows = cars.filter(c => !q || name(c).toLowerCase().includes(q) || String(c.color || '').toLowerCase().includes(q))
+    .sort((a, b) => sort === 'low' ? a.price - b.price : sort === 'high' ? b.price - a.price : sort === 'miles' ? (a.miles || 0) - (b.miles || 0) : (b.updated || 0) - (a.updated || 0));
+  document.getElementById('count').textContent = rows.length + (rows.length === 1 ? ' car' : ' cars');
+  document.getElementById('cars').innerHTML = rows.map(c => `<div class="car">
+    <div class="pics" data-pics="${esc(c.id)}">${(c.photos || []).length ? `<img src="${esc(c.photos[0])}" alt="${esc(name(c))}" loading="lazy">${c.photos.length > 1 ? `<button class="nav" style="left:0" data-step="-1">‹</button><button class="nav" style="right:0" data-step="1">›</button><span class="n">1 / ${c.photos.length}</span>` : ''}` : '<div class="none">Photos coming soon</div>'}</div>
+    ${c.status === 'pending' ? '<span class="tag">Sale pending</span>' : ''}
+    <h2>${esc(name(c))}</h2><div class="price">${money(c.price)}</div>
+    <div class="meta">${[(c.miles ? Number(c.miles).toLocaleString() + ' miles' : ''), c.color, c.body, c.engine].filter(Boolean).map(esc).join(' · ')}</div>
+    <div class="meta">Stock #${esc(c.stock)}${c.vin ? ' · VIN ' + esc(c.vin) : ''}</div>
+    ${c.warranty === 'as_is' ? '<div class="meta">Sold as is, no dealer warranty</div>' : ''}
+    <button data-id="${esc(c.id)}">Ask about this car</button></div>`).join('') || '<div class="empty">No cars listed right now. Check back soon.</div>';
+  document.querySelectorAll('[data-pics]').forEach(box => {
+    const car = cars.find(c => c.id === box.dataset.pics); let i = 0;
+    box.querySelectorAll('[data-step]').forEach(b => b.onclick = () => {
+      i = (i + Number(b.dataset.step) + car.photos.length) % car.photos.length;
+      box.querySelector('img').src = car.photos[i]; box.querySelector('.n').textContent = (i + 1) + ' / ' + car.photos.length;
+    });
+  });
+  document.querySelectorAll('[data-id]').forEach(b => b.onclick = () => ask(cars.find(c => c.id === b.dataset.id)));
+}
+function ask(car) {
+  const back = document.createElement('div');
+  back.className = 'back';
+  back.innerHTML = `<div class="box"><h3>${car ? esc(name(car)) : 'Contact us'}</h3><p>Leave your info and we'll get back to you.</p>
+    <input id="n" placeholder="Your name" maxlength="90"><input id="p" placeholder="Phone" type="tel"><input id="e" placeholder="Email" type="email">
+    <textarea id="m" rows="3" maxlength="1900" placeholder="Questions? Trade-in? Best time to call?"></textarea><div class="msg" id="msg"></div>
+    <div class="row"><button id="x">Close</button><button class="go" id="send">Send</button></div></div>`;
+  document.body.append(back);
+  const $ = s => back.querySelector(s);
+  $('#x').onclick = () => back.remove();
+  $('#send').onclick = async () => {
+    const lead = { name: $('#n').value.trim(), phone: $('#p').value.trim(), email: $('#e').value.trim(), message: $('#m').value.trim(), at: Date.now() };
+    if (!lead.name || (!lead.phone && !lead.email)) return $('#msg').textContent = 'Add your name and a phone or email.';
+    if (car) { lead.car = name(car) + ' (#' + car.stock + ')'; lead.carId = car.id; }
+    try {
+      await F.addDoc(F.collection(db, 'sites', slug, 'leads'), lead);
+      $('#msg').textContent = 'Thanks! We\'ll be in touch soon.';
+      $('#send').remove();
+    } catch (e) { $('#msg').style.color = '#c0392b'; $('#msg').textContent = 'Couldn\'t send. Please call us instead.'; }
+  };
+}
+document.getElementById('q').oninput = draw;
+document.getElementById('sort').onchange = draw;
+load();
+</script>
+</body>
+</html>
