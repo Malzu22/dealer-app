@@ -53,7 +53,10 @@ final class Docs {
     static final String TX_130U = "tx_130u";
     static final String TX_POA = "tx_poa";
     static final String TX_REPO = "tx_repo";
-    static final String URL_130U = "https://www.txdmv.gov/sites/default/files/form_files/130-U.pdf";
+    static final String TX_REBUILT = "tx_rebuilt";
+    // Current TxDMV addresses (Dec 2026). The 130-U moved to Form-130-U.pdf; the old 130-U.pdf address is gone.
+    static final String URL_130U = "https://www.txdmv.gov/sites/default/files/form_files/Form-130-U.pdf";
+    static final String URL_REPO = "https://www.txdmv.gov/sites/default/files/form_files/VTR-264.pdf";
     static final String URL_POA = "https://www.txdmv.gov/sites/default/files/form_files/VTR-271.pdf";
     static final String URL_FORMS = "https://www.txdmv.gov/forms";
     static final String URL_VTR61 = "https://www.txdmv.gov/sites/default/files/form_files/VTR-61.pdf";
@@ -72,6 +75,8 @@ final class Docs {
     static String officialUrl(String key) {
         if (TX_130U.equals(key)) return URL_130U;
         if (TX_POA.equals(key)) return URL_POA;
+        if (TX_REBUILT.equals(key)) return URL_VTR61;
+        if (TX_REPO.equals(key)) return URL_REPO;
         return URL_FORMS;
     }
 
@@ -115,7 +120,7 @@ final class Docs {
     }
 
     /** Every form the app draws, for the blank forms list. */
-    static final String[] BLANK_FORMS = {BILL_OF_SALE, BUYERS_GUIDE, ODOMETER, ODOMETER_TRADE, AS_IS, INSURANCE, AIRBAG, CONTACT, PRODUCTS, WE_OWE,
+    static final String[] BLANK_FORMS = {TX_130U, TX_POA, TX_REBUILT, BILL_OF_SALE, BUYERS_GUIDE, ODOMETER, ODOMETER_TRADE, AS_IS, INSURANCE, AIRBAG, CONTACT, PRODUCTS, WE_OWE,
             PURCHASE_ORDER, BRAND_ACK, BRAND_SIGN, RECEIPT, PAYOFF, CREDIT_APP, PRIVACY};
 
     static String docName(String key) {
@@ -144,6 +149,7 @@ final class Docs {
             case TX_130U: return "Application for Texas Title (Form 130-U)";
             case TX_POA: return "Limited power of attorney (Form VTR-271)";
             case TX_REPO: return "Repossessed vehicle affidavit (TxDMV)";
+            case TX_REBUILT: return "Rebuilt vehicle statement (Form VTR-61)";
             default: return isPack(key) ? packName(key) : "Document";
         }
     }
@@ -164,7 +170,7 @@ final class Docs {
             case PAYOFF: return "Buyer lets you pay off the loan on the trade";
             case PRIVACY: return "How you use the buyer's information (in-house financing)";
             case CREDIT_APP: return "Buyer's job, income and references for in-house financing";
-            case TX_130U: case TX_POA: return "Official TxDMV form, opens on txdmv.gov";
+            case TX_130U: case TX_POA: case TX_REBUILT: return "Official TxDMV form, filled in from the deal";
             case TX_REPO: return "Official TxDMV form, from the TxDMV forms page";
             default: return "";
         }
@@ -173,7 +179,9 @@ final class Docs {
     /** {key, title, short description} for the deal's Documents card. */
     static List<String[]> forDeal(Db.Deal d) {
         List<String[]> l = new ArrayList<>();
-        l.add(new String[]{BUYERS_GUIDE, "Buyers Guide", "FTC window form, as-is or implied warranty"});
+        l.add(new String[]{BUYERS_GUIDE, "Buyers Guide", "Official FTC form, as-is or implied warranty"});
+        l.add(new String[]{TX_130U, docName(TX_130U), "Official TxDMV form, filled in from the deal"});
+        l.add(new String[]{TX_POA, docName(TX_POA), "Official TxDMV form, buyer to dealer"});
         l.add(new String[]{BILL_OF_SALE, "Buyer's order and bill of sale", "Price, fees, tax, trade and what's due"});
         l.add(new String[]{ODOMETER, "Odometer disclosure", "Federal mileage statement, boxes left for the seller"});
         if ("bhph".equals(d.type)) {
@@ -185,6 +193,7 @@ final class Docs {
             l.add(new String[]{PRIVACY, docName(PRIVACY), docDesc(PRIVACY)});
         }
         l.add(new String[]{BRAND_ACK, docName(BRAND_ACK), "Required for a rebuilt salvage car (43 TAC 215.160)"});
+        l.add(new String[]{TX_REBUILT, docName(TX_REBUILT), "Official TxDMV form for titling a rebuilt car"});
         l.add(new String[]{RECEIPT, docName(RECEIPT), docDesc(RECEIPT)});
         l.add(new String[]{PAYOFF, docName(PAYOFF), docDesc(PAYOFF)});
         l.add(new String[]{INSURANCE, docName(INSURANCE), docDesc(INSURANCE)});
@@ -228,25 +237,104 @@ final class Docs {
     }
 
     private static File make(Context c, String key, Db.Deal d, Db.Vehicle v, Db.Customer cu, Prefs prefs, boolean blank) throws Exception {
-        P p = new P();
-        p.blank = blank;
         Data x = new Data(d, v, cu, prefs);
+        List<String> items = new ArrayList<>();
+        String pack = null;
         if (isPack(key)) {
-            String pack = PACKET.equals(key) ? packFor(d == null ? "cash" : d.type) : key;
-            List<String> items = packItems(pack, x);
-            cover(p, x, pack, items);
-            for (String k : items) {
-                if (isOfficial(k) || (blank && madeFromDeal(k))) continue;
-                draw(p, x, k);
-            }
+            pack = PACKET.equals(key) ? packFor(d == null ? "cash" : d.type) : key;
+            items = packItems(pack, x);
             key = pack;
         } else {
-            draw(p, x, key);
+            items.add(key);
         }
         String tag = d != null && !Fmt.empty(d.dealNo) ? "deal-" + safe(d.dealNo) : d == null ? "stock-" + safe(v == null ? "" : v.stock) : "blank";
         File f = new File(dir(c), key.replace('_', '-') + "-" + tag + ".pdf");
+        appContext = c.getApplicationContext();
+        boolean anyOfficial = false;
+        for (String k : items) if (official(k)) anyOfficial = true;
+        if (anyOfficial) {
+            try {
+                makeWithOfficial(c, f, pack, items, x, blank);
+                return f;
+            } catch (Throwable t) {
+                // If the official forms can't be opened, still print the dealer forms.
+                android.util.Log.w("Docs", "official forms failed", t);
+                officialBroken = true;
+            }
+        }
+        P p = new P();
+        p.blank = blank;
+        if (pack != null) {
+            cover(p, x, pack, items);
+            for (String k : items) {
+                if (isOfficial(k) || official(k) || (blank && madeFromDeal(k))) continue;
+                draw(p, x, k);
+            }
+            if (officialBroken) {
+                for (String k : items) if (BUYERS_GUIDE.equals(k)) draw(p, x, k);
+            }
+        } else {
+            draw(p, x, key);
+        }
         p.writeTo(f);
         return f;
+    }
+
+    private static Context appContext;
+    private static boolean officialBroken;
+
+    /** The bundled official forms (FTC Buyers Guide, 130-U, VTR-271, VTR-61), filled in from the deal. */
+    static boolean official(String k) {
+        return !officialBroken && appContext != null && OfficialForms.has(appContext, k);
+    }
+
+    /** Builds the PDF page by page in pack order: the app's own forms and the filled-in official ones. */
+    private static void makeWithOfficial(Context c, File out, String pack, List<String> items, Data x, boolean blank) throws Exception {
+        com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(c.getApplicationContext());
+        com.tom_roush.pdfbox.pdmodel.PDDocument dest = new com.tom_roush.pdfbox.pdmodel.PDDocument();
+        com.tom_roush.pdfbox.multipdf.PDFMergerUtility merger = new com.tom_roush.pdfbox.multipdf.PDFMergerUtility();
+        List<com.tom_roush.pdfbox.pdmodel.PDDocument> open = new ArrayList<>();
+        File tmp = new File(dir(c), "part.pdf");
+        try {
+            if (pack != null) {
+                P cov = new P();
+                cov.blank = blank;
+                cover(cov, x, pack, items);
+                open.add(append(merger, dest, cov, tmp));
+            }
+            for (String k : items) {
+                if (blank && madeFromDeal(k)) continue;
+                if (official(k)) {
+                    com.tom_roush.pdfbox.pdmodel.PDDocument o = OfficialForms.fill(c, k, x, blank);
+                    open.add(o);
+                    merger.appendDocument(dest, o);
+                } else if (!isOfficial(k)) {
+                    P p = new P();
+                    p.blank = blank;
+                    draw(p, x, k);
+                    open.add(append(merger, dest, p, tmp));
+                }
+            }
+            dest.save(out);
+        } finally {
+            dest.close();
+            for (com.tom_roush.pdfbox.pdmodel.PDDocument o : open) {
+                try { o.close(); } catch (Exception ignored) { }
+            }
+            tmp.delete();
+        }
+    }
+
+    private static int part;
+
+    private static com.tom_roush.pdfbox.pdmodel.PDDocument append(com.tom_roush.pdfbox.multipdf.PDFMergerUtility merger,
+            com.tom_roush.pdfbox.pdmodel.PDDocument dest, P p, File tmp) throws Exception {
+        File f = new File(tmp.getParentFile(), "part-" + (part++) + ".pdf");
+        p.writeTo(f);
+        com.tom_roush.pdfbox.pdmodel.PDDocument d = com.tom_roush.pdfbox.pdmodel.PDDocument.load(f);
+        merger.appendDocument(dest, d);
+        f.deleteOnExit();
+        return d;
     }
 
     /** A form made from a car alone (purchase order, window notice). */
@@ -655,7 +743,8 @@ final class Docs {
         int n = 1;
         for (String k : items) {
             String line = "**" + n + ". " + docName(k) + "**";
-            if (isOfficial(k)) line += "  Official TxDMV form, not in this PDF. Fill it in webDEALER or print the current one from txdmv.gov.";
+            if (official(k)) line += "  Official " + (BUYERS_GUIDE.equals(k) ? "FTC" : "TxDMV") + " form" + (p.blank ? "." : ", filled in from the deal.");
+            else if (isOfficial(k)) line += "  Official TxDMV form, not in this PDF. Print it from txdmv.gov.";
             else if (BRAND_ACK.equals(k)) line += "  Buyer signs it separately and gets the original.";
             else if (p.blank && madeFromDeal(k)) line += "  Made from a saved deal in the app, so it's not in the blank pack.";
             p.check(false, 10, line);

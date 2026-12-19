@@ -1,0 +1,129 @@
+{
+ "_about": "Official forms bundled in the app and the deal details that fill them. {name} is replaced from the deal; a check is ticked when its condition is true. keep = pages printed.",
+ "tx_130u": {
+  "file": "Form-130-U.pdf",
+  "fields": {
+   "1 Vehicle Identification Number": "{vin}",
+   "2 Year": "{year}",
+   "3 Make": "{make}",
+   "4 Body Style": "{body}",
+   "5 Model": "{model}",
+   "6 Major Color": "{color}",
+   "9 Odometer Reading no tenths": "{miles_plain}",
+   "14 Applicant Photo ID Number or FEINEIN": "{dl_number}",
+   "State of ID/DL": "{dl_state}",
+   "16 Applicant First Name or Entity Name Middle Name Last Name Suffix if any": "{buyer_name}",
+   "18 Applicant Mailing Address City State Zip": "{buyer_address}",
+   "25 Applicant Phone Number optional": "{buyer_phone}",
+   "26 Email optional": "{buyer_email}",
+   "20 Previous Owner Name or Entity Name City State": "{dealer_name}, {dealer_city_state}",
+   "21 Dealer GDN if applicable": "{dealer_license}",
+   "33 First Lien Date if any": "{lien_date}",
+   "34 First Lienholder Name if any Mailing Address City State Zip": "{lienholder}",
+   "36 TradeIn if any Year Make Vehicle Identification Number": "{trade_desc}",
+   "Sales Price Minus Rebate Amount": "{price}",
+   "Trade In Amount": "{trade_allowance}",
+   "Taxable Amount": "{taxable}",
+   "6.25% Tax on Taxable Amount": "{sales_tax}",
+   "Amount of Tax and Penalty Due": "{sales_tax}",
+   "Seller  Name": "{dealer_name}",
+   "Date": "{date}",
+   "Applicant Owner": "{buyer_name}",
+   "Date_2": "{date}"
+  },
+  "checks": {
+   "Title  Registration": [
+    "always",
+    "/On"
+   ],
+   "Individual": [
+    "always",
+    "/On"
+   ],
+   "U.S. Driver License/ID Card": [
+    "dl",
+    "/On"
+   ],
+   "Sales and Use Tax": [
+    "sale",
+    "/On"
+   ],
+   "Trade-in (if any)": [
+    "trade",
+    "/On"
+   ]
+  },
+  "keep": [
+   0
+  ]
+ },
+ "tx_poa": {
+  "file": "VTR-271.pdf",
+  "fields": {
+   "Vehicle Identification Number": "{vin}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "Model": "{model}",
+   "First Name or Entity Name Middle Name Last Name Suffix if any": "{buyer_name}",
+   "Address": "{buyer_street}",
+   "City County State Zip": "{buyer_city_line}",
+   "First Name or Entity Name Middle Name Last Name Suffix if any_2": "{dealer_name}",
+   "Address_2": "{dealer_street}",
+   "City County State Zip_2": "{dealer_city_line}",
+   "Date": "{date}",
+   "Printed Name": "{buyer_name}"
+  }
+ },
+ "tx_rebuilt": {
+  "file": "VTR-61.pdf",
+  "fields": {
+   "Vehicle Identification Number": "{vin}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "Model": "{model}",
+   "First Name or Entity Name Middle Name Last Name Suffix if any": "{dealer_name}",
+   "Address City State Zip": "{dealer_address}",
+   "Printed Name (Same as Signature)": "{dealer_name}"
+  }
+ },
+ "buyers_guide": {
+  "file": "FTC-Buyers-Guide.pdf",
+  "pages": {
+   "as_is": [
+    0,
+    2
+   ],
+   "implied": [
+    1,
+    2
+   ]
+  },
+  "fields": {
+   "topmostSubform[0].BG-AsIs[0].VehicleMake[0]": "{make}",
+   "topmostSubform[0].BG-AsIs[0].Model[0]": "{model}",
+   "topmostSubform[0].BG-AsIs[0].Year[0]": "{year}",
+   "topmostSubform[0].BG-AsIs[0].VIN[0]": "{vin}",
+   "topmostSubform[0].BG-Implied[0].VehicleMake[0]": "{make}",
+   "topmostSubform[0].BG-Implied[0].Model[0]": "{model}",
+   "topmostSubform[0].BG-Implied[0].Year[0]": "{year}",
+   "topmostSubform[0].BG-Implied[0].VIN[0]": "{vin}",
+   "topmostSubform[0].BG-Back[0].DealerName[0]": "{dealer_name}",
+   "topmostSubform[0].BG-Back[0].DealerAddress[0]": "{dealer_address}",
+   "topmostSubform[0].BG-Back[0].DealerPhone[0]": "{dealer_phone}",
+   "topmostSubform[0].BG-Back[0].DealerEmail[0]": "{dealer_email}",
+   "topmostSubform[0].BG-Back[0].ComplaintContact[0]": "{complaints}"
+  },
+  "checks": {
+   "topmostSubform[0].BG-AsIs[0].Warranty[0]": [
+    "as_is",
+    "/As Is"
+   ],
+   "topmostSubform[0].BG-Implied[0].Warranty[0]": [
+    "implied",
+    "/As Is"
+   ]
+  }
+ }
+}

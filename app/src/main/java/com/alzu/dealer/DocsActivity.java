@@ -64,12 +64,23 @@ public class DocsActivity extends Activity {
 
         page.addView(Ui.header(this, "Official state and IRS forms"));
         LinearLayout tx = Ui.card(this);
-        tx.addView(Ui.muted(this, "These open on the state or IRS website so you always print the current version. In webDEALER the title application fills in for you."));
-        tx.addView(link("Application for Texas Title (Form 130-U)", Docs.URL_130U));
+        tx.addView(Ui.muted(this, "The real state forms, built into the app. From a deal they print filled in with your dealership and the buyer; here they print blank. The others open on the state or IRS website."));
+        tx.addView(row(Docs.docName(Docs.TX_130U), R.drawable.ic_doc, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { openBlank(Docs.TX_130U); }
+        }));
         tx.addView(Ui.divider(this));
-        tx.addView(link("Limited power of attorney (Form VTR-271)", Docs.URL_POA));
+        tx.addView(row(Docs.docName(Docs.TX_POA), R.drawable.ic_doc, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { openBlank(Docs.TX_POA); }
+        }));
         tx.addView(Ui.divider(this));
-        tx.addView(link("Rebuilt vehicle statement (Form VTR-61)", Docs.URL_VTR61));
+        tx.addView(row(Docs.docName(Docs.TX_REBUILT), R.drawable.ic_doc, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { openBlank(Docs.TX_REBUILT); }
+        }));
+        tx.addView(Ui.divider(this));
+        tx.addView(link("Repossessed vehicle affidavit (Form VTR-264)", Docs.URL_REPO));
         tx.addView(Ui.divider(this));
         tx.addView(link("Statement of fact (Form VTR-130-SOF)", Docs.URL_SOF));
         tx.addView(Ui.divider(this));
@@ -77,7 +88,7 @@ public class DocsActivity extends Activity {
         tx.addView(Ui.divider(this));
         tx.addView(link("Cash over $10,000 report (IRS Form 8300)", Docs.URL_8300));
         tx.addView(Ui.divider(this));
-        tx.addView(link("All TxDMV forms (repossession affidavit and more)", Docs.URL_FORMS));
+        tx.addView(link("All TxDMV forms", Docs.URL_FORMS));
         page.addView(tx);
 
         page.addView(Ui.header(this, "Blank forms"));

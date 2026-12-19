@@ -215,14 +215,14 @@ public class DealActivity extends Activity {
         pills.addView(pill("Form 130-U", R.drawable.ic_doc, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                Ui.openUrl(DealActivity.this, Docs.URL_130U);
+                openDoc(Docs.TX_130U);
             }
         }));
         pills.addView(Ui.gap(this, 0), new LinearLayout.LayoutParams(Ui.dp(this, 8), 1));
         pills.addView(pill("POA", R.drawable.ic_doc, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                Ui.openUrl(DealActivity.this, Docs.URL_POA);
+                openDoc(Docs.TX_POA);
             }
         }));
         android.widget.HorizontalScrollView ps = new android.widget.HorizontalScrollView(this);
