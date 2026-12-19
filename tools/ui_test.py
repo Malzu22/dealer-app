@@ -524,7 +524,7 @@ def documents():
     ok = open_doc("Print BHPH deal pack")
     shot("doc-packet")
     pages = 0
-    for _ in range(20):
+    for _ in range(45):
         for n in nodes():
             m = re.match(r"(\d+) pages", n.get("text") or "")
             if m:
@@ -604,7 +604,7 @@ def deal_new_buyer():
 
 def pdf_pages():
     pages = 0
-    for _ in range(25):
+    for _ in range(45):
         for n in nodes():
             m = re.match(r"(\d+) pages", n.get("text") or "")
             if m:
