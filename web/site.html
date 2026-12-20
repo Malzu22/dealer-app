@@ -4,51 +4,80 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Used cars</title>
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-  :root { --ink: #16202c; --muted: #677487; --line: #e4e8ee; --accent: #1f6feb; --bg: #f5f6f8; font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  @font-face { font-family: "Archivo"; src: url("fonts/archivo.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+  :root { --asphalt: #1B1E23; --asphalt-2: #262A31; --concrete: #ECEEF1; --lot: #FFC627; --ink: #1B1E23; --muted: #5F6873; --line: #DADEE4;
+    font-family: "Archivo", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
   * { box-sizing: border-box; }
-  body { margin: 0; color: var(--ink); background: var(--bg); }
-  header { background: #0f2238; color: #fff; padding: 34px 20px 28px; }
-  header .in, main, footer .in { max-width: 1100px; margin: 0 auto; }
-  header h1 { margin: 0; font-size: 30px; }
-  header p { margin: 6px 0 0; color: #c4d3e6; }
-  header .contact { margin-top: 14px; display: flex; gap: 18px; flex-wrap: wrap; font-size: 14px; color: #dfe8f3; }
-  header a { color: #fff; font-weight: 700; }
-  main { padding: 22px 20px 50px; }
-  .bar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; align-items: center; }
-  .bar input, .bar select { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: inherit; background: #fff; }
-  .bar input { flex: 1; min-width: 200px; }
-  .count { color: var(--muted); font-size: 14px; }
-  .cars { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
-  .car { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 0 0 18px; overflow: hidden; display: flex; flex-direction: column; gap: 6px; }
-  .car > *:not(.pics) { margin-left: 18px; margin-right: 18px; }
-  .pics { position: relative; aspect-ratio: 4/3; background: #e9edf2; margin-bottom: 8px; }
+  body { margin: 0; color: var(--ink); background: var(--concrete); font-variant-numeric: tabular-nums; }
+  :focus-visible { outline: 3px solid rgba(255, 198, 39, .9); outline-offset: 2px; }
+  .in { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+  header { position: relative; overflow: hidden; isolation: isolate; color: #fff; padding: 48px 0 56px;
+    background: radial-gradient(70% 120% at 100% 0%, #30353E 0%, transparent 70%), var(--asphalt); }
+  header::after { content: ""; position: absolute; z-index: -1; left: 0; right: 0; bottom: 0; height: 7px;
+    background: repeating-linear-gradient(-45deg, var(--lot) 0 15px, transparent 15px 30px); }
+  header h1 { margin: 0; font-stretch: 125%; font-weight: 800; font-size: clamp(32px, 5.5vw, 58px); line-height: 1; letter-spacing: -.02em; }
+  header p.tl { margin: 12px 0 0; color: #C6CCD5; font-size: 18px; max-width: 50ch; }
+  .contact { margin-top: 22px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .contact a, .contact span { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: var(--asphalt-2); color: #fff; text-decoration: none; font-size: 14px; font-weight: 500; }
+  .contact a:hover { background: #343943; }
+  .contact svg { width: 16px; height: 16px; fill: none; stroke: var(--lot); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .contact a.prequal { background: var(--lot); color: var(--asphalt); font-weight: 700; }
+  .contact a.prequal:hover { background: #FFD453; }
+  main.in { padding-top: 28px; padding-bottom: 60px; }
+  .bar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; align-items: center; }
+  .bar input, .bar select { min-height: 44px; border: 1px solid var(--line); border-radius: 10px; padding: 0 14px; font: inherit; background: #fff; color: var(--ink); }
+  .bar input { flex: 1; min-width: 220px; padding-left: 40px;
+    background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235F6873' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 13px center / 17px; }
+  .bar input:focus, .bar select:focus { outline: none; border-color: var(--asphalt); box-shadow: 0 0 0 3px rgba(255, 198, 39, .55); }
+  .count { color: var(--muted); font-size: 14px; margin-left: 4px; }
+  .cars { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 22px; }
+  .car { background: #fff; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column;
+    box-shadow: 0 1px 2px rgba(27, 30, 35, .06); transition: box-shadow .2s, transform .2s; }
+  .car:hover { box-shadow: 0 18px 40px -18px rgba(27, 30, 35, .4); }
+  .pics { position: relative; aspect-ratio: 4/3; background: #DFE2E7; }
   .pics img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .pics .nav { position: absolute; top: 50%; transform: translateY(-50%); border: 0; background: rgba(0,0,0,.45); color: #fff; width: 32px; height: 32px; border-radius: 16px; cursor: pointer; margin: 0 6px; padding: 0; }
-  .pics .n { position: absolute; right: 8px; bottom: 8px; background: rgba(0,0,0,.55); color: #fff; font-size: 12px; padding: 1px 8px; border-radius: 10px; }
-  .pics .none { display: flex; align-items: center; justify-content: center; height: 100%; color: #8a96a6; font-size: 14px; }
-  .prequal { display: inline-block; margin-top: 14px; background: #fff; color: #0f2238 !important; padding: 9px 16px; border-radius: 8px; font-weight: 800; }
-  .car h2 { font-size: 17px; margin: 0; }
-  .car .price { font-size: 24px; font-weight: 800; color: var(--accent); }
-  .car .meta { color: var(--muted); font-size: 13px; }
-  .car .tag { align-self: flex-start; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 20px; background: #fff3dc; color: #a35f00; }
-  .car button { margin-top: auto; border: 0; background: var(--accent); color: #fff; padding: 10px; border-radius: 8px; font: inherit; font-weight: 700; cursor: pointer; }
-  .empty { text-align: center; color: var(--muted); padding: 50px 10px; }
-  .about { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-top: 24px; white-space: pre-line; }
-  footer { border-top: 1px solid var(--line); padding: 18px 20px; color: var(--muted); font-size: 13px; background: #fff; }
-  .back { position: fixed; inset: 0; background: rgba(10, 20, 35, .5); display: flex; align-items: center; justify-content: center; padding: 16px; }
-  .box { background: #fff; border-radius: 12px; padding: 22px; width: min(440px, 100%); }
-  .box h3 { margin: 0 0 4px; } .box p { color: var(--muted); margin: 0 0 14px; font-size: 14px; }
-  .box input, .box textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: inherit; margin-bottom: 10px; }
-  .box .row { display: flex; gap: 8px; justify-content: flex-end; }
-  .box button { border: 1px solid var(--line); background: #fff; padding: 9px 14px; border-radius: 8px; font: inherit; font-weight: 700; cursor: pointer; }
-  .box button.go { background: var(--accent); color: #fff; border-color: var(--accent); }
-  .msg { font-size: 14px; color: #1a7f4b; min-height: 18px; }
+  .pics .nav { position: absolute; top: 50%; transform: translateY(-50%); border: 0; background: rgba(27, 30, 35, .6); color: #fff; width: 36px; height: 36px; border-radius: 18px; cursor: pointer; margin: 0 8px; padding: 0; font-size: 18px; }
+  .pics .n { position: absolute; right: 10px; top: 10px; background: rgba(27, 30, 35, .65); color: #fff; font-size: 12px; padding: 2px 9px; border-radius: 10px; }
+  .pics .none { display: flex; align-items: center; justify-content: center; height: 100%; color: #7A838E; font-size: 14px; }
+  /* The price hangs on the photo like a key tag */
+  .price { position: absolute; left: 12px; bottom: 12px; display: inline-flex; align-items: center; height: 38px; padding: 0 14px 0 26px;
+    border-radius: 6px 19px 19px 6px; background: var(--lot); color: var(--asphalt); font-stretch: 118%; font-weight: 800; font-size: 20px;
+    box-shadow: 0 6px 16px -6px rgba(0, 0, 0, .45); }
+  .price::before { content: ""; position: absolute; left: 9px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: rgba(27, 30, 35, .85); }
+  .pending { position: absolute; left: 12px; top: 12px; font-size: 12.5px; font-weight: 700; padding: 4px 10px; border-radius: 20px; background: #fff; color: #A35F00; }
+  .body { padding: 18px 18px 20px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+  .car h2 { font-size: 18px; margin: 0; font-stretch: 112%; font-weight: 750; letter-spacing: -.01em; line-height: 1.2; }
+  .specs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .specs span { font-size: 13px; padding: 3px 10px; border-radius: 20px; background: var(--concrete); color: #3A414B; }
+  .meta { color: var(--muted); font-size: 13px; }
+  .car button { margin-top: auto; min-height: 44px; border: 0; background: var(--asphalt); color: #fff; border-radius: 10px; font: inherit; font-weight: 650; cursor: pointer; }
+  .car button:hover { background: #343943; }
+  .empty { grid-column: 1 / -1; text-align: center; color: var(--muted); padding: 60px 10px; }
+  .about { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 24px 26px; margin-top: 30px; white-space: pre-line; max-width: 72ch; }
+  .about h3 { margin: 0 0 8px; font-stretch: 118%; font-size: 20px; }
+  footer { border-top: 1px solid var(--line); padding: 22px 0; color: var(--muted); font-size: 13.5px; background: #fff; }
+  footer .in { display: flex; gap: 16px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+  .by { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
+  .by svg { width: 22px; height: 22px; }
+  .back { position: fixed; inset: 0; background: rgba(27, 30, 35, .55); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
+  .box { background: #fff; border-radius: 18px; padding: 26px; width: min(460px, 100%); box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .45); }
+  .box h3 { margin: 0 0 4px; font-stretch: 118%; font-size: 21px; } .box p { color: var(--muted); margin: 0 0 16px; font-size: 14px; }
+  .box input, .box textarea { width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit; margin-bottom: 10px; }
+  .box input:focus, .box textarea:focus { outline: none; border-color: var(--asphalt); box-shadow: 0 0 0 3px rgba(255, 198, 39, .55); }
+  .box .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+  .box button { min-height: 42px; border: 1px solid var(--line); background: #fff; padding: 0 16px; border-radius: 10px; font: inherit; font-weight: 650; cursor: pointer; }
+  .box button.go { background: var(--asphalt); color: #fff; border-color: var(--asphalt); }
+  .msg { font-size: 14px; color: #17804D; min-height: 18px; }
+  @media (max-width: 600px) { header { padding: 32px 0 40px; } .in { padding: 0 16px; } .cars { gap: 16px; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
 <header><div class="in" id="top"><h1>Loading…</h1></div></header>
-<main><div class="bar"><input id="q" placeholder="Search make, model, year"><select id="sort">
+<main class="in"><div class="bar"><input id="q" placeholder="Search make, model, year"><select id="sort">
   <option value="new">Newest arrivals</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option><option value="miles">Lowest miles</option>
 </select><span class="count" id="count"></span></div>
 <div class="cars" id="cars"></div><div id="about"></div></main>
@@ -80,13 +109,17 @@ async function load() {
   site = s.data();
   document.title = site.name + ' | Used cars';
   const addr = [site.street, site.city, site.state, site.zip].filter(Boolean).join(', ');
-  document.getElementById('top').innerHTML = `<h1>${esc(site.name)}</h1><p>${esc(site.tagline || '')}</p>
-    <div class="contact">${site.phone ? `<span>Call <a href="tel:${esc(site.phone)}">${esc(site.phone)}</a></span>` : ''}
-    ${addr ? `<span><a href="https://maps.google.com/?q=${encodeURIComponent(addr)}" target="_blank" rel="noopener">${esc(addr)}</a></span>` : ''}
-    ${site.hours ? `<span>${esc(site.hours)}</span>` : ''}</div>
-    ${site.prequalUrl ? `<a class="prequal" href="${esc(site.prequalUrl)}" target="_blank" rel="noopener">Get pre-qualified</a>` : ''}`;
-  document.getElementById('about').innerHTML = site.about ? `<div class="about"><h3 style="margin-top:0">About us</h3>${esc(site.about)}</div>` : '';
-  document.getElementById('foot').textContent = '© ' + new Date().getFullYear() + ' ' + site.name + '. Prices exclude tax, title, license and dealer fees.';
+  const ic = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  document.getElementById('top').innerHTML = `<h1>${esc(site.name)}</h1>${site.tagline ? `<p class="tl">${esc(site.tagline)}</p>` : ''}
+    <div class="contact">
+      ${site.prequalUrl ? `<a class="prequal" href="${esc(site.prequalUrl)}" target="_blank" rel="noopener">Get pre-qualified</a>` : ''}
+      ${site.phone ? `<a href="tel:${esc(site.phone)}">${ic('<path d="M6.5 3.5h3l1.5 4-2 1.5a11 11 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2 2A16 16 0 0 1 4.5 5.5a2 2 0 0 1 2-2z"/>')}${esc(site.phone)}</a>` : ''}
+      ${addr ? `<a href="https://maps.google.com/?q=${encodeURIComponent(addr)}" target="_blank" rel="noopener">${ic('<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>')}${esc(addr)}</a>` : ''}
+      ${site.hours ? `<span>${ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>')}${esc(site.hours)}</span>` : ''}
+    </div>`;
+  document.getElementById('about').innerHTML = site.about ? `<div class="about"><h3>About us</h3>${esc(site.about)}</div>` : '';
+  document.getElementById('foot').innerHTML = `<span>© ${new Date().getFullYear()} ${esc(site.name)}. Prices exclude tax, title, license and dealer fees.</span>
+    <a class="by" href="./" title="Dealer Desk"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><mask id="fk" maskUnits="userSpaceOnUse"><rect width="64" height="64" fill="#fff"/><circle cx="17.5" cy="19.5" r="4" fill="#000"/><path d="M25.5 24.5h8.5a7.5 7.5 0 0 1 0 15h-8.5z" fill="#000"/></mask></defs><circle cx="11" cy="13" r="9" fill="none" stroke="#1B1E23" stroke-width="2.6"/><path d="M13 10h21a22 22 0 0 1 0 44H13a5 5 0 0 1-5-5V15a5 5 0 0 1 5-5z" fill="#FFC627" mask="url(#fk)"/></svg>Website by Dealer Desk</a>`;
   const c = await F.getDocs(F.collection(db, 'sites', slug, 'cars'));
   cars = c.docs.map(d => ({ id: d.id, ...d.data() }));
   draw();
@@ -97,14 +130,15 @@ function draw() {
   const rows = cars.filter(c => !q || name(c).toLowerCase().includes(q) || String(c.color || '').toLowerCase().includes(q))
     .sort((a, b) => sort === 'low' ? a.price - b.price : sort === 'high' ? b.price - a.price : sort === 'miles' ? (a.miles || 0) - (b.miles || 0) : (b.updated || 0) - (a.updated || 0));
   document.getElementById('count').textContent = rows.length + (rows.length === 1 ? ' car' : ' cars');
-  document.getElementById('cars').innerHTML = rows.map(c => `<div class="car">
-    <div class="pics" data-pics="${esc(c.id)}">${(c.photos || []).length ? `<img src="${esc(c.cover || (isUrl(c.photos[0]) ? c.photos[0] : ''))}" data-first="${esc(c.photos[0])}" alt="${esc(name(c))}" loading="lazy">${c.photos.length > 1 ? `<button class="nav" style="left:0" data-step="-1">‹</button><button class="nav" style="right:0" data-step="1">›</button><span class="n">1 / ${c.photos.length}</span>` : ''}` : '<div class="none">Photos coming soon</div>'}</div>
-    ${c.status === 'pending' ? '<span class="tag">Sale pending</span>' : ''}
-    <h2>${esc(name(c))}</h2><div class="price">${money(c.price)}</div>
-    <div class="meta">${[(c.miles ? Number(c.miles).toLocaleString() + ' miles' : ''), c.color, c.body, c.engine].filter(Boolean).map(esc).join(' · ')}</div>
-    <div class="meta">Stock #${esc(c.stock)}${c.vin ? ' · VIN ' + esc(c.vin) : ''}</div>
-    ${c.warranty === 'as_is' ? '<div class="meta">Sold as is, no dealer warranty</div>' : ''}
-    <button data-id="${esc(c.id)}">Ask about this car</button></div>`).join('') || '<div class="empty">No cars listed right now. Check back soon.</div>';
+  document.getElementById('cars').innerHTML = rows.map(c => `<article class="car">
+    <div class="pics" data-pics="${esc(c.id)}">${(c.photos || []).length ? `<img src="${esc(c.cover || (isUrl(c.photos[0]) ? c.photos[0] : ''))}" data-first="${esc(c.photos[0])}" alt="${esc(name(c))}" loading="lazy">${c.photos.length > 1 ? `<button class="nav" style="left:0" data-step="-1" aria-label="Previous photo">‹</button><button class="nav" style="right:0" data-step="1" aria-label="Next photo">›</button><span class="n">1 / ${c.photos.length}</span>` : ''}` : '<div class="none">Photos coming soon</div>'}
+      <span class="price">${money(c.price)}</span>${c.status === 'pending' ? '<span class="pending">Sale pending</span>' : ''}</div>
+    <div class="body">
+      <h2>${esc(name(c))}</h2>
+      <div class="specs">${[(c.miles ? Number(c.miles).toLocaleString() + ' miles' : ''), c.color, c.body, c.engine].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div>
+      <div class="meta">Stock ${esc(c.stock)}${c.vin ? `<br>VIN ${esc(c.vin)}` : ''}${c.warranty === 'as_is' ? '<br>Sold as is, no dealer warranty' : ''}</div>
+      <button data-id="${esc(c.id)}">Ask about this car</button>
+    </div></article>`).join('') || '<div class="empty">No cars listed right now. Check back soon.</div>';
   document.querySelectorAll('[data-pics]').forEach(box => {
     const car = cars.find(c => c.id === box.dataset.pics); let i = 0;
     const first = box.querySelector('img');

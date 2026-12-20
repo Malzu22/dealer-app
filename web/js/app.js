@@ -16,8 +16,9 @@ const money0 = n => (Number(n) || 0).toLocaleString('en-US', { style: 'currency'
 const opts = (map, cur) => Object.entries(map).map(([k, v]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(v)}</option>`).join('');
 const pill = (map, k) => k ? `<span class="pill ${esc(k)}">${esc(map[k] || k)}</span>` : '';
 function toast(msg) {
+  $$('.toast').forEach(x => x.remove());
   const t = document.createElement('div');
-  t.className = 'toast'; t.textContent = msg; document.body.append(t);
+  t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg; document.body.append(t);
   setTimeout(() => t.remove(), 2600);
 }
 function field(name, label, value = '', { type = 'text', wide = false, options = null, attrs = '' } = {}) {
@@ -52,6 +53,44 @@ async function sha256(s) {
   const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
   return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
+// ---------- brand ----------
+let logoN = 0;
+/** The Dealer Desk mark: a key tag shaped like a D, threaded on a key ring. */
+function logo(ring = '#fff') {
+  const id = 'ddk' + (++logoN);
+  return `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><mask id="${id}" maskUnits="userSpaceOnUse"><rect width="64" height="64" fill="#fff"/><circle cx="17.5" cy="19.5" r="4" fill="#000"/><path d="M25.5 24.5h8.5a7.5 7.5 0 0 1 0 15h-8.5z" fill="#000"/></mask></defs><circle cx="11" cy="13" r="9" fill="none" stroke="${ring}" stroke-width="2.6"/><path d="M13 10h21a22 22 0 0 1 0 44H13a5 5 0 0 1-5-5V15a5 5 0 0 1 5-5z" fill="#FFC627" mask="url(#${id})"/></svg>`;
+}
+const ICONS = {
+  dashboard: '<path d="M4.5 16.5a7.5 7.5 0 1 1 15 0"/><path d="m12 16.5 3.5-4.5"/><circle cx="12" cy="16.5" r="1.2"/><path d="M3 20h18"/>',
+  inventory: '<path d="M5 16.5H3.5V13l2-4.6A2 2 0 0 1 7.3 7.2h9.4a2 2 0 0 1 1.8 1.2l2 4.6v3.5H19"/><path d="M9 16.5h6"/><circle cx="7" cy="16.5" r="2"/><circle cx="17" cy="16.5" r="2"/><path d="M4 12.5h16"/>',
+  customers: '<circle cx="12" cy="8" r="3.6"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+  deals: '<path d="M7 3.5h7l4.5 4.5v12.5H7z"/><path d="M14 3.5V8h4.5"/><path d="M10 12.5h5.5M10 16h3.5"/>',
+  forms: '<path d="M7 9V3.5h10V9"/><rect x="3.5" y="9" width="17" height="8" rx="2"/><path d="M7 14h10v6.5H7z"/>',
+  approvals: '<path d="M12 3.5 19 6v5.5c0 4.3-3 7.6-7 9-4-1.4-7-4.7-7-9V6z"/><path d="m9 12 2.2 2.2L15.5 10"/>',
+  website: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5S9.6 5.9 12 3.5z"/>',
+  lenders: '<path d="M3.5 9.5 12 4l8.5 5.5"/><path d="M5.5 10v7M10 10v7M14 10v7M18.5 10v7"/><path d="M3.5 20h17"/>',
+  credit: '<rect x="3" y="5.5" width="18" height="13" rx="2.2"/><path d="M3 10h18M7 15h4"/>',
+  assistants: '<path d="M4.5 6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3.5v-3.5h0a2 2 0 0 1-2-2z"/><path d="M12 7.8l.9 1.9 1.9.9-1.9.9-.9 1.9-.9-1.9-1.9-.9 1.9-.9z"/>',
+  team: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5a5.5 5.5 0 0 1 11 0"/><circle cx="16.5" cy="9.5" r="2.6"/><path d="M15.5 14.2a4.6 4.6 0 0 1 5 4.8"/>',
+  settings: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+  title: '<path d="M6 3.5h12v17H6z"/><path d="M9 8h6M9 11.5h6M9 15h3"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  phone: '<path d="M6.5 3.5h3l1.5 4-2 1.5a11 11 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2 2A16 16 0 0 1 4.5 5.5a2 2 0 0 1 2-2z"/>',
+  truck: '<path d="M3.5 6.5h10v9h-10zM13.5 9.5h4l3 3v3h-7"/><circle cx="7" cy="17" r="1.8"/><circle cx="17" cy="17" r="1.8"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+};
+const icon = k => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ''}</svg>`;
+const initials = s => String(s || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+/** 2026-12-19 → Dec 19 (adds the year when it isn't this year). */
+function niceDate(iso) {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return iso || '';
+  const d = new Date(iso.slice(0, 10) + 'T12:00:00');
+  const o = { month: 'short', day: 'numeric' };
+  if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric';
+  return d.toLocaleDateString('en-US', o);
+}
 const slugify = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 
 // ---------- state ----------
@@ -76,21 +115,39 @@ F.onAuthStateChanged(auth, async user => {
   await openDealer(pick.dealerId);
 });
 
+/** Sign-in and setup screens: the lot on the left, the form on the right. */
+function gate(formHtml, wide = false) {
+  return `<div class="gate">
+    <section class="gate-brand">
+      <div class="brand">${logo()}<b>Dealer Desk</b></div>
+      <h1>Run the whole lot from one desk.</h1>
+      <p>Inventory, deals, printed deal packs, your website and your team, together in one place.</p>
+      <ul class="gate-facts">
+        <li><span class="t-ico">${icon('inventory')}</span>Every car with photos, VIN decode and days on the lot</li>
+        <li><span class="t-ico">${icon('deals')}</span>Deal desk with payments and filled-in deal packs</li>
+        <li><span class="t-ico">${icon('website')}</span>A website for your lot that sends leads to your CRM</li>
+      </ul>
+    </section>
+    <section class="gate-form ${wide ? 'wide' : ''}">${formHtml}</section>
+  </div>`;
+}
+
 function signInView(mode = 'in') {
-  root.innerHTML = `<div class="center"><div class="auth">
-    <h1>Dealer Desk</h1><p>${mode === 'in' ? 'Sign in to your dealership.' : 'Make your login. You can start a dealership or join one you were invited to.'}</p>
+  root.innerHTML = gate(`<div class="auth">
+    <h2>${mode === 'in' ? 'Sign in' : 'Create your login'}</h2>
+    <p>${mode === 'in' ? 'Welcome back. Sign in to your dealership.' : 'Then start your dealership, or join one that invited you.'}</p>
     <div class="stack">
-      <button class="btn primary" id="google">Continue with Google</button>
+      <button class="btn" id="google"><svg class="g-logo" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.6-4.9h-4v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.4 14.4a7.2 7.2 0 0 1 0-4.7V6.6h-4a12 12 0 0 0 0 10.8z"/><path fill="#EA4335" d="M12 4.8c1.7 0 3.3.6 4.5 1.8l3.4-3.4A12 12 0 0 0 1.4 6.6l4 3.1C6.3 6.9 8.9 4.8 12 4.8z"/></svg>Continue with Google</button>
       <div class="or">or with email</div>
-      ${mode === 'up' ? '<input id="name" placeholder="Your name" class="btn" style="font-weight:400">' : ''}
-      <input id="email" type="email" placeholder="Email" class="btn" style="font-weight:400">
-      <input id="pw" type="password" placeholder="Password" class="btn" style="font-weight:400">
-      <button class="btn" id="go">${mode === 'in' ? 'Sign in' : 'Create login'}</button>
+      ${mode === 'up' ? '<input id="name" class="input" placeholder="Your name" autocomplete="name">' : ''}
+      <input id="email" class="input" type="email" placeholder="Email" autocomplete="email">
+      <input id="pw" class="input" type="password" placeholder="Password" autocomplete="${mode === 'in' ? 'current-password' : 'new-password'}">
+      <button class="btn primary" id="go">${mode === 'in' ? 'Sign in' : 'Create login'}</button>
       <div class="err" id="err"></div>
-      <div class="muted" style="font-size:13px">${mode === 'in'
-        ? 'New here? <a href="#" id="swap">Create a login</a> · <a href="#" id="reset">Forgot password</a>'
-        : 'Have a login? <a href="#" id="swap">Sign in</a>'}</div>
-    </div></div></div>`;
+      <div class="swap">${mode === 'in'
+        ? 'New here? <a href="#" id="swap">Create a login</a><br><a href="#" id="reset">Forgot your password?</a>'
+        : 'Already have a login? <a href="#" id="swap">Sign in</a>'}</div>
+    </div></div>`);
   const err = m => $('#err').textContent = m;
   $('#google').onclick = () => F.signInWithPopup(auth, new F.GoogleAuthProvider()).catch(e => err(e.message));
   $('#swap').onclick = e => { e.preventDefault(); signInView(mode === 'in' ? 'up' : 'in'); };
@@ -122,19 +179,19 @@ async function myInvite() {
 
 async function startView() {
   const inv = await myInvite();
-  root.innerHTML = `<div class="center"><div class="auth" style="width:min(520px,100%)">
-    <h1>Welcome${S.user.displayName ? ', ' + esc(S.user.displayName.split(' ')[0]) : ''}</h1>
-    ${inv ? `<div class="card" style="margin:10px 0"><b>${esc(inv.dealerName)}</b> invited you as ${esc(inv.role)}.
-      <div class="actions"><button class="btn primary" id="join">Join ${esc(inv.dealerName)}</button></div></div>
-      <p>Or start your own dealership:</p>` : '<p>Set up your dealership. You become its owner and can invite your team after.</p>'}
+  root.innerHTML = gate(`<div class="auth">
+    <h2>Welcome${S.user.displayName ? ', ' + esc(S.user.displayName.split(' ')[0]) : ''}</h2>
+    ${inv ? `<div class="card" style="margin:14px 0 18px"><b>${esc(inv.dealerName)}</b> invited you to join as ${esc(inv.role)}.
+      <div class="actions" style="margin-top:12px"><button class="btn primary" id="join">Join ${esc(inv.dealerName)}</button></div></div>
+      <p>Or start your own dealership:</p>` : '<p>Set up your dealership. You\'ll be its owner and can invite your team next.</p>'}
     <form class="form" id="f" style="grid-template-columns:1fr 1fr">
       ${field('name', 'Dealership name', '', { wide: true, attrs: 'required' })}
       ${field('phone', 'Phone')}${field('city', 'City')}${field('state', 'State', 'TX')}${field('zip', 'ZIP')}
       ${field('street', 'Street address', '', { wide: true })}
     </form>
     <div class="err" id="err"></div>
-    <div class="actions"><button class="btn" id="out">Sign out</button><button class="btn primary" id="make">Create dealership</button></div>
-  </div></div>`;
+    <div class="actions"><button class="btn left" id="out">Sign out</button><button class="btn primary" id="make">Create dealership</button></div>
+  </div>`, true);
   $('#out').onclick = () => F.signOut(auth);
   $('#join')?.addEventListener('click', async () => {
     try {
@@ -216,14 +273,28 @@ function render(force) {
   const pending = S.data.approvals.filter(a => a.status === 'pending').length;
   const newLeads = S.data.leads.filter(l => !l.handled).length;
   const filterState = keepFilters();
+  const groups = [['dashboard', 'inventory', 'customers', 'deals', 'forms'], ['approvals', 'lenders', 'credit', 'team'], ['website', 'assistants'], ['settings']];
+  const byKey = Object.fromEntries(PAGES.map(p => [p[0], p]));
+  const link = k => {
+    const p = byKey[k];
+    if (!p || (p[2] && !addon(p[2]))) return '';
+    const n = k === 'approvals' ? pending : k === 'customers' ? newLeads : 0;
+    return `<a href="#/${k}" class="${k === page ? 'on' : ''}" ${k === page ? 'aria-current="page"' : ''}>${icon(k)}<span>${p[1]}</span>${n ? `<span class="badge">${n}</span>` : ''}</a>`;
+  };
+  const navHtml = groups.map(g => g.map(link).join('')).filter(Boolean).join('<hr>');
+  const place = [S.dealer.city, S.dealer.state].filter(Boolean).join(', ');
   root.innerHTML = `<div class="shell">
     <aside class="side" id="side">
-      <div class="brand">Dealer Desk</div>
-      ${S.memberships.length > 1 ? `<select class="dealer-pick" id="pick">${S.memberships.map(m => `<option value="${m.dealerId}" ${m.dealerId === S.dealer.id ? 'selected' : ''}>${esc(m.dealerName)}</option>`).join('')}</select>`
-        : `<div class="dealer-name">${esc(S.dealer.name)}</div>`}
-      <nav class="nav">${PAGES.filter(p => !p[2] || addon(p[2])).map(([k, t]) => `<a href="#/${k}" class="${k === page ? 'on' : ''}">${t}
-        ${k === 'approvals' && pending ? `<span class="badge">${pending}</span>` : ''}${k === 'customers' && newLeads ? `<span class="badge">${newLeads}</span>` : ''}</a>`).join('')}</nav>
-      <div class="foot">${esc(me())} · ${esc(S.role)}<br><button id="signout">Sign out</button> · <button id="newdealer">New dealership</button></div>
+      <a class="brand" href="#/dashboard">${logo()}<b>Dealer Desk</b></a>
+      <div class="lotcard"><span class="ini">${esc(initials(S.dealer.name))}</span><div>
+        ${S.memberships.length > 1 ? `<select id="pick" aria-label="Dealership">${S.memberships.map(m => `<option value="${m.dealerId}" ${m.dealerId === S.dealer.id ? 'selected' : ''}>${esc(m.dealerName)}</option>`).join('')}</select>`
+          : `<div class="nm">${esc(S.dealer.name)}</div>`}
+        <div class="sub">${esc(place || 'Your dealership')}</div></div></div>
+      <nav class="nav">${navHtml}</nav>
+      <div class="foot">
+        <div class="who"><span class="av">${esc(initials(me()))}</span><div><div class="nm">${esc(me())}</div><div class="sub">${esc(S.role)}</div></div></div>
+        <div class="foot-links"><button id="signout">Sign out</button><button id="newdealer">New dealership</button></div>
+      </div>
     </aside>
     <main class="main" id="main"></main></div>`;
   $('#signout').onclick = () => F.signOut(auth);
@@ -234,8 +305,8 @@ function render(force) {
   restoreFilters(filterState);
   window.scrollTo(0, scroll);
 }
-function head(title, buttons = '') {
-  return `<div class="head"><button class="btn menu-btn" onclick="document.getElementById('side').classList.toggle('open')">☰</button><h1>${esc(title)}</h1>${buttons}</div>`;
+function head(title, buttons = '', sub = '') {
+  return `<div class="head"><button class="btn menu-btn" aria-label="Menu" onclick="document.getElementById('side').classList.toggle('open')">${icon('menu')}</button><h1>${esc(title)}</h1>${buttons}${sub ? `<div class="sub">${sub}</div>` : ''}</div>`;
 }
 // Keep what was typed in search boxes when live data redraws the page.
 function keepFilters() {
@@ -255,30 +326,88 @@ const ui = (k, d) => UI[k] ?? d;
 const VIEWS = {};
 
 VIEWS.dashboard = main => {
-  const k = L.summary(S.data, S.dealer.attentionDays || 60);
-  const tile = (n, l, href, cls = '') => `<div class="tile ${cls}" onclick="location.hash='${href}'"><div class="n">${n}</div><div class="l">${l}</div></div>`;
+  const days = S.dealer.attentionDays || 60;
+  const k = L.summary(S.data, days);
+  const waiting = S.data.approvals.filter(a => a.status === 'pending').length;
   const recent = [...S.data.deals].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 6);
   const due = S.data.customers.filter(c => c.follow_up && c.follow_up <= L.today() && !['sold', 'lost'].includes(c.status)).slice(0, 8);
-  main.innerHTML = head(S.dealer.name, `<button class="btn primary" id="nd">New deal</button><button class="btn" id="nv">Add car</button>`) + `
-    <div class="tiles">
-      ${tile(k.pendingDeals, 'Pending deals', '#/deals/pending', k.pendingDeals ? 'warn' : '')}
-      ${tile(k.contractsInTransit, 'Contracts in transit', '#/deals/in_transit')}
-      ${tile(k.soldThisMonth, 'Sold this month', '#/deals/sold', 'good')}
-      ${tile(money0(k.grossThisMonth), 'Front gross this month', '#/deals/sold', 'good')}
-      ${tile(k.activeInventory, 'Cars in stock', '#/inventory')}
-      ${tile(k.needsAttention, 'Cars needing attention', '#/inventory/attention', k.needsAttention ? 'warn' : '')}
-      ${tile(k.missingTitles, 'Missing titles', '#/inventory/missing', k.missingTitles ? 'bad' : '')}
-      ${addon('crm') ? tile(k.openLeads, 'Open leads', '#/customers/lead') + tile(k.followUpsDue, 'Follow-ups due', '#/customers/due', k.followUpsDue ? 'warn' : '') : ''}
-      ${tile(S.data.approvals.filter(a => a.status === 'pending').length, 'Waiting for approval', '#/approvals')}
-    </div>
-    <div class="grid2">
-      <div class="card"><h2>Latest deals</h2>${recent.length ? `<table><tbody>${recent.map(d => dealRow(d, true)).join('')}</tbody></table>` : '<div class="empty">No deals yet.</div>'}</div>
-      <div class="card"><h2>${addon('crm') ? 'Follow-ups due' : 'Getting started'}</h2>${addon('crm')
-        ? (due.length ? `<table><tbody>${due.map(c => `<tr class="click" data-c="${c.id}"><td>${esc(L.customerName(c))}</td><td>${esc(c.follow_up_note || '')}</td><td class="num">${esc(c.follow_up)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Nothing due.</div>')
-        : '<p class="muted">Add your cars, then work deals. Turn on add-ons like the CRM, your website and AI assistants in Settings & add-ons.</p>'}</div>
+  const now = new Date();
+  const month = now.toLocaleDateString('en-US', { month: 'long' });
+  // Odometer readouts: each digit sits in its own wheel, like the mileage on a dash.
+  const odo = (str, pad = 0) => {
+    const t = String(str).padStart(pad, '0');
+    let lead = true;
+    return `<div class="odo" aria-hidden="true">${[...t].map((ch, i) => {
+      if (!/\d/.test(ch)) return `<i>${esc(ch)}</i>`;
+      const last = i === t.length - 1;
+      const zero = lead && ch === '0' && pad && !last; if (ch !== '0') lead = false;
+      return `<span class="${zero ? 'zero' : ''}">${ch}</span>`;
+    }).join('')}</div>`;
+  };
+  // Gauge: average days on the lot for cars in stock, against the attention limit.
+  const open = S.data.vehicles.filter(v => v.status !== 'sold');
+  const avg = open.length ? Math.round(open.reduce((s, v) => s + L.daysInStock(v), 0) / open.length) : 0;
+  const max = Math.max(days * 1.5, 30);
+  const ang = f => Math.PI * (1 - Math.min(1, Math.max(0, f)));
+  const pt = (f, r) => [100 + r * Math.cos(ang(f)), 100 - r * Math.sin(ang(f))];
+  const arc = (f0, f1, r) => { const [x0, y0] = pt(f0, r), [x1, y1] = pt(f1, r); return `M${x0.toFixed(1)} ${y0.toFixed(1)}A${r} ${r} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`; };
+  const fWarn = (days * .5) / max, fBad = days / max;
+  const [nx, ny] = pt(avg / max, 64);
+  const ticks = Array.from({ length: 11 }, (_, i) => { const [a, b] = pt(i / 10, 84), [c, d] = pt(i / 10, i % 5 ? 79 : 74); return `<path d="M${a.toFixed(1)} ${b.toFixed(1)}L${c.toFixed(1)} ${d.toFixed(1)}" stroke="#5F6873" stroke-width="${i % 5 ? 1.5 : 2.2}"/>`; }).join('');
+  const gauge = `<svg viewBox="0 0 200 164" role="img" aria-label="Cars average ${avg} days on the lot">
+      <path d="${arc(0, 1, 92)}" stroke="#2E333B" stroke-width="10" fill="none" stroke-linecap="round"/>
+      <path d="${arc(0, fWarn, 92)}" stroke="#3FAF77" stroke-width="10" fill="none" stroke-linecap="round"/>
+      <path d="${arc(fWarn, fBad, 92)}" stroke="#FFC627" stroke-width="10" fill="none"/>
+      <path d="${arc(fBad, 1, 92)}" stroke="#E5574B" stroke-width="10" fill="none" stroke-linecap="round"/>
+      ${ticks}
+      <path d="M100 100L${nx.toFixed(1)} ${ny.toFixed(1)}" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="100" cy="100" r="7" fill="#fff"/><circle cx="100" cy="100" r="3" fill="#1B1E23"/>
+      <text x="100" y="142" text-anchor="middle" class="g-num">${avg}</text>
+      <text x="100" y="161" text-anchor="middle" class="g-cap">average days on the lot</text>
+    </svg>`;
+  const todo = [
+    ['deals/pending', 'deals', 'Pending deals', k.pendingDeals, 'hot'],
+    ['deals/in_transit', 'truck', 'Contracts in transit', k.contractsInTransit, 'hot'],
+    ['approvals', 'approvals', 'Waiting for your approval', waiting, 'hot'],
+    ['inventory/missing', 'title', 'Missing titles', k.missingTitles, 'bad'],
+    ['inventory/attention', 'clock', 'Cars needing attention', k.needsAttention, 'hot'],
+    ...(addon('crm') ? [['customers/due', 'phone', 'Follow-ups due', k.followUpsDue, 'hot'], ['customers/lead', 'customers', 'Open leads', k.openLeads, '']] : []),
+  ];
+  const anyTodo = todo.some(t => t[3] > 0);
+  main.innerHTML = `<div class="head mob"><button class="btn menu-btn" aria-label="Menu" onclick="document.getElementById('side').classList.toggle('open')">${icon('menu')}</button><span class="mob-brand">${logo('#1B1E23')}<b>Dealer Desk</b></span></div>
+    <section class="cluster" aria-label="Today at ${esc(S.dealer.name)}">
+      <div class="cl-intro">
+        <div class="cl-date">${now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</div>
+        <h1 class="cl-name">${esc(S.dealer.name)}</h1>
+        <div class="cl-actions"><button class="btn" id="nd">${icon('plus')}New deal</button><button class="btn ghost" id="nv">Add car</button></div>
+      </div>
+      <div class="readout" data-go="deals/sold" title="See sold deals">
+        ${odo(k.soldThisMonth, 3)}
+        <div class="lbl"><b>${k.soldThisMonth} ${k.soldThisMonth === 1 ? 'car' : 'cars'} sold</b> in ${month}</div>
+      </div>
+      <div class="readout" data-go="deals/sold" title="See sold deals">
+        ${odo(money0(k.grossThisMonth))}
+        <div class="lbl"><b>Front gross</b> in ${month}</div>
+      </div>
+      <div class="gauge" data-go="inventory" title="See inventory">
+        ${gauge}
+        <div class="lbl"><b>${k.activeInventory} ${k.activeInventory === 1 ? 'car' : 'cars'} in stock</b>${k.needsAttention ? `, ${k.needsAttention} ${k.needsAttention === 1 ? 'needs' : 'need'} attention` : ''}</div>
+      </div>
+    </section>
+    <div class="dash">
+      <div class="card"><h2>Needs you today</h2>
+        <ul class="todo">${todo.map(([href, ic, label, n, tone]) => `<li class="${n ? tone : 'calm'}"><a href="#/${href}"><span class="t-ico">${icon(ic)}</span><span class="t-txt">${label}</span><span class="t-n">${n}</span></a></li>`).join('')}</ul>
+        ${anyTodo ? '' : `<div class="allclear">${icon('check')}Nothing waiting. The lot is in good shape.</div>`}
+      </div>
+      <div class="dash-side">
+        <div class="card"><h2>Latest deals <a class="more" href="#/deals">All deals</a></h2>${recent.length ? `<table><tbody>${recent.map(d => dealRow(d, true)).join('')}</tbody></table>` : '<div class="empty">No deals yet. Start one with New deal.</div>'}</div>
+        ${addon('crm') ? `<div class="card"><h2>Follow-ups due <a class="more" href="#/customers/due">All follow-ups</a></h2>${due.length ? `<table><tbody>${due.map(c => `<tr class="click" data-c="${c.id}"><td><b>${esc(L.customerName(c))}</b></td><td class="muted" style="white-space:normal">${esc(c.follow_up_note || '')}</td><td class="num">${esc(niceDate(c.follow_up))}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No calls to make today.</div>'}</div>`
+          : '<div class="card"><h2>Getting started</h2><p class="muted">Add your cars, then work deals. Turn on add-ons like the CRM, your website and AI assistants in Settings & add-ons.</p></div>'}
+      </div>
     </div>`;
   $('#nd').onclick = () => dealForm();
   $('#nv').onclick = () => vehicleForm();
+  $$('[data-go]', main).forEach(el => el.onclick = () => location.hash = '#/' + el.dataset.go);
   $$('[data-d]', main).forEach(r => r.onclick = () => dealForm(S.data.deals.find(d => d.id === r.dataset.d)));
   $$('[data-c]', main).forEach(r => r.onclick = () => customerForm(S.data.customers.find(c => c.id === r.dataset.c)));
 };
@@ -298,11 +427,10 @@ VIEWS.inventory = (main, [preset]) => {
       <div class="seg">${[['open', 'In stock'], ['pending', 'Pending'], ['sold', 'Sold'], ['all', 'All']].map(([k, t]) => `<button data-s="${k}" class="${status === k ? 'on' : ''}">${t}</button>`).join('')}</div>
       <select id="flag"><option value="">Every car</option><option value="attention" ${flag === 'attention' ? 'selected' : ''}>Needs attention</option><option value="missing" ${flag === 'missing' ? 'selected' : ''}>Missing title</option></select>
     </div>
-    <div class="table-wrap"><table><thead><tr><th>Stock</th><th>Vehicle</th><th>VIN</th><th class="num">Miles</th><th class="num">Price</th><th class="num">Cost + recon</th><th class="num">Days</th><th>Status</th><th>Title</th></tr></thead>
+    <div class="table-wrap"><table><thead><tr><th>Stock</th><th>Vehicle</th><th class="num">Miles</th><th class="num">Price</th><th class="num">Cost + recon</th><th class="num">Days</th><th>Status</th><th>Title</th></tr></thead>
     <tbody>${rows.map(v => {
       const why = L.attentionReason(v, days);
-      return `<tr class="click" data-v="${v.id}"><td>${esc(v.stock)}</td><td>${v.photos?.length ? `<img class="thumb" src="${esc(photoSrc(v.photos[0]))}" alt="">` : ''}<b>${esc(L.vehicleName(v))}</b> <span class="muted">${esc(v.color || '')}</span>${why ? `<div class="warn-text">${esc(why)}</div>` : ''}</td>
-        <td class="muted">${esc(v.vin)}</td><td class="num">${(v.miles || 0).toLocaleString()}</td><td class="num">${money0(v.price)}</td>
+      return `<tr class="click" data-v="${v.id}"><td>${v.stock ? `<span class="tag">${esc(v.stock)}</span>` : ''}</td><td class="veh"><div class="vcell">${v.photos?.length ? `<img class="thumb" src="${esc(photoSrc(v.photos[0]))}" alt="">` : `<span class="thumb none">${icon('inventory')}</span>`}<div><b>${esc(L.vehicleName(v))}</b>${v.color ? `<div class="muted small">${esc(v.color)}</div>` : ''}${v.vin ? `<div class="vin">${esc(v.vin)}</div>` : ''}${why ? `<div class="warn-text">${esc(why)}</div>` : ''}</div></div></td><td class="num">${(v.miles || 0).toLocaleString()}</td><td class="num">${money0(v.price)}</td>
         <td class="num">${money0((v.cost || 0) + (v.recon || 0))}</td><td class="num">${L.daysInStock(v)}</td><td>${pill(L.VEHICLE_STATUS, v.status)}</td><td>${pill(L.TITLE, v.title)}</td></tr>`;
     }).join('')}</tbody></table>${rows.length ? '' : '<div class="empty">No cars here.</div>'}</div>`;
   $('#add').onclick = () => vehicleForm();
@@ -661,7 +789,7 @@ function customerForm(c = null, after) {
 // ----- deals -----
 function dealRow(d, compact) {
   const c = S.data.customers.find(x => x.id === d.customer_id), v = S.data.vehicles.find(x => x.id === d.vehicle_id);
-  return `<tr class="click" data-d="${d.id}"><td>${esc(d.deal_no || '')}</td><td>${esc(d.date || '')}</td><td><b>${esc(c ? L.customerName(c) : '—')}</b></td>
+  return `<tr class="click" data-d="${d.id}"><td class="muted dno">${d.deal_no ? '#' + esc(d.deal_no) : ''}</td><td class="dt">${esc(niceDate(d.date))}</td><td><b>${esc(c ? L.customerName(c) : '—')}</b></td>
     <td>${esc(v ? L.vehicleName(v) : '—')}</td>${compact ? '' : `<td>${esc(L.DEAL_TYPE[d.type] || '')}</td>`}<td class="num">${money0(d.price)}</td>
     ${compact ? '' : `<td class="num">${d.payment ? money(d.payment) + ' ' + esc((L.FREQ[d.frequency] || '').toLowerCase()) : ''}</td>`}<td>${pill(L.STAGE, d.stage)}</td></tr>`;
 }

@@ -60,9 +60,9 @@ export const FORMS = {
   brand_sign: ['Rebuilt vehicle window notice', 'Notice for the car window that it was rebuilt from salvage'],
 };
 export const OFFICIAL = {
-  tx_130u: ['Application for Texas Title (Form 130-U)', 'https://www.txdmv.gov/sites/default/files/form_files/130-U.pdf'],
+  tx_130u: ['Application for Texas Title (Form 130-U)', 'https://www.txdmv.gov/sites/default/files/form_files/Form-130-U.pdf'],
   tx_poa: ['Limited power of attorney (Form VTR-271)', 'https://www.txdmv.gov/sites/default/files/form_files/VTR-271.pdf'],
-  tx_repo: ['Repossessed vehicle affidavit (TxDMV)', 'https://www.txdmv.gov/forms'],
+  tx_repo: ['Repossessed vehicle affidavit (Form VTR-264)', 'https://www.txdmv.gov/sites/default/files/form_files/VTR-264.pdf'],
   tx_vtr61: ['Rebuilt vehicle statement (Form VTR-61)', 'https://www.txdmv.gov/sites/default/files/form_files/VTR-61.pdf'],
   tx_sof: ['Statement of fact (Form VTR-130-SOF)', 'https://www.txdmv.gov/sites/default/files/form_files/VTR-130-SOF.pdf'],
   tx_14312: ['Out-of-state buyer tax exemption (Comptroller 14-312)', 'https://comptroller.texas.gov/forms/14-312.pdf'],
@@ -591,10 +591,10 @@ export function blankContext(key, dealer) {
 
 const CSS = `
 .pf-view{position:fixed;inset:0;z-index:1000;background:#e5e7eb;overflow:auto;color:#000}
-.pf-bar-top{position:sticky;top:0;display:flex;gap:8px;align-items:center;padding:10px 16px;background:#111827;color:#fff;z-index:2}
+.pf-bar-top{position:sticky;top:0;display:flex;gap:8px;align-items:center;padding:10px 16px;background:#1B1E23;color:#fff;z-index:2}
 .pf-bar-top b{flex:1;font-size:15px}
-.pf-bar-top button{font:600 14px system-ui;padding:8px 14px;border-radius:8px;border:0;cursor:pointer}
-.pf-bar-top .go{background:#2563eb;color:#fff}
+.pf-bar-top button{font:600 14px Archivo,system-ui;padding:8px 14px;border-radius:8px;border:0;cursor:pointer}
+.pf-bar-top .go{background:#FFC627;color:#1B1E23}
 .pf-pages{padding:16px 0 40px}
 .pf-form{background:#fff;width:8.5in;min-height:11in;margin:0 auto 16px;padding:.45in .5in;box-sizing:border-box;font:9.5pt/1.32 Helvetica,Arial,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.15);position:relative}
 .pf-form p.pf-p{margin:3pt 0}
