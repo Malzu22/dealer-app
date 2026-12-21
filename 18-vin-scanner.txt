@@ -1,0 +1,7 @@
+Scan VIN | 
+Close | Close scanner
+Point at the VIN barcode or the printed VIN on the door, dash or title | 
+Reads the barcode or the letters and numbers. Tap to focus, pinch to zoom. | 
+Light | Flashlight
+Scan a photo | 
+Type it | 

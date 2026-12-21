@@ -1,0 +1,28 @@
+Add a customer | 
+Driver license | 
+Scan the barcode on the back of the license to fill in the name, address, birth date and license details. It's read on this phone and sent nowhere. | 
+Scan driver license | 
+Customer | 
+First name | 
+First name | First name
+Middle | 
+Middle | Middle
+Last name | 
+Last name | Last name
+Phone | 
+Phone | Phone
+Email | 
+Email | Email
+Street address | 
+Street address | Street address
+City | 
+City | City
+State | 
+State | State
+ZIP | 
+ZIP | ZIP
+License details | 
+Date of birth | 
+Tap to pick | Date of birth
+License # | 
+License # | License #

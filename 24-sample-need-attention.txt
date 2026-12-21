@@ -1,0 +1,34 @@
+Inventory | 
+ | Add car
+Search stock #, VIN, make, model | Search
+In stock | 
+Available | 
+Need attention | 
+Missing titles | 
+2 cars  ·  asking $14,995 | 
+Sort: Newest | Sort cars
+ | Large photos layout, selected
+ | List layout
+ | Grid layout
+ | Car photo
+No price | 
+2019 Tesla Model 3 | 
+No price | 
+61,000 mi   ·   Stock A1003   ·   3 days | 
+Title at DMV / in process | 
+VIN 5YJ3E1EA2KF317000 | 
+ | Car photo
+75 days in stock | 
+2013 Ford F-150 XLT | 
+$14,995 | 
+142,000 mi   ·   Stock A1002   ·   75 days | 
+ | Home tab
+Home | 
+ | Inventory tab
+Inventory | 
+ | Deals tab
+Deals | 
+ | Customers tab
+Customers | 
+ | Settings tab
+Settings | 
