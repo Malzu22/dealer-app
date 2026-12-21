@@ -1,0 +1,108 @@
+{
+  "_about": "Official state and federal forms the website fills in. build.py turns each PDF page into a picture in web/forms/ and writes web/forms/official.json with where each box is. {name} is filled from the deal; a check is ticked when its condition is true. pages = which PDF pages print (0 = first).",
+  "tx_130u": {
+    "title": "Application for Texas Title and/or Registration (Form 130-U)", "short": "130-U title application", "cat": "Title", "file": "Form-130-U.pdf", "pages": [0],
+    "fields": {
+      "1 Vehicle Identification Number": "{vin}", "2 Year": "{year}", "3 Make": "{make}", "4 Body Style": "{body}", "5 Model": "{model}",
+      "6 Major Color": "{color}", "9 Odometer Reading no tenths": "{miles_plain}",
+      "14 Applicant Photo ID Number or FEINEIN": "{id_number}", "State of ID/DL": "{dl_state}",
+      "16 Applicant First Name or Entity Name Middle Name Last Name Suffix if any": "{buyer_name}",
+      "17 Additional Applicant First Name if applicable Middle Name Last Name Suffix if any": "{cobuyer_name}",
+      "18 Applicant Mailing Address City State Zip": "{buyer_address}", "19 Applicant County of Residence": "{buyer_county}",
+      "20 Previous Owner Name or Entity Name City State": "{dealer_name}, {dealer_city_state}", "21 Dealer GDN if applicable": "{dealer_license}",
+      "25 Applicant Phone Number optional": "{buyer_phone}", "26 Email optional": "{buyer_email}",
+      "33 First Lien Date if any": "{lien_date}", "34 First Lienholder Name if any Mailing Address City State Zip": "{lienholder}",
+      "36 TradeIn if any Year Make Vehicle Identification Number": "{trade_line}",
+      "Sales Price Minus Rebate Amount": "{price}", "Trade In Amount": "{trade_allowance}", "Taxable Amount": "{taxable}",
+      "6.25% Tax on Taxable Amount": "{tax_625}", "Amount of Tax and Penalty Due": "{tax_625}",
+      "Seller  Name": "{dealer_name}", "Date": "{date}", "Applicant Owner": "{buyer_name}", "Date_2": "{date}",
+      "Additional Applicant": "{cobuyer_name}", "Date_3": "{cobuyer_date}"
+    },
+    "checks": [
+      ["Title  Registration", "/On", "always"], ["Individual", "/On", "individual"], ["Business", "/On", "business"],
+      ["U.S. Driver License/ID Card", "/On", "dl"], ["Trade-in (if any)", "/On", "trade"], ["Sales and Use Tax", "/On", "sale"]
+    ]
+  },
+  "tx_poa": {
+    "title": "Limited Power of Attorney, buyer (Form VTR-271)", "short": "VTR-271 power of attorney (buyer)", "cat": "Title", "file": "VTR-271.pdf", "pages": [0],
+    "fields": {
+      "Vehicle Identification Number": "{vin}", "Year": "{year}", "Make": "{make}", "Body Style": "{body}", "Model": "{model}",
+      "First Name or Entity Name Middle Name Last Name Suffix if any": "{buyer_name}", "Address": "{buyer_street}", "City County State Zip": "{buyer_city_line}",
+      "First Name or Entity Name Middle Name Last Name Suffix if any_2": "{dealer_name}", "Address_2": "{dealer_street}", "City County State Zip_2": "{dealer_city_line}",
+      "Printed Name": "{buyer_name}", "Date": "{date}"
+    }
+  },
+  "tx_poa_co": {
+    "title": "Limited Power of Attorney, co-buyer (Form VTR-271)", "short": "VTR-271 power of attorney (co-buyer)", "cat": "Title", "file": "VTR-271.pdf", "pages": [0], "needs": "cobuyer",
+    "fields": {
+      "Vehicle Identification Number": "{vin}", "Year": "{year}", "Make": "{make}", "Body Style": "{body}", "Model": "{model}",
+      "First Name or Entity Name Middle Name Last Name Suffix if any": "{cobuyer_name}", "Address": "{cobuyer_street}", "City County State Zip": "{cobuyer_city_line}",
+      "First Name or Entity Name Middle Name Last Name Suffix if any_2": "{dealer_name}", "Address_2": "{dealer_street}", "City County State Zip_2": "{dealer_city_line}",
+      "Printed Name": "{cobuyer_name}", "Date": "{date}"
+    }
+  },
+  "tx_poa_trade": {
+    "title": "Limited Power of Attorney, trade-in (Form VTR-271)", "short": "VTR-271 power of attorney (trade-in)", "cat": "Title", "file": "VTR-271.pdf", "pages": [0], "needs": "trade",
+    "fields": {
+      "Vehicle Identification Number": "{trade_vin}", "Year": "{trade_year}", "Make": "{trade_make}", "Model": "{trade_model}",
+      "First Name or Entity Name Middle Name Last Name Suffix if any": "{buyer_name}", "Address": "{buyer_street}", "City County State Zip": "{buyer_city_line}",
+      "First Name or Entity Name Middle Name Last Name Suffix if any_2": "{dealer_name}", "Address_2": "{dealer_street}", "City County State Zip_2": "{dealer_city_line}",
+      "Printed Name": "{buyer_name}", "Date": "{date}"
+    }
+  },
+  "tx_vtn": {
+    "title": "Texas Motor Vehicle Transfer Notification, sold car (Form VTR-346)", "short": "VTR-346 transfer notification (sold car)", "cat": "Title", "file": "VTR-346.pdf", "pages": [0],
+    "fields": {
+      "Vehicle Identification Number": "{vin}", "Year": "{year}", "Make": "{make}", "Body Style": "{body}", "Model": "{model}",
+      "Date of Transfer month day and year": "{date}",
+      "First Name or Entity Name as shown on the Texas title Middle Name if any Last Name Suffix if any": "{dealer_name}",
+      "Address City State Zip": "{dealer_address}", "Phone Number": "{dealer_phone}", "Email": "{dealer_email}",
+      "First Name or Entity Name Middle Name Last Name Suffix if any": "{buyer_name}",
+      "Additional First Name if applicable Middle Name Last Name Suffix if any": "{cobuyer_name}",
+      "Address City State Zip_2": "{buyer_address}", "Phone Number_2": "{buyer_phone}", "Email_2": "{buyer_email}",
+      "Printed Name": "{dealer_name}", "Date": "{date}"
+    }
+  },
+  "tx_vtn_trade": {
+    "title": "Texas Motor Vehicle Transfer Notification, trade-in (Form VTR-346)", "short": "VTR-346 transfer notification (trade-in)", "cat": "Title", "file": "VTR-346.pdf", "pages": [0], "needs": "trade",
+    "fields": {
+      "Vehicle Identification Number": "{trade_vin}", "Year": "{trade_year}", "Make": "{trade_make}", "Model": "{trade_model}",
+      "Date of Transfer month day and year": "{date}",
+      "First Name or Entity Name as shown on the Texas title Middle Name if any Last Name Suffix if any": "{buyer_name}",
+      "Address City State Zip": "{buyer_address}", "Phone Number": "{buyer_phone}", "Email": "{buyer_email}",
+      "First Name or Entity Name Middle Name Last Name Suffix if any": "{dealer_name}",
+      "Address City State Zip_2": "{dealer_address}", "Phone Number_2": "{dealer_phone}", "Email_2": "{dealer_email}",
+      "Printed Name": "{buyer_name}", "Date": "{date}"
+    }
+  },
+  "tx_repo": {
+    "title": "Repossessed Vehicle Affidavit (Form VTR-264)", "short": "VTR-264 repossessed vehicle affidavit", "cat": "Title", "file": "VTR-264.pdf", "pages": [0],
+    "fields": {
+      "Vehicle Identification Number": "{vin}", "Year": "{year}", "Make": "{make}", "Body Style": "{body}", "Model": "{model}",
+      "Dealership Name": "{dealer_name}", "Dealers General Distinguishing Number": "{dealer_license}"
+    }
+  },
+  "tx_rebuilt": {
+    "title": "Rebuilt Vehicle Statement (Form VTR-61)", "short": "VTR-61 rebuilt vehicle statement", "cat": "Title", "file": "VTR-61.pdf", "pages": [0, 1],
+    "fields": {
+      "Vehicle Identification Number": "{vin}", "Year": "{year}", "Make": "{make}", "Body Style": "{body}", "Model": "{model}",
+      "First Name or Entity Name Middle Name Last Name Suffix if any": "{dealer_name}",
+      "Printed Name (Same as Signature)": "{dealer_name}"
+    }
+  },
+  "buyers_guide": {
+    "title": "FTC Buyers Guide (official form)", "short": "Buyers Guide (official FTC form)", "cat": "Buyers Guide", "file": "FTC-Buyers-Guide.pdf",
+    "pages": [0, 2], "pages_implied": [1, 2],
+    "fields": {
+      "topmostSubform[0].BG-AsIs[0].VehicleMake[0]": "{make}", "topmostSubform[0].BG-AsIs[0].Model[0]": "{model}", "topmostSubform[0].BG-AsIs[0].Year[0]": "{year}", "topmostSubform[0].BG-AsIs[0].VIN[0]": "{vin}",
+      "topmostSubform[0].BG-Implied[0].VehicleMake[0]": "{make}", "topmostSubform[0].BG-Implied[0].Model[0]": "{model}", "topmostSubform[0].BG-Implied[0].Year[0]": "{year}", "topmostSubform[0].BG-Implied[0].VIN[0]": "{vin}",
+      "topmostSubform[0].BG-Back[0].DealerName[0]": "{dealer_name}", "topmostSubform[0].BG-Back[0].DealerAddress[0]": "{dealer_address}",
+      "topmostSubform[0].BG-Back[0].DealerPhone[0]": "{dealer_phone}", "topmostSubform[0].BG-Back[0].DealerEmail[0]": "{dealer_email}",
+      "topmostSubform[0].BG-Back[0].ComplaintContact[0]": "{complaints}"
+    },
+    "checks": [
+      ["topmostSubform[0].BG-AsIs[0].Warranty[0]", "/As Is", "always"], ["topmostSubform[0].BG-Implied[0].Warranty[0]", "/As Is", "always"],
+      ["topmostSubform[0].BG-AsIs[0].ServiceContract[0]", "/1", "service_contracts"], ["topmostSubform[0].BG-Implied[0].ServiceContract[0]", "/1", "service_contracts"]
+    ]
+  }
+}

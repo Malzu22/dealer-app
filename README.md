@@ -35,6 +35,21 @@ the `latest` release only when the emulator test passes.
 - **Photos from Dropbox / Google Drive:** Upload photos opens the phone's drives; the desktop Dropbox and Google Drive
   buttons switch on once their public keys are added in `web/js/keys.js`.
 
+### Deal forms and print packs
+
+Like DealerCenter's print screen: on a deal, **Print** shows the dealership's print packs (the one that fits the deal
+is ticked) and a forms library to pick forms one by one, in order. Everything is filled in from the deal, the car,
+the buyer, the co-buyer and the dealership; signature lines stay blank.
+
+- Official forms are the real PDFs, filled in on top of a picture of each page: Form 130-U, VTR-271 power of
+  attorney (buyer, co-buyer, trade-in), VTR-346 transfer notification (sold car, trade-in), VTR-264 repossessed
+  vehicle affidavit, VTR-61 rebuilt vehicle statement and the FTC Buyers Guide. To add or update one, put the PDF
+  in `tools/forms/pdf/`, list its boxes in `tools/forms/official.json` and run `python3 tools/forms/build.py`.
+- Starting packs follow Adam Sports Car's DealerCenter packs (cash, with trade-in, finance, BHPH, basic, wholesale).
+  Owners change them in Settings → Print packs.
+- New deals start with the Texas fee lines (title, registration, plate transfer, inspection) from Settings, plus
+  sales tax and the optional vehicle inventory tax (VIT).
+
 ### Put it online (one time)
 Live at https://dealer-desk-app.web.app (Firebase project `dealer-desk-app`, free Spark plan).
 1. In the Firebase console make a project, register a web app, turn on Authentication (Google + Email/Password)

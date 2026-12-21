@@ -5,8 +5,21 @@
 export const VEHICLE_STATUS = { available: 'Available', pending: 'Pending deal', sold: 'Sold' };
 export const TITLE = { in_hand: 'Title in hand', missing: 'Title missing', at_dmv: 'Title at DMV / in process' };
 export const CUST_STATUS = { lead: 'Lead', active: 'Working', sold: 'Sold', lost: 'Lost' };
-export const DEAL_TYPE = { cash: 'Cash', bhph: 'BHPH (in-house)', finance: 'Outside finance' };
-export const STAGE = { pending: 'Pending', in_transit: 'Contract in transit', sold: 'Sold / funded', cancelled: 'Cancelled' };
+export const DEAL_TYPE = { cash: 'Cash', finance: 'Outside finance', bhph: 'BHPH (in-house)', wholesale: 'Wholesale' };
+export const STAGE = { pending: 'Pending', needs_financing: 'Sold, needs financing', in_transit: 'Contract in transit', sold: 'Sold / funded', cancelled: 'Dead deal' };
+export const TITLE_WORK = { '': 'Not started', waiting: 'Waiting on title', sent: 'Sent to county', done: 'Title issued' };
+export const CUST_TYPE = { individual: 'Individual', business: 'Business' };
+export const ID_TYPE = { dl: 'Driver license / state ID', passport: 'Passport', military: 'U.S. military ID', other: 'Other ID' };
+export const SALE_TYPE = { retail: 'Retail', wholesale: 'Wholesale', both: 'Retail or wholesale' };
+export const CONDITION = { '': '—', excellent: 'Excellent', good: 'Good', fair: 'Fair', rough: 'Rough' };
+export const INSPECTION = { '': 'Not checked', passed: 'Passed', needed: 'Needs inspection', na: 'Not required' };
+export const SOURCE = { '': '—', auction: 'Auction', trade: 'Trade-in', street: 'Bought from a person', dealer: 'From a dealer', other: 'Other' };
+// Texas title and registration lines on a deal: [field, label, counts as a government fee].
+export const FEE_LINES = [['license_fee', 'License fee', true], ['reg_fee', 'Registration fee', true], ['title_fee', 'Certificate of title', true],
+  ['deputy_fee', 'Deputy service fee', true], ['plate_fee', 'Plate transfer fee', true], ['proc_fee', 'Processing and handling', true],
+  ['mobility_fee', 'Mobility fund', true], ['insp_fee', 'State inspection fee', true], ['emissions_fee', 'Emissions fee', true],
+  ['rb_fee', 'Road and bridge fee', true], ['ev_fee', 'EV fee', true], ['lender_fee', 'Lender processing fee', false]];
+export const FEE_KEYS = FEE_LINES.map(f => f[0]);
 export const FREQ = { monthly: 'Monthly', semimonthly: 'Semi-monthly', biweekly: 'Bi-weekly', weekly: 'Weekly' };
 export const WARRANTY = { as_is: 'As is, no dealer warranty', implied: 'Implied warranties only' };
 export const BRAND = { '': 'Clean (no brand)', rebuilt: 'Rebuilt salvage', salvage: 'Salvage', flood: 'Flood damage' };
@@ -79,7 +92,8 @@ export function vehicleName(v) {
   return [v.year || '', v.make, v.model, v.trim].filter(Boolean).join(' ') || 'Vehicle';
 }
 export function customerName(c) {
-  return [c.first, c.last].filter(Boolean).join(' ') || 'Customer';
+  if (c.ctype === 'business' && c.company) return c.company;
+  return [c.first, c.last].filter(Boolean).join(' ') || c.company || 'Customer';
 }
 
 export function summary({ vehicles, customers, deals }, attentionDays = 60) {
@@ -141,15 +155,32 @@ export function amortize(principal, apr, n, freq, payment) {
 }
 
 /** d uses the deal field names (price, doc_fee, tax_rate, ...). */
+/** Title, registration and other state fees on a deal: the sum of the fee lines, or title_fees when no line is filled. */
+export function govFees(d) {
+  const lines = FEE_LINES.filter(f => f[2]).reduce((s, f) => s + (Number(d[f[0]]) || 0), 0);
+  return r2(lines > 0 ? lines : Number(d.title_fees) || 0);
+}
+/** Front, back and total gross of a deal; v is the car (cost, recon and pack). */
+export function gross(d, v = {}) {
+  const front = r2((Number(d.price) || 0) + (Number(d.doc_fee) || 0) - (Number(v.cost) || 0) - (Number(v.recon) || 0) - (Number(v.pack) || 0));
+  const back = r2(Number(d.back_gross) || 0);
+  return { front, back, total: r2(front + back) };
+}
+export const isFinanced = type => type === 'finance' || type === 'bhph';
+
+/** d uses the deal field names (price, doc_fee, tax_rate, ...). */
 export function desk(d) {
   const num = k => Number(d[k]) || 0;
   const freq = d.frequency || 'monthly';
-  const financed = d.type ? d.type !== 'cash' : true;
+  const financed = d.type ? isFinanced(d.type) : true;
   const price = num('price');
   const trade = num('trade_allowance');
   const r = {};
-  r.salesTax = r2(Math.max(0, price - trade) * num('tax_rate') / 100);
-  r.totalCashPrice = r2(price + num('doc_fee') + r.salesTax + num('title_fees') + num('service_contract') + num('gap') + num('other_fees'));
+  r.salesTax = d.type === 'wholesale' ? 0 : r2(Math.max(0, price - trade) * num('tax_rate') / 100);
+  r.inventoryTax = r2(price * num('inv_tax_rate') / 100);
+  r.govFees = govFees(d);
+  r.lenderFee = num('lender_fee');
+  r.totalCashPrice = r2(price + num('doc_fee') + r.salesTax + r.inventoryTax + r.govFees + r.lenderFee + num('service_contract') + num('gap') + num('other_fees'));
   const netTrade = trade - num('trade_payoff');
   r.negativeEquity = Math.max(0, -netTrade);
   r.totalDown = r2(num('cash_down') + Math.max(0, netTrade));

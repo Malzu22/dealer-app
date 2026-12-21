@@ -90,6 +90,8 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   const mini = await page.$$eval('[name=vehicle_id] option', os => os.find(o => o.textContent.includes('Mini')).value);
   await page.selectOption('[name=vehicle_id]', mini); await wait();
   check(await page.inputValue('[name=price]') === '15900', 'picking the car fills the price');
+  check((await page.textContent('#feesum')).trim() === '$123.50', 'new deal starts with the Texas title and registration fees');
+  await page.selectOption('[name=type]', 'bhph'); await wait();
   await page.fill('[name=cash_down]', '3000'); await page.fill('[name=apr]', '18'); await page.fill('[name=term]', '30'); await wait();
   const pay = await page.textContent('#sum .big');
   check(/\$\d{3}\.\d\d/.test(pay), 'deal desk shows a payment: ' + pay.trim());
@@ -98,6 +100,30 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   check(await page.isVisible('text=Pending'), 'deal saved as pending');
   await page.click('a[href="#/inventory"]'); await wait();
   check(await page.isVisible('.pill.pending'), 'car is held as pending by the deal');
+
+  // print screen: packs and the forms library, with the official forms filled in
+  await page.click('a[href="#/deals"]'); await wait();
+  await page.click('tr[data-d]'); await wait();
+  await page.click('#forms'); await wait(400);
+  check(await page.isVisible('.prow:has-text("BHPH deal pack") >> text=Fits this deal'), 'print screen picks the pack that fits the deal');
+  await shot('05b-print-packs');
+  await page.click('#go'); await wait(900);
+  check(await page.locator('.pf-off img').count() >= 3, 'pack prints the official forms (130-U, POA, Buyers Guide)');
+  check(await page.locator('.pf-ov:has-text("WMWXP7C55K2A12345")').count() >= 3, 'official forms are filled in with the VIN');
+  check(await page.evaluate(() => [...document.querySelectorAll('.pf-off img')].every(i => i.complete && i.naturalWidth > 1000)), 'form page pictures load');
+  await page.locator('.pf-off').first().scrollIntoViewIfNeeded(); await wait(300);
+  await shot('05c-filled-130u');
+  await page.click('#pf-close'); await wait();
+  await page.click('#forms'); await wait(300);
+  await page.click('#ptabs [data-t="lib"]'); await wait();
+  await page.check('[data-lk="tx_130u"]'); await wait(150); await page.check('[data-lk="bill_of_sale"]'); await wait(150);
+  check(await page.locator('.lrow em').count() === 2, 'picked forms are numbered in print order');
+  check(await page.isDisabled('[data-lk="tx_poa_co"]'), 'co-buyer power of attorney waits for a co-buyer');
+  await shot('05d-library');
+  await page.click('#go'); await wait(700);
+  check(await page.locator('.pf-form').count() === 3, 'library prints a checklist and the two picked forms');
+  await page.click('#pf-close'); await wait();
+  await page.locator('.modal [data-close]').last().click(); await wait();
 
   // an assistant's request waiting for approval
   await page.evaluate(() => {
@@ -123,6 +149,15 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   await page.check('[name=lenders]'); await wait(400);
   check(await page.isVisible('a[href="#/website"]') && await page.isVisible('a[href="#/lenders"]'), 'turning on add-ons adds them to the menu');
   await shot('08-settings');
+  check(await page.isVisible('#packs .prow:has-text("Cash deal pack")'), 'starting print packs listed in Settings');
+  await page.click('#newpack'); await wait();
+  await page.fill('#pkf [name=name]', 'Quick pack'); await page.selectOption('#pkadd', 'tx_130u'); await page.selectOption('#pkadd', 'bill_of_sale');
+  await page.click('#pksave'); await wait(500);
+  check(await page.isVisible('#packs .prow:has-text("Quick pack")'), 'a new print pack saves');
+  await page.click('a[href="#/forms"]'); await wait();
+  await page.click('[data-bp]'); await wait(700);
+  check(await page.locator('.pf-off').count() >= 1, 'blank pack prints from the Forms page');
+  await page.click('#pf-close'); await wait();
   await page.click('a[href="#/website"]'); await wait();
   await page.click('#pub'); await wait(800);
   check(await page.isVisible('text=Live'), 'website published');
