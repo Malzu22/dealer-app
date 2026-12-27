@@ -284,6 +284,35 @@ public class SyncTest {
     }
 
     @Test
+    public void taxTitleAndCompanyDetailsGoBothWays() throws Exception {
+        web("dealers/d1/customers/c1", new JSONObject().put("ctype", "business").put("company", "Example Autos Inc").put("ein", "00-0000000").put("gdn", "P000000"));
+        web("dealers/d1/vehicles/v1", new JSONObject().put("make", "Tesla").put("source", "repo").put("price", 10000));
+        web("dealers/d1/deals/x1", new JSONObject().put("deal_no", "7").put("customer_id", "c1").put("vehicle_id", "v1").put("type", "finance").put("stage", "sold").put("price", 10000)
+                .put("tax_rate", 6.25).put("inv_tax_rate", 0.2).put("tax_status", "out_of_state").put("vit_type", "FL").put("title_county", "Bexar").put("title_filed", "2026-12-20")
+                .put("note_sold", "2026-12-21").put("lender_address", "1 Bank St").put("trade_desc", "0").put("trade_year", 0));
+        Phone a = new Phone("owner@test.example").join();
+        Db.Deal d = a.db.allDeals().get(0);
+        String[][] same = {{"tax_status", "out_of_state"}, {"vit_type", "FL"}, {"title_county", "Bexar"}, {"title_filed", "2026-12-20"}, {"note_sold", "2026-12-21"}, {"lender_address", "1 Bank St"}};
+        for (String[] f : same) assertEquals(f[0], f[1], d.get(f[0]));
+        assertEquals("00-0000000", a.db.customer(d.customerId).get("ein"));
+        assertEquals("P000000", a.db.customer(d.customerId).get("gdn"));
+        assertEquals("repo", a.db.vehicle(d.vehicleId).get("source"));
+        assertEquals("no Texas tax on a car leaving Texas", 10000, Finance.desk(Finance.input(d)).totalSalePrice, 0);
+        d.set("tax_status", "");
+        d.set("title_filed", "2026-12-22");
+        a.db.save(d);
+        // Someone changes the price on the website meanwhile: the totals are worked out again with both changes.
+        web("dealers/d1/deals/x1", new JSONObject().put("price", 11000));
+        a.sync();
+        JSONObject w = onWeb("deals/x1");
+        assertEquals("", w.getString("tax_status"));
+        assertEquals("2026-12-22", w.getString("title_filed"));
+        for (String[] f : same) if (!f[0].equals("tax_status") && !f[0].equals("title_filed")) assertEquals(f[0], f[1], w.getString(f[0]));
+        assertEquals("tax is back, fleet still has no inventory tax", 11687.5, w.getDouble("amount_financed"), 0);
+        assertEquals(0, a.waiting());
+    }
+
+    @Test
     public void bothSidesChangeTheSameCarAtOnce() throws Exception {
         web("dealers/d1/vehicles/v1", new JSONObject().put("vin", "5YJ3E1EA7KF317000").put("make", "Tesla").put("price", 20000).put("miles", 10).put("notes", "old").put("updated", 1000));
         Phone a = new Phone("owner@test.example").join(), b = new Phone("sales@test.example").join();

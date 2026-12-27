@@ -41,13 +41,14 @@ public class DocsActivity extends Activity {
             tx.addView(note);
             head.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             c.addView(head);
-            String[] items = Docs.packContents(pack);
+            java.util.List<String> items = Docs.packList(pack);
             StringBuilder list = new StringBuilder();
-            for (int i = 0; i < items.length; i++) {
+            for (int i = 0; i < items.size(); i++) {
                 if (i > 0) list.append('\n');
-                list.append(i + 1).append(".  ").append(Docs.docName(items[i]));
-                if (Docs.isOfficial(items[i])) list.append("  (TxDMV)");
+                list.append(i + 1).append(".  ").append(Docs.docName(items.get(i)));
+                if (Docs.isOfficial(items.get(i))) list.append("  (TxDMV)");
             }
+            list.append("\nPlus what the deal calls for, such as trade-in or co-buyer papers.");
             TextView l = Ui.text(this, list.toString(), 14, false);
             l.setLineSpacing(Ui.dp(this, 3), 1f);
             l.setPadding(Ui.dp(this, 4), Ui.dp(this, 10), 0, Ui.dp(this, 10));

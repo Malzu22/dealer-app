@@ -67,6 +67,7 @@ public class SettingsActivity extends Activity implements Sync.Listener {
         LinearLayout s = Ui.card(this);
         s.addView(Ui.cardHead(this, "Dealership", null, null));
         if (shared) s.addView(Ui.muted(this, "The dealership's details come from the website. A manager can change them there, under Settings."));
+        else if (Fmt.empty(prefs.dealerName())) s.addView(Ui.callout(this, "Add your dealership's name. It prints on every form; until then forms have a blank line there.", Ui.ORANGE));
         name = Ui.field(s, "Dealership name", prefs.dealerName(), Ui.TEXT);
         LinearLayout r1 = Ui.row(this);
         tax = Ui.field(r1, "Sales tax %", Fmt.rate(prefs.taxRate()), Ui.MONEY);
@@ -85,7 +86,7 @@ public class SettingsActivity extends Activity implements Sync.Listener {
         s.addView(Ui.primary(this, "Save settings", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                prefs.save(Ui.str(name).isEmpty() ? "My dealership" : Ui.str(name), Ui.num(tax), Ui.num(doc), Ui.num(title),
+                prefs.save(Ui.str(name), Ui.num(tax), Ui.num(doc), Ui.num(title),
                         Ui.num(apr), Math.max(1, (int) Ui.num(days)), vinOnline.isChecked());
                 Toast.makeText(SettingsActivity.this, "Settings saved. New deals use them.", Toast.LENGTH_SHORT).show();
             }
@@ -117,7 +118,7 @@ public class SettingsActivity extends Activity implements Sync.Listener {
         serviceContracts.setTextColor(Ui.ink(this));
         serviceContracts.setChecked(prefs.serviceContracts());
         dd.addView(serviceContracts);
-        dd.addView(Ui.callout(this, "The late charge prints on in-house contracts. Leave it blank to fill it in by hand. Have your attorney check the amounts Texas allows.", Ui.ORANGE));
+        dd.addView(Ui.callout(this, "The late charge prints on in-house contracts. Texas allows it only after 15 days and up to 5% of the payment, so contracts never print more. Left blank, they print 5%. Have your attorney check your amounts.", Ui.ORANGE));
         dd.addView(Ui.primary(this, "Save details", new View.OnClickListener() {
             @Override
             public void onClick(View v) {

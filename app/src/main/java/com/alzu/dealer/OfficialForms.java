@@ -174,6 +174,16 @@ final class OfficialForms {
         return String.format(Locale.US, "%,.2f", d);
     }
 
+    private static String some(double d) {
+        return d == 0 ? "" : amount(d);
+    }
+
+    private static String join(String between, String... parts) {
+        StringBuilder b = new StringBuilder();
+        for (String s : parts) if (!Fmt.empty(s)) b.append(b.length() > 0 ? between : "").append(s);
+        return b.toString();
+    }
+
     /** 2026-12-19 → 12/19/2026, the way the state forms want dates. */
     static String usDate(String iso) {
         if (iso == null || iso.length() < 10) return "";
@@ -201,8 +211,13 @@ final class OfficialForms {
         m.put("buyer_county", c.get("county"));
         m.put("cobuyer_name", x.cobuyerName());
         m.put("cobuyer_date", x.co != null && x.d != null ? usDate(x.d.date) : "");
-        m.put("dl_number", Fmt.nz(c.dlNumber));
-        m.put("dl_state", Fmt.nz(c.dlState));
+        m.put("cobuyer_street", x.co == null ? "" : Fmt.nz(x.co.street));
+        m.put("cobuyer_city_line", x.cobuyerCity());
+        // A company goes by its EIN, never by the ID of the person who signs for it.
+        String id = c.get("id_type");
+        m.put("id_number", c.business() ? c.get("ein") : Fmt.nz(c.dlNumber));
+        m.put("dl_state", !c.business() && (id.isEmpty() || "dl".equals(id)) ? Fmt.nz(c.dlState) : "");
+        m.put("passport_from", !c.business() && "passport".equals(id) ? Fmt.nz(c.dlState) : "");
         m.put("dealer_name", p.dealerName());
         m.put("dealer_street", p.street());
         m.put("dealer_city_line", p.cityLine());
@@ -214,23 +229,28 @@ final class OfficialForms {
         m.put("dealer_license", p.license());
         m.put("complaints", p.complaints());
         Db.Deal d = x.d;
-        if (d != null && !Fmt.empty(d.date)) m.put("date", usDate(d.date));
-        else m.put("date", "");
-        if (d != null && d.price > 0) {
-            double taxable = Math.max(0, d.price - d.tradeAllowance);
-            boolean resale = "wholesale".equals(d.type); // no sales tax on a sale to another dealer
-            m.put("price", resale ? "" : amount(d.price));
-            m.put("trade_allowance", d.tradeAllowance > 0 ? amount(d.tradeAllowance) : "");
-            m.put("taxable", resale ? "" : amount(taxable));
-            // The box on the form is for the state's 6.25%.
-            m.put("sales_tax", resale ? "" : amount(Math.round(taxable * 6.25) / 100.0));
-            String trade = (d.num("trade_year") > 0 ? d.get("trade_year") : "") + "   " + d.get("trade_make") + "   " + d.get("trade_vin");
-            m.put("trade_desc", trade.trim().isEmpty() ? Fmt.nz(d.tradeDesc) : trade.trim());
-            if (d.financed()) {
-                m.put("lien_date", usDate(d.date));
-                m.put("lienholder", "bhph".equals(d.type) ? p.dealerName() + ", " + x.dealerAddress() : Fmt.nz(d.lender));
-            }
+        m.put("date", d != null && !Fmt.empty(d.date) ? usDate(d.date) : "");
+        if (d == null) return m;
+        boolean wholesale = "wholesale".equals(d.type), deferred = "deferred".equals(d.get("tax_status"));
+        if (d.price > 0 && !wholesale) { // no sales tax part on a sale to another dealer
+            double taxable = Math.max(0, d.price - d.tradeAllowance), tax = Math.round(taxable * 6.25) / 100.0; // the box on the form is for the state's 6.25%
+            boolean exempt = Finance.exempt(d.get("tax_status"));
+            m.put("price", amount(d.price));
+            m.put("taxable", some(taxable));
+            m.put("tax_625", exempt ? "" : some(tax));
+            // Seller-financed: the dealer pays the Comptroller as payments come in, so none is due with the title.
+            m.put("tax_due", exempt || deferred ? "" : some(tax));
         }
+        if (deferred) m.put("tax_exempt_reason", "Seller-financed sale. Permit " + (Fmt.empty(p.sfPermit()) ? "___________" : p.sfPermit()));
+        m.put("trade_allowance", some(d.tradeAllowance));
+        m.put("trade_vin", d.get("trade_vin"));
+        m.put("trade_year", x.tradeYear() > 0 ? String.valueOf(x.tradeYear()) : "");
+        m.put("trade_make", d.get("trade_make"));
+        m.put("trade_model", d.get("trade_model"));
+        String trade = join("   ", m.get("trade_year"), d.get("trade_make"), d.get("trade_vin"));
+        m.put("trade_desc", !x.trade() ? "" : trade.isEmpty() ? x.tradeName() : trade);
+        m.put("lien_date", d.financed() ? usDate(d.date) : "");
+        m.put("lienholder", !d.financed() ? "NONE" : "bhph".equals(d.type) ? join(", ", p.dealerName(), x.dealerAddress()) : join(", ", d.lender, d.get("lender_address")));
         return m;
     }
 
@@ -243,12 +263,13 @@ final class OfficialForms {
         String id = x.c.get("id_type");
         w.put("individual", !blank && !x.c.business());
         w.put("business", !blank && x.c.business());
-        w.put("dl", !blank && (id.isEmpty() || "dl".equals(id)) && !Fmt.empty(x.c.dlNumber));
-        w.put("passport", !blank && "passport".equals(id) && !Fmt.empty(x.c.dlNumber));
-        w.put("military", !blank && "military".equals(id) && !Fmt.empty(x.c.dlNumber));
+        w.put("dl", !blank && !x.c.business() && (id.isEmpty() || "dl".equals(id)) && !Fmt.empty(x.c.dlNumber));
+        w.put("passport", !blank && !x.c.business() && "passport".equals(id));
+        w.put("military", !blank && !x.c.business() && "military".equals(id));
         w.put("sale", !blank && x.d != null && x.d.price > 0 && !"wholesale".equals(x.d.type));
         w.put("trade", !blank && x.trade());
-        w.put("lien", !blank && x.d != null && x.d.financed());
+        w.put("odo_exempt", !blank && x.v.year > 0 && !Compliance.odometerNeeded(x.v.year, Docs.year(x.d == null || Fmt.empty(x.d.date) ? Fmt.today() : x.d.date)));
+        w.put("tax_exempt", !blank && x.d != null && "deferred".equals(x.d.get("tax_status")));
         return w;
     }
 }

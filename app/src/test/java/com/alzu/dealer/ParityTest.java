@@ -41,6 +41,33 @@ public class ParityTest {
         d.put("frequency", Finance.FREQ_KEYS[r.nextInt(4)]);
         if (r.nextInt(3) == 0) d.put("target_payment", 50 + r.nextInt(60000) / 100.0);
         d.put("back_gross", cents(r, 2000));
+        String[] taxes = {"", "", "deferred", "out_of_state", "resale", "something_new"}, vit = {"", "", "MV", "FL", "DL", "SS"};
+        if (r.nextInt(4) > 0) d.put("tax_status", taxes[r.nextInt(taxes.length)]);
+        if (r.nextInt(4) > 0) d.put("vit_type", vit[r.nextInt(vit.length)]);
+        return d;
+    }
+
+    private static Db.Deal asSaved(JSONObject o) {
+        Db.Deal d = new Db.Deal();
+        d.type = o.optString("type");
+        d.price = o.optDouble("price");
+        d.docFee = o.optDouble("doc_fee");
+        d.taxRate = o.optDouble("tax_rate");
+        d.titleFees = o.optDouble("title_fees");
+        d.serviceContract = o.optDouble("service_contract");
+        d.gap = o.optDouble("gap");
+        d.otherFees = o.optDouble("other_fees");
+        d.tradeAllowance = o.optDouble("trade_allowance");
+        d.tradePayoff = o.optDouble("trade_payoff");
+        d.cashDown = o.optDouble("cash_down");
+        d.apr = o.optDouble("apr");
+        d.term = o.optInt("term");
+        d.frequency = o.optString("frequency");
+        d.targetPayment = o.optDouble("target_payment", 0);
+        d.set("inv_tax_rate", o.opt("inv_tax_rate"));
+        d.set("tax_status", o.optString("tax_status"));
+        d.set("vit_type", o.optString("vit_type"));
+        for (String[] f : Finance.FEE_LINES) d.set(f[0], o.optDouble(f[0], 0));
         return d;
     }
 
@@ -67,7 +94,7 @@ public class ParityTest {
         assertEquals(out, 0, p.waitFor());
         JSONArray web = new JSONArray(out);
         assertEquals(DEALS, web.length());
-        int financed = 0, low = 0;
+        int financed = 0, low = 0, exempt = 0, noVit = 0;
         for (int i = 0; i < DEALS; i++) {
             JSONObject d = deals.getJSONObject(i), w = web.getJSONObject(i);
             Finance.Result x = Finance.desk(Finance.input(d));
@@ -89,8 +116,15 @@ public class ParityTest {
             assertEquals(m, w.getDouble("front"), Finance.r2(d.getDouble("price") + d.getDouble("doc_fee") - 1000.1 - 200.2 - 50), 0);
             if (x.term > 0) financed++;
             if (x.paymentTooLow) low++;
+            if (Finance.exempt(d.optString("tax_status")) && d.getDouble("tax_rate") > 0) exempt++;
+            if (x.inventoryTax == 0 && d.getDouble("inv_tax_rate") > 0 && d.getDouble("price") > 1000) noVit++;
+            // The same deal saved on the phone gives the same numbers.
+            Finance.Result saved = Finance.desk(Finance.input(asSaved(d)));
+            assertEquals(m, x.totalSalePrice, saved.totalSalePrice, 0);
+            assertEquals(m, x.salesTax + x.inventoryTax, saved.salesTax + saved.inventoryTax, 0);
         }
         assertTrue("enough financed deals: " + financed, financed > DEALS / 3);
         assertTrue("some payments too low: " + low, low > 10);
+        assertTrue("some without sales or inventory tax: " + exempt + ", " + noVit, exempt > 500 && noVit > 500);
     }
 }

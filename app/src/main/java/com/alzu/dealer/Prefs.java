@@ -11,7 +11,25 @@ final class Prefs {
         p = c.getSharedPreferences("dealer_settings", Context.MODE_PRIVATE);
     }
 
-    String dealerName() { return p.getString("dealer_name", "Adam Sports Car"); }
+    /**
+     * Called once at every start, before anything else opens the settings or the database. Versions up to 4.0 showed the
+     * first dealership's name and city until someone typed their own. A phone that already ran one of those keeps showing
+     * them; a new install starts empty and asks. Written at once: a phone that lost this after making its database would
+     * look like an old one.
+     */
+    static void start(Context c) {
+        SharedPreferences p = c.getSharedPreferences("dealer_settings", Context.MODE_PRIVATE);
+        if (p.contains("started")) return;
+        SharedPreferences.Editor e = p.edit().putBoolean("started", true);
+        if (!p.getAll().isEmpty() || c.getDatabasePath("dealer.db").exists()) {
+            if (!p.contains("dealer_name")) e.putString("dealer_name", "Adam Sports Car");
+            if (!p.contains("city")) e.putString("city", "San Antonio");
+        }
+        e.commit();
+    }
+
+    /** "" until someone types it in Settings or the phone connects to a dealership. */
+    String dealerName() { return p.getString("dealer_name", ""); }
     double taxRate() { return p.getFloat("tax_rate", 6.25f); }
     double docFee() { return p.getFloat("doc_fee", 150f); }
     double titleFees() { return p.getFloat("title_fees", 0f); }
@@ -22,7 +40,7 @@ final class Prefs {
 
     // Dealership details printed on deal documents.
     String street() { return p.getString("street", ""); }
-    String city() { return p.getString("city", "San Antonio"); }
+    String city() { return p.getString("city", ""); }
     String state() { return p.getString("state", "TX"); }
     String zip() { return p.getString("zip", ""); }
     String phone() { return p.getString("phone", ""); }
@@ -32,6 +50,8 @@ final class Prefs {
     /** Who buyers contact with complaints after the sale (Buyers Guide back page). */
     String complaints() { return p.getString("complaints", ""); }
     double lateFee() { return p.getFloat("late_fee", 0f); }
+    /** Texas seller-financed sales tax permit, from the website's settings. */
+    String sfPermit() { return p.getString("sf_permit", ""); }
     int lateDays() { return p.getInt("late_days", 0); }
     String warranty() { return p.getString("warranty", "as_is"); }
     boolean serviceContracts() { return p.getBoolean("service_contracts", false); }
@@ -87,7 +107,7 @@ final class Prefs {
     void fromDealer(org.json.JSONObject d) {
         SharedPreferences.Editor e = p.edit();
         String[][] texts = {{"name", "dealer_name"}, {"street", "street"}, {"city", "city"}, {"state", "state"}, {"zip", "zip"}, {"phone", "phone"},
-                {"email", "email"}, {"license", "license"}, {"complaints", "complaints"}};
+                {"email", "email"}, {"license", "license"}, {"complaints", "complaints"}, {"sfPermit", "sf_permit"}};
         for (String[] t : texts) if (d.has(t[0]) && !(t[0].equals("name") && d.optString("name").isEmpty())) e.putString(t[1], SyncStore.text(d.opt(t[0])));
         e.putFloat("doc_fee", (float) (d.has("docFee") ? SyncStore.number(d.opt("docFee")) : 150));
         e.putFloat("tax_rate", (float) (d.has("taxRate") ? SyncStore.number(d.opt("taxRate")) : 6.25));
@@ -98,7 +118,7 @@ final class Prefs {
         e.putBoolean("service_contracts", d.optBoolean("serviceContracts"));
         // Same starting lines as the website when the dealership hasn't set its own.
         org.json.JSONObject f = d.optJSONObject("fees");
-        e.putString("fees", f != null ? f.toString() : "{\"title_fee\":33,\"reg_fee\":78,\"plate_fee\":5,\"insp_fee\":7.5}");
+        e.putString("fees", f != null ? f.toString() : "{\"title_fee\":33,\"reg_fee\":78,\"plate_fee\":10,\"insp_fee\":7.5}");
         e.apply();
     }
 

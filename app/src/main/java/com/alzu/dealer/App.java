@@ -11,6 +11,7 @@ public class App extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        Prefs.start(this);
         Sync.start(this);
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
             @Override

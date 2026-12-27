@@ -1,0 +1,346 @@
+package com.alzu.dealer;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.Assume;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
+import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowCanvas;
+
+import java.io.File;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Random;
+
+/** The phone's rules, pack contents and printed words against the website's own files. Needs node. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34, manifest = Config.NONE, application = android.app.Application.class)
+public class WebRulesTest {
+    private final Context c = RuntimeEnvironment.getApplication();
+    private Prefs prefs;
+    private JSONObject dealer;
+
+    @Before
+    public void setUp() throws Exception {
+        dealer = new JSONObject().put("name", "Example Test Motors LLC").put("street", "100 Sample Lot Rd").put("city", "Austin").put("state", "TX").put("zip", "78799")
+                .put("phone", "(512) 555-0100").put("email", "office@example.test").put("license", "P000000").put("complaints", "Sales manager").put("lateFee", 15).put("lateDays", 10);
+        prefs = new Prefs(c);
+        prefs.fromDealer(dealer);
+    }
+
+    /** Runs a script beside a copy of the website's scripts. It gets the input as IN and prints its answer. */
+    private static String node(String script, Object in) throws Exception {
+        File js = new File(System.getProperty("logic", System.getProperty("repo", "..") + "/web/js/logic.js")).getParentFile(), web = js.getParentFile();
+        Assume.assumeTrue("no " + js, new File(js, "compliance.js").exists());
+        File dir = Files.createTempDirectory("webrules").toFile();
+        new File(dir, "js").mkdir();
+        new File(dir, "forms").mkdir();
+        for (File f : js.listFiles()) if (f.getName().endsWith(".js")) Files.copy(f.toPath(), new File(dir, "js/" + f.getName()).toPath());
+        Files.copy(new File(web, "forms/official.json").toPath(), new File(dir, "forms/official.json").toPath());
+        write(new File(dir, "package.json"), "{\"type\":\"module\"}");
+        write(new File(dir, "in.json"), in.toString());
+        write(new File(dir, "run.js"), "import {readFileSync} from 'fs';\n"
+                + "globalThis.fetch=async u=>({ok:true,json:async()=>JSON.parse(readFileSync(u))});\n" // forms.js reads its box list this way
+                + "const L=await import('./js/logic.js'),CP=await import('./js/compliance.js'),R=await import('./js/records.js'),T=await import('./js/tax.js'),FM=await import('./js/forms.js');\n"
+                + "const IN=JSON.parse(readFileSync(new URL('./in.json',import.meta.url)));\n" + script);
+        Process p;
+        try {
+            p = new ProcessBuilder("node", new File(dir, "run.js").getPath()).redirectErrorStream(true).start();
+        } catch (java.io.IOException e) {
+            Assume.assumeNoException("node isn't installed", e);
+            return "";
+        }
+        String out = FakeCloud.read(p.getInputStream());
+        assertEquals(out, 0, p.waitFor());
+        return out;
+    }
+
+    private static void write(File f, String s) throws Exception {
+        Files.write(f.toPath(), s.getBytes("UTF-8"));
+    }
+
+    private static <T> T any(Random r, T... of) {
+        return of[r.nextInt(of.length)];
+    }
+
+    @Test
+    public void sameDatesAndWarnings() throws Exception {
+        Random r = new Random(27);
+        JSONArray in = new JSONArray();
+        String today = "2026-12-27";
+        for (int i = 0; i < 4000; i++) {
+            String date = Fmt.addDays(today, r.nextInt(12) == 0 ? r.nextInt(2000) - 1500 : r.nextInt(400) - 350);
+            in.put(new JSONObject().put("date", date).put("type", any(r, "cash", "finance", "bhph", "bhph", "wholesale")).put("stage", any(r, "pending", "sold", "in_transit"))
+                    .put("tax_status", any(r, "", "deferred", "out_of_state", "resale")).put("frequency", any(r, Finance.FREQ_KEYS)).put("term", 1 + r.nextInt(80))
+                    .put("first_due", r.nextInt(9) == 0 ? "" : Fmt.addDays(date, r.nextInt(70) - 5)).put("price", r.nextInt(5) == 0 ? 0 : 9000)
+                    .put("trade_vin", any(r, "", "", "1HGCM82633A004352", "1HGCM82634A004352", "1HGCM8263OA004352", "1HGCM82633A00435", "1HGCM82633A0043-2"))
+                    .put("year", any(r, 0, 1998, 2006, 2010, 2011, 2012, 2020, 2027)).put("phone", any(r, "", "(210) 555-0142", "1 210 555 0142", "555-0142", "210555014277"))
+                    .put("dob", any(r, "", "1990-07-04", "2008-12-27", "2008-12-28", "2015-01-01", "1900-01-01", "1916-12-01")));
+        }
+        JSONArray web = new JSONArray(node("const t='" + today + "';console.log(JSON.stringify(IN.map(d=>({first:CP.firstDueDate(d.date,d.frequency),"
+                + "title:d.type==='wholesale'||d.tax_status==='out_of_state'?'':CP.titleDue(d),odo:CP.odometerNeeded(d.year,+d.date.slice(0,4)),off:CP.firstPaymentOff(d),"
+                + "deal:R.dealSanity(d,CP.firstPaymentOff(d),t),person:R.customerWarnings(d,t)}))))", in));
+        int asked = 0;
+        for (int i = 0; i < in.length(); i++) {
+            JSONObject o = in.getJSONObject(i), w = web.getJSONObject(i);
+            Db.Deal d = new Db.Deal();
+            d.date = o.getString("date");
+            d.type = o.getString("type");
+            d.stage = o.getString("stage");
+            d.frequency = o.getString("frequency");
+            d.term = o.getInt("term");
+            d.firstDue = o.getString("first_due");
+            d.price = o.getDouble("price");
+            d.set("trade_vin", o.getString("trade_vin"));
+            String m = o + " website " + w;
+            assertEquals(m, w.getString("first"), Compliance.firstDue(d.date, d.frequency));
+            assertEquals(m, w.getString("title"), Compliance.titleDue(d.date, d.type, o.getString("tax_status")));
+            assertEquals(m, w.getBoolean("odo"), Compliance.odometerNeeded(o.getInt("year"), Docs.year(d.date)));
+            assertEquals(m, w.getString("off"), Compliance.firstPaymentOff(d.date, d.firstDue, d.frequency, d.term));
+            assertEquals(m, w.getJSONArray("deal").toString(), new JSONArray(Compliance.dealWarnings(d, today)).toString());
+            assertEquals(m, w.getJSONArray("person").toString(), new JSONArray(Compliance.customerWarnings(o.getString("phone"), o.getString("dob"), today)).toString());
+            if (w.getJSONArray("deal").length() > 0) asked++;
+        }
+        assertTrue("enough warnings: " + asked, asked > 500);
+    }
+
+    private static Db.Deal deal(JSONObject o) {
+        Db.Deal d = new Db.Deal();
+        d.dealNo = o.optString("deal_no");
+        d.type = o.optString("type");
+        d.date = o.optString("date");
+        d.lender = o.optString("lender");
+        d.price = o.optDouble("price", 0);
+        d.docFee = o.optDouble("doc_fee", 0);
+        d.taxRate = o.optDouble("tax_rate", 0);
+        d.titleFees = o.optDouble("title_fees", 0);
+        d.gap = o.optDouble("gap", 0);
+        d.serviceContract = o.optDouble("service_contract", 0);
+        d.otherFees = o.optDouble("other_fees", 0);
+        d.tradeDesc = o.optString("trade_desc");
+        d.tradeAllowance = o.optDouble("trade_allowance", 0);
+        d.tradePayoff = o.optDouble("trade_payoff", 0);
+        d.cashDown = o.optDouble("cash_down", 0);
+        d.apr = o.optDouble("apr", 0);
+        d.term = o.optInt("term");
+        d.frequency = o.optString("frequency", "monthly");
+        d.firstDue = o.optString("first_due");
+        for (String k : new String[]{"trade_vin", "trade_year", "trade_make", "trade_model", "trade_miles", "tax_status", "vit_type", "inv_tax_rate", "lender_address"}) if (o.has(k)) d.set(k, o.opt(k));
+        for (String[] f : Finance.FEE_LINES) if (o.has(f[0])) d.set(f[0], o.opt(f[0]));
+        return d;
+    }
+
+    @Test
+    public void samePapersInEveryPack() throws Exception {
+        Random r = new Random(99);
+        JSONArray in = new JSONArray();
+        for (int i = 0; i < 3000; i++) {
+            JSONObject d = new JSONObject().put("type", any(r, "cash", "finance", "bhph", "wholesale")).put("date", any(r, "2026-12-10", "2031-02-01")).put("price", 9000)
+                    .put("tax_status", any(r, "", "", "out_of_state", "resale", "deferred")).put("cash_down", any(r, 0, 500)).put("term", 24).put("apr", 18).put("frequency", "monthly");
+            if (r.nextInt(3) == 0) d.put("gap", 500);
+            if (r.nextInt(2) == 0) {
+                d.put("trade_year", any(r, 0, 0, 2008, 2011, 2015)).put("trade_desc", any(r, "0", "", "2008 Kia Rio")).put("trade_make", any(r, "", "", "Kia"))
+                        .put("trade_vin", any(r, "", "", "1HGCM82633A004352")).put("trade_allowance", any(r, 0, 0, 1500)).put("trade_payoff", any(r, 0, 0, 2500));
+            }
+            String pack = any(r, Docs.PACKS);
+            in.put(new JSONObject().put("d", d).put("v", new JSONObject().put("year", any(r, 0, 2006, 2010, 2011, 2019)).put("brand", any(r, "", "", "rebuilt", "flood")).put("source", any(r, "", "auction", "repo")))
+                    .put("co", r.nextInt(3) == 0).put("pack", new JSONArray(Arrays.asList(Docs.packContents(pack)))).put("name", pack));
+        }
+        String[] each = {Docs.CONTRACT, Docs.SCHEDULE, Docs.TRADE_EQUITY, Docs.ODOMETER, Docs.ODOMETER_TRADE, Docs.TX_130U, Docs.TX_POA_CO, Docs.TX_POA_TRADE, Docs.TX_REBUILT, Docs.BRAND_ACK, Docs.PAYOFF};
+        JSONArray web = new JSONArray(node("console.log(JSON.stringify(IN.map(o=>{if(o.co)o.d.cobuyer_id='x';const x=FM.context({deal:o.d,vehicle:o.v,cobuyer:o.co?{}:null});"
+                + "return {trade:FM.hasTrade(o.d),pack:FM.packItems(o.pack,x),one:FM.dealForms(o.d,o.v)}})))", in));
+        for (int i = 0; i < in.length(); i++) {
+            JSONObject o = in.getJSONObject(i), w = web.getJSONObject(i);
+            Db.Vehicle v = new Db.Vehicle();
+            v.year = o.getJSONObject("v").getInt("year");
+            v.brand = o.getJSONObject("v").getString("brand");
+            v.set("source", o.getJSONObject("v").getString("source"));
+            Docs.Data x = new Docs.Data(deal(o.getJSONObject("d")), v, null, prefs);
+            if (o.getBoolean("co")) x.co = new Db.Customer();
+            assertEquals(o.toString(), w.getBoolean("trade"), x.trade());
+            assertEquals(o.toString(), w.getJSONArray("pack").toString(), new JSONArray(Docs.packItems(o.getString("name"), x)).toString());
+            List<String> offered = new ArrayList<>();
+            for (String[] f : Docs.forDeal(x)) offered.add(f[0]);
+            String one = w.getJSONArray("one").toString();
+            for (String k : each) assertEquals(k + " " + o, one.contains("\"" + k + "\""), offered.contains(k));
+        }
+    }
+
+    @Test
+    public void sameWordsForNoticesAndChoices() throws Exception {
+        JSONObject w = new JSONObject(node("console.log(JSON.stringify({legal:FM.LEGAL,tax:Object.entries(T.TAX_STATUS),vit:Object.entries(T.VIT_TYPES),fees:L.FEE_LINES.map(f=>[f[0],f[1]]),source:Object.keys(L.SOURCE),"
+                + "repo:L.SOURCE.repo,deal:L.DEAL_FIELDS,customer:L.CUSTOMER_FIELDS}))", "0"));
+        JSONObject l = w.getJSONObject("legal");
+        String[][] same = {{"docFee", Docs.Legal.DOC_FEE}, {"buyersGuide", Docs.Legal.BUYERS_GUIDE}, {"holder", Docs.Legal.HOLDER}, {"toBuyer", Docs.Legal.TO_BUYER},
+                {"noLiability", Docs.Legal.NO_LIABILITY}, {"copy", Docs.Legal.COPY}, {"occc", Docs.Legal.OCCC}, {"equity", Docs.Legal.EQUITY}};
+        assertEquals("a notice the phone doesn't know", same.length, l.length());
+        for (String[] s : same) assertEquals(l.getString(s[0]), s[1]);
+        assertEquals(w.getJSONArray("tax").toString(), pairs(Ui.TAX_STATUS, Ui.TAX_STATUS_L, 0));
+        assertEquals(w.getJSONArray("vit").toString(), pairs(Ui.VIT_TYPE, Ui.VIT_TYPE_L, 1));
+        JSONArray fees = new JSONArray();
+        for (String[] f : Finance.FEE_LINES) fees.put(new JSONArray(Arrays.asList(f[0], f[1])));
+        assertEquals(w.getJSONArray("fees").toString(), fees.toString());
+        assertEquals(w.getJSONArray("source").toString(), new JSONArray(Arrays.asList(Ui.SOURCE)).toString());
+        assertEquals(w.getString("repo"), Ui.label(Ui.SOURCE, Ui.SOURCE_L, "repo"));
+        for (String k : new String[]{"tax_status", "vit_type", "title_county", "title_filed", "note_sold", "lender_address"}) assertTrue(k, w.getJSONArray("deal").toString().contains("\"" + k + "\""));
+        for (String k : new String[]{"ein", "gdn"}) assertTrue(k, w.getJSONArray("customer").toString().contains("\"" + k + "\""));
+    }
+
+    private static String pairs(String[] keys, String[] labels, int from) {
+        JSONArray a = new JSONArray();
+        for (int i = from; i < keys.length; i++) a.put(new JSONArray(Arrays.asList(keys[i], labels[i])));
+        return a.toString();
+    }
+
+    // ---------- What the papers say ----------
+
+    /** Draws a form and gives back its words in the order they were written. */
+    static String printed(Docs.Data x, String key) {
+        final List<Canvas> pages = new ArrayList<>();
+        Docs.P p = new Docs.P() {
+            @Override
+            void newPage() {
+                cv = new Canvas(Bitmap.createBitmap(612, 792, Bitmap.Config.ARGB_8888));
+                pages.add(cv);
+                y = 42;
+            }
+
+            @Override
+            boolean need(float h) {
+                if (y + h <= BOTTOM) return false;
+                newPage();
+                return true;
+            }
+        };
+        p.blank = x.blank;
+        Docs.draw(p, x, key);
+        StringBuilder b = new StringBuilder();
+        for (Canvas cv : pages) {
+            ShadowCanvas s = Shadows.shadowOf(cv);
+            for (int i = 0; i < s.getTextHistoryCount(); i++) b.append(s.getDrawnTextEvent(i).text).append(' ');
+        }
+        return b.toString().replaceAll("\\s+", " ");
+    }
+
+    private static JSONObject trade(JSONObject d) throws Exception {
+        return d.put("trade_vin", "1HGCM82633A004352").put("trade_year", 2012).put("trade_make", "Toyota").put("trade_model", "Corolla").put("trade_miles", 132000).put("trade_desc", "2012 Toyota Corolla");
+    }
+
+    private static JSONObject sale(String type) throws Exception {
+        return new JSONObject().put("deal_no", "904").put("type", type).put("date", "2026-12-10").put("price", 9900).put("doc_fee", 150).put("tax_rate", 6.25).put("inv_tax_rate", 0.194164)
+                .put("title_fee", 33).put("reg_fee", 78).put("plate_fee", 10).put("insp_fee", 7.5).put("emissions_fee", 18.5).put("apr", 17.9).put("term", 78).put("frequency", "biweekly").put("cash_down", 2000);
+    }
+
+    /** Every sentence, box and amount the website prints on these forms is on the phone's too, word for word. */
+    @Test
+    public void papersSayWhatTheWebsitesSay() throws Exception {
+        JSONArray in = new JSONArray();
+        in.put(new JSONObject().put("d", trade(sale("bhph")).put("trade_allowance", 1000).put("trade_payoff", 1800).put("gap", 300).put("service_contract", 900).put("first_due", "2026-12-24").put("tax_status", "deferred")));
+        in.put(new JSONObject().put("d", sale("bhph").put("title_fee", 0).put("reg_fee", 0).put("plate_fee", 0).put("insp_fee", 0).put("emissions_fee", 0).put("title_fees", 140).put("frequency", "monthly").put("term", 24).put("other_fees", 45).put("lender_fee", 20)));
+        in.put(new JSONObject().put("d", trade(sale("finance")).put("trade_allowance", 3000).put("trade_payoff", 1000).put("lender", "Example Credit Union").put("vit_type", "FL")));
+        in.put(new JSONObject().put("d", sale("cash").put("tax_status", "out_of_state").put("title_fee", 0).put("reg_fee", 0).put("insp_fee", 0).put("emissions_fee", 0)).put("brand", "rebuilt"));
+        in.put(new JSONObject().put("d", sale("wholesale").put("tax_status", "resale").put("doc_fee", 0)));
+        String[] forms = {Docs.BILL_OF_SALE, Docs.CONTRACT, Docs.ODOMETER, Docs.ODOMETER_TRADE, Docs.TRADE_EQUITY, Docs.BRAND_ACK, Docs.RECEIPT, Docs.PAYOFF};
+        JSONObject ana = new JSONObject().put("first", "Casey").put("last", "Sample").put("phone", "(210) 555-0101").put("email", "casey@example.test").put("street", "200 Test St").put("city", "San Antonio").put("state", "TX").put("zip", "78298").put("dl_number", "00000000").put("dl_state", "TX");
+        JSONObject ben = new JSONObject().put("first", "Riley").put("last", "Cosample").put("street", "201 Test St").put("city", "San Antonio").put("state", "TX").put("zip", "78298");
+        JSONObject car = new JSONObject().put("stock", "T4").put("vin", "1FTFW1ET9DFC10312").put("year", 2016).put("make", "Honda").put("model", "Civic").put("trim", "LX").put("body", "Sedan").put("color", "Blue").put("miles", 61234);
+        JSONArray web = new JSONArray(node("const text=h=>h.replace(/<[^>]*>/g,' ').replace(/&#39;/g,\"'\").replace(/&quot;/g,'\"').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&').replace(/\\s+/g,' ').trim();\n"
+                + "const D=" + dealer + ",A=" + ana + ",B=" + ben + ",V=" + car + ";\n"
+                // One entry per paragraph, notice, tick box, amount line, labeled box and black bar.
+                + "const parts=h=>[...h.matchAll(/<(p|div) class=\"(pf-p|pf-notice|pf-check|pf-money b|pf-money |pf-cell|pf-bar)\"[^>]*>(.*?)<\\/\\1>(?=<\\/div>|\\s*<|\\s*$)/gs)].map(m=>{let s=m[0];"
+                + "if(/pf-money|pf-check/.test(m[2]))s=s.replace(/✕/g,'');if(m[2]==='pf-cell'){const i=h.indexOf(m[0]);s=h.slice(i,h.indexOf('</div></div>',i)+12);}return text(s);}).filter(Boolean);\n"
+                + "console.log(JSON.stringify(IN.map(o=>{const x=FM.context({deal:o.d,vehicle:{...V,brand:o.brand||''},customer:A,cobuyer:B,dealer:D});"
+                + "return Object.fromEntries(" + new JSONArray(Arrays.asList(forms)) + ".filter(k=>FM.dealForms({...o.d,cobuyer_id:'b'},{...V,brand:o.brand||''}).includes(k)).map(k=>[k,parts(FM.build(k,x))]))})))", in));
+        int checked = 0;
+        StringBuilder missing = new StringBuilder();
+        for (int i = 0; i < in.length(); i++) {
+            Db.Vehicle v = new Db.Vehicle();
+            v.stock = "T4";
+            v.vin = car.getString("vin");
+            v.year = 2016;
+            v.make = "Honda";
+            v.model = "Civic";
+            v.trim = "LX";
+            v.body = "Sedan";
+            v.color = "Blue";
+            v.miles = 61234;
+            v.brand = in.getJSONObject(i).optString("brand");
+            Docs.Data x = new Docs.Data(deal(in.getJSONObject(i).getJSONObject("d")), v, person(ana), prefs);
+            x.co = person(ben);
+            JSONObject w = web.getJSONObject(i);
+            for (String k : forms) {
+                JSONArray parts = w.optJSONArray(k);
+                if (parts == null) continue;
+                String phone = printed(x, k);
+                for (int n = 0; n < parts.length(); n++) {
+                    // The phone writes money off as ($5.00) where the website writes -$5.00.
+                    String want = parts.getString(n);
+                    checked++;
+                    if (!phone.contains(want) && !phone.contains(want.replaceAll("-(\\$[\\d,.]+)$", "($1)"))) missing.append(i).append(' ').append(k).append(": ").append(want).append('\n');
+                }
+            }
+        }
+        assertEquals("", missing.toString());
+        assertTrue("enough compared: " + checked, checked > 400);
+    }
+
+    @Test
+    public void lateChargeStaysWithinTexasLimits() throws Exception {
+        Docs.Data x = new Docs.Data(deal(sale("bhph")), null, null, prefs);
+        // Settings here say $15 after 10 days; 5% of this payment is less than that.
+        double most = Math.floor(x.r.payment * 5 + 1e-6) / 100;
+        assertTrue(most < 15);
+        assertEquals("If any payment is not received in full within 15 days after it is due, you will pay a late charge of " + Fmt.money(most) + ".", Docs.lateCharge(x));
+        prefs.fromDealer(dealer.put("lateFee", 2).put("lateDays", 20));
+        assertTrue(Docs.lateCharge(x), Docs.lateCharge(x).endsWith("within 20 days after it is due, you will pay a late charge of $2.00."));
+        prefs.fromDealer(dealer.put("lateFee", 0).put("lateDays", 0));
+        assertTrue(Docs.lateCharge(x), Docs.lateCharge(x).endsWith("within 15 days after it is due, you will pay a late charge of 5% of the payment."));
+    }
+
+    /** A new install has no dealership yet: every form still draws, with a line to write the name on. */
+    @Test
+    public void formsHaveABlankLineUntilTheDealershipHasAName() throws Exception {
+        c.getSharedPreferences("dealer_settings", Context.MODE_PRIVATE).edit().clear().commit();
+        for (boolean blank : new boolean[]{false, true}) {
+            Docs.Data x = new Docs.Data(deal(sale("bhph")), new Db.Vehicle(), new Db.Customer(), new Prefs(c));
+            x.blank = blank;
+            for (String k : Docs.BLANK_FORMS) {
+                if (Docs.isOfficial(k) || Docs.BUYERS_GUIDE.equals(k)) continue;
+                String s = printed(x, k);
+                assertFalse(k, s.contains("Adam") || s.contains("null") || s.contains("San Antonio"));
+                if (!k.startsWith("odometer") && !Docs.BRAND_SIGN.equals(k) && !Docs.TRADE_EQUITY.equals(k)) assertTrue(k + ": " + s, s.contains("______________________________"));
+            }
+        }
+        assertEquals("", new Docs.Data(null, null, null, new Prefs(c)).dealerAddress());
+    }
+
+    private static Db.Customer person(JSONObject o) {
+        Db.Customer p = new Db.Customer();
+        p.first = o.optString("first");
+        p.last = o.optString("last");
+        p.phone = o.optString("phone");
+        p.email = o.optString("email");
+        p.street = o.optString("street");
+        p.city = o.optString("city");
+        p.state = o.optString("state");
+        p.zip = o.optString("zip");
+        p.dlNumber = o.optString("dl_number");
+        p.dlState = o.optString("dl_state");
+        return p;
+    }
+}

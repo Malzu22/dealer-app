@@ -202,7 +202,7 @@ public class ScreenTest {
         tap(a, "More deal details");
         type(a, "Inventory tax %", "0.2077");
         type(a, "Salesperson", "Sam");
-        type(a, "Trade-in VIN", "5YJ3E1EA7KF317000");
+        type(a, "Trade-in VIN", "5YJ3E1EA2KF317000");
         type(a, "Trade year", "2012");
         type(a, "Trade make", "Kia");
         type(a, "Trade model", "Rio");
@@ -221,9 +221,10 @@ public class ScreenTest {
         assertEquals(20, d.num("lender_fee"), 0);
         assertEquals(111.25, d.titleFees, 0);
         assertEquals("2012 Kia Rio", d.tradeDesc);
-        assertEquals("5YJ3E1EA7KF317000", d.get("trade_vin"));
+        assertEquals("5YJ3E1EA2KF317000", d.get("trade_vin"));
         assertEquals("Sam", d.get("salesperson"));
-        assertEquals(Fmt.addDays(d.date, 30), d.get("title_due"));
+        assertEquals("45 days for in-house", Fmt.addDays(d.date, 45), d.get("title_due"));
+        assertEquals(Compliance.firstDue(d.date, "monthly"), d.firstDue);
         Finance.Result r = Finance.desk(Finance.input(d));
         assertEquals(r.payment, d.payment, 0);
         assertEquals(r.amountFinanced, d.amountFinanced, 0);
@@ -240,6 +241,180 @@ public class ScreenTest {
         assertEquals(all, Backup.toJson(db));
     }
 
+    /** Reads what a field shows. */
+    private static String shows(Activity a, String label) {
+        View v = find(a, label);
+        return v instanceof Spinner ? String.valueOf(((Spinner) v).getSelectedItem()) : ((EditText) v).getText().toString();
+    }
+
+    @Test
+    public void aCarLeavingTexas() {
+        Db.Vehicle v = car();
+        Db.Customer ana = buyer("Ana", "Lopez");
+        DealActivity a = open(DealActivity.class, new Intent().putExtra("customer_id", ana.id).putExtra("vehicle_id", v.id));
+        assertTrue(words(a).contains("Application for Texas Title (Form 130-U)"));
+        type(a, "Title and license", "118.50");
+        type(a, "Sales tax %", "6.25");
+        assertTrue(words(a).contains("Sales tax: $593.75"));
+        pick(a, "Sales tax is", "Exempt: leaving Texas (Form 14-312)");
+        assertTrue(words(a), words(a).contains("Sales tax: $0.00"));
+        assertEquals("not titled or registered here", "", shows(a, "Title and license"));
+        assertFalse(words(a).contains("Application for Texas Title (Form 130-U)"));
+        pick(a, "Stage", "Sold / funded");
+        tap(a, "Save deal");
+        Db.Deal d = db.allDeals().get(0);
+        assertEquals("out_of_state", d.get("tax_status"));
+        assertEquals("", d.get("title_due"));
+        assertEquals(9500 + d.docFee, d.totalSalePrice, 0);
+
+        // Back to an ordinary sale: tax again, and a day to file the title by.
+        a = open(DealActivity.class, new Intent().putExtra("id", d.id));
+        assertEquals("Exempt: leaving Texas (Form 14-312)", shows(a, "Sales tax is"));
+        pick(a, "Sales tax is", "Paid to the county with the title");
+        tap(a, "Save deal");
+        d = db.deal(d.id);
+        assertEquals("", d.get("tax_status"));
+        assertEquals(Fmt.addDays(d.date, 30), d.get("title_due"));
+        a = open(DealActivity.class, new Intent().putExtra("id", d.id));
+        pick(a, "Deal type", "BHPH (in-house)");
+        tap(a, "Save deal");
+        assertEquals("follows the deal", Fmt.addDays(d.date, 45), db.deal(d.id).get("title_due"));
+        db.deal(d.id);
+        d = db.deal(d.id);
+        d.set("title_due", "2030-01-01");
+        db.save(d);
+        a = open(DealActivity.class, new Intent().putExtra("id", d.id));
+        pick(a, "Deal type", "Cash");
+        tap(a, "Save deal");
+        assertEquals("a day someone picked stays", "2030-01-01", db.deal(d.id).get("title_due"));
+    }
+
+    @Test
+    public void firstPaymentFollowsTheScheduleUntilSomeonePicksADay() {
+        Db.Vehicle v = car();
+        Db.Customer ana = buyer("Ana", "Lopez");
+        DealActivity a = open(DealActivity.class, new Intent().putExtra("customer_id", ana.id).putExtra("vehicle_id", v.id));
+        pick(a, "Deal type", "BHPH (in-house)");
+        String t = Fmt.today();
+        assertEquals(Compliance.firstDue(t, "monthly"), shows(a, "First payment due"));
+        pick(a, "Paid", "Bi-weekly");
+        assertEquals(Fmt.addDays(t, 14), shows(a, "First payment due"));
+        type(a, "Deal date", Fmt.addDays(t, 3));
+        assertEquals(Fmt.addDays(t, 17), shows(a, "First payment due"));
+        type(a, "First payment due", Fmt.addDays(t, 60));
+        pick(a, "Paid", "Weekly");
+        assertEquals(Fmt.addDays(t, 60), shows(a, "First payment due"));
+    }
+
+    @Test
+    public void likelyMistakesAreAskedAboutOnce() {
+        Db.Vehicle v = car();
+        Db.Customer ana = buyer("Ana", "Lopez");
+        DealActivity a = open(DealActivity.class, new Intent().putExtra("customer_id", ana.id).putExtra("vehicle_id", v.id));
+        pick(a, "Deal type", "BHPH (in-house)");
+        type(a, "First payment due", Fmt.addDays(Fmt.today(), 90));
+        tap(a, "More deal details");
+        type(a, "Trade-in VIN", "5YJ3E1EA7KF317000");
+        tap(a, "Save deal");
+        String ask = String.valueOf(Shadows.shadowOf(dialog()).getMessage());
+        assertTrue(ask, ask.contains("Trade-in: The check digit doesn't match; one character may be mistyped."));
+        assertTrue(ask, ask.contains("The first payment is 90 days after the sale."));
+        answer(AlertDialog.BUTTON_NEGATIVE);
+        assertFalse(a.isFinishing());
+        assertEquals("nothing saved", 0, db.allDeals().size());
+        tap(a, "Save deal");
+        answer(AlertDialog.BUTTON_POSITIVE);
+        assertTrue(a.isFinishing());
+        assertEquals("5YJ3E1EA7KF317000", db.allDeals().get(0).get("trade_vin"));
+
+        CustomerActivity cu = open(CustomerActivity.class, new Intent());
+        type(cu, "First name", "Ben");
+        type(cu, "Phone", "555-0142");
+        tap(cu, "Save");
+        assertTrue(String.valueOf(Shadows.shadowOf(dialog()).getMessage()).contains("The cell phone has 7 digits."));
+        answer(AlertDialog.BUTTON_POSITIVE);
+        assertTrue(cu.isFinishing());
+        assertEquals(2, db.allCustomers().size());
+    }
+
+    @Test
+    public void companiesHaveTheirOwnNumbers() {
+        CustomerActivity a = open(CustomerActivity.class, new Intent());
+        tap(a, "More customer details");
+        assertFalse(words(a).contains("Company EIN"));
+        pick(a, "Customer type", "Business");
+        type(a, "Business name", "Example Autos Inc");
+        type(a, "Company EIN", "00-0000000");
+        type(a, "Dealer license, if a dealer", "P000000");
+        tap(a, "Save");
+        Db.Customer x = db.allCustomers().get(0);
+        assertEquals("00-0000000", x.get("ein"));
+        assertEquals("P000000", x.get("gdn"));
+        assertEquals("Example Autos Inc", x.name());
+    }
+
+    @Test
+    public void dealFieldsTheWebsiteAdded() throws Exception {
+        Db.Vehicle v = car();
+        Db.Customer ana = buyer("Ana", "Lopez");
+        Db.Deal d = new Db.Deal();
+        d.vehicleId = v.id;
+        d.customerId = ana.id;
+        d.type = "finance";
+        d.date = Fmt.today();
+        d.price = 9500;
+        d.tradeDesc = "0";
+        d.set("tax_status", "brand_new_status");
+        d.set("vit_type", "FL");
+        d.set("trade_year", 0);
+        db.save(d);
+        db.afterDeal(null, d);
+        DealActivity a = open(DealActivity.class, new Intent().putExtra("id", d.id));
+        assertEquals("", shows(a, "Trade-in (year make model)"));
+        assertFalse(words(a).contains("Trade-in odometer disclosure"));
+        tap(a, "Save deal");
+        String all = Backup.toJson(db);
+        assertEquals("0", db.deal(d.id).tradeDesc);
+        a = open(DealActivity.class, new Intent().putExtra("id", d.id));
+        tap(a, "Save deal");
+        assertEquals("nothing changed by opening and saving", all, Backup.toJson(db));
+
+        a = open(DealActivity.class, new Intent().putExtra("id", d.id));
+        type(a, "Lender's address (for the title)", "1 Bank St, Austin, TX 78799");
+        tap(a, "More deal details");
+        assertEquals("Fleet (5 or more to one buyer in the year)", shows(a, "Inventory tax type"));
+        pick(a, "Inventory tax type", "Motor vehicle inventory");
+        tap(a, "After the sale: title");
+        type(a, "County it is filed in", "Bexar");
+        type(a, "Filed with the county on", Fmt.today());
+        type(a, "In-house contract sold on", Fmt.today());
+        tap(a, "Save deal");
+        d = db.deal(d.id);
+        assertEquals("1 Bank St, Austin, TX 78799", d.get("lender_address"));
+        assertEquals("MV", d.get("vit_type"));
+        assertEquals("Bexar", d.get("title_county"));
+        assertEquals(Fmt.today(), d.get("title_filed"));
+        assertEquals(Fmt.today(), d.get("note_sold"));
+        assertEquals("a choice this app doesn't know stays", "brand_new_status", d.get("tax_status"));
+    }
+
+    @Test
+    public void aNewInstallAsksForTheDealership() {
+        MainActivity m = open(MainActivity.class, new Intent());
+        assertTrue(words(m), words(m).contains("What's your dealership called?"));
+        assertFalse(words(m).contains("Adam"));
+        tap(m, "Add your dealership");
+        assertEquals(SettingsActivity.class.getName(), Shadows.shadowOf(m).getNextStartedActivity().getComponent().getClassName());
+        SettingsActivity s = open(SettingsActivity.class, new Intent());
+        assertTrue(words(s).contains("Add your dealership's name."));
+        type(s, "Dealership name", "Test Motors");
+        tap(s, "Save settings");
+        m = open(MainActivity.class, new Intent());
+        assertTrue(words(m).contains("Test Motors"));
+        assertFalse(words(m).contains("What's your dealership called?"));
+        c.getSharedPreferences("dealer_settings", Context.MODE_PRIVATE).edit().clear().commit();
+    }
+
     @Test
     public void wholesaleHasNoSalesTaxOrFees() {
         Db.Vehicle v = car();
@@ -250,6 +425,7 @@ public class ScreenTest {
         tap(a, "Save deal");
         Db.Deal d = db.allDeals().get(0);
         assertEquals("wholesale", d.type);
+        assertEquals("resale", d.get("tax_status"));
         assertEquals(9500, d.totalSalePrice, 0);
         assertEquals(0, d.payment, 0);
     }
@@ -479,7 +655,7 @@ public class ScreenTest {
         // A new deal starts with the dealership's own numbers.
         d = open(DealActivity.class, new Intent());
         assertEquals("175", ((EditText) find(d, "Doc fee")).getText().toString());
-        assertEquals("123.50", ((EditText) find(d, "Title and license")).getText().toString());
+        assertEquals("128.50", ((EditText) find(d, "Title and license")).getText().toString());
         assertEquals("102", ((EditText) find(d, "Deal #")).getText().toString());
     }
 

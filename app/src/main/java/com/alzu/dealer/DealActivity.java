@@ -41,7 +41,7 @@ public class DealActivity extends Activity {
     private LinearLayout docsList;
     private Button packBtn;
     private TextView packNote;
-    private String docsType = "";
+    private String docsType = "", docsShown = "";
     private Finance.Result last;
     private String originalStage;
     private long originalVehicle;
@@ -53,6 +53,13 @@ public class DealActivity extends Activity {
     /** The state fee lines and the lender's fee, by field name. */
     private final java.util.Map<String, Double> fees = new java.util.LinkedHashMap<>();
     private String firstNo = "", typeBefore, quote = "";
+    private EditText lenderAddress, titleDue;
+    private Spinner taxStatus, vitType;
+    private int taxBefore;
+    /** The first payment date this screen worked out; it follows the deal date and schedule until someone picks another. */
+    private String autoFirst = "";
+    /** Warnings already accepted here, so printing after saving doesn't ask again. */
+    private final java.util.Set<String> accepted = new java.util.HashSet<>();
 
     @Override
     protected void onCreate(Bundle b) {
@@ -71,7 +78,7 @@ public class DealActivity extends Activity {
             d.titleFees = prefs.titleFees();
             d.apr = prefs.defaultApr();
             d.term = 36;
-            d.firstDue = Fmt.addDays(Fmt.today(), 30);
+            d.firstDue = Compliance.firstDue(d.date, d.frequency);
             d.customerId = getIntent().getLongExtra("customer_id", 0);
             d.vehicleId = getIntent().getLongExtra("vehicle_id", 0);
             d.dealNo = "";
@@ -85,6 +92,8 @@ public class DealActivity extends Activity {
                 d.set("salesperson", Sync.who());
             }
         }
+        if (d.firstDue.equals(Compliance.firstDue(d.date, d.frequency))) autoFirst = d.firstDue;
+        extra = new More(d);
         for (String[] l : Finance.FEE_LINES) fees.put(l[0], d.num(l[0]));
         cobuyer = d.cobuyerId > 0 ? db.customer(d.cobuyerId) : null;
         typeBefore = d.type;
@@ -159,6 +168,7 @@ public class DealActivity extends Activity {
         stage = Ui.choice(r2, "Stage", Ui.STAGE_L, Ui.indexOf(Ui.STAGE, d.stage));
         who.addView(r2);
         lender = Ui.field(who, "Lender (for outside finance)", d.lender, Ui.TEXT);
+        lenderAddress = extra.field(who, "lender_address", "Lender's address (for the title)", Ui.TEXT);
         page.addView(who);
 
         LinearLayout desk = Ui.card(this);
@@ -177,17 +187,18 @@ public class DealActivity extends Activity {
                 feeLines();
             }
         }));
+        taxStatus = extra.choice(desk, "tax_status", "Sales tax is", Ui.TAX_STATUS, Ui.TAX_STATUS_L);
+        taxBefore = taxStatus.getSelectedItemPosition();
         LinearLayout p3 = Ui.row(this);
         service = Ui.field(p3, "Service contract", Ui.money(d.serviceContract), Ui.MONEY);
         gap = Ui.field(p3, "GAP", Ui.money(d.gap), Ui.MONEY);
         other = Ui.field(p3, "Other fees", Ui.money(d.otherFees), Ui.MONEY);
         desk.addView(p3);
-        tradeDesc = Ui.field(desk, "Trade-in (year make model)", d.tradeDesc, Ui.TEXT);
+        tradeDesc = Ui.field(desk, "Trade-in (year make model)", tradeShown(), Ui.TEXT);
         LinearLayout p4 = Ui.row(this);
         tradeAllow = Ui.field(p4, "Trade allowance", Ui.money(d.tradeAllowance), Ui.MONEY);
         tradePayoff = Ui.field(p4, "Trade payoff", Ui.money(d.tradePayoff), Ui.MONEY);
         desk.addView(p4);
-        extra = new More(d);
         down = Ui.field(desk, "Cash down", Ui.money(d.cashDown), Ui.MONEY);
 
         financeBox = new LinearLayout(this);
@@ -220,6 +231,7 @@ public class DealActivity extends Activity {
         invTax = extra.field(x1, "inv_tax_rate", "Inventory tax %", More.AMOUNT);
         backGross = extra.field(x1, "back_gross", "Back-end gross", More.AMOUNT);
         md.addView(x1);
+        vitType = extra.choice(md, "vit_type", "Inventory tax type", Ui.VIT_TYPE, Ui.VIT_TYPE_L);
         salesperson = extra.field(md, "salesperson", "Salesperson", Ui.TEXT);
         tradeVin = extra.field(md, "trade_vin", "Trade-in VIN", Ui.CAPS);
         LinearLayout x2 = Ui.row(this);
@@ -239,9 +251,15 @@ public class DealActivity extends Activity {
         titleWork.field(t1, "title_state", "Title state", Ui.CAPS);
         tw.addView(t1);
         LinearLayout t2 = Ui.row(this);
-        titleWork.date(t2, "title_due", "File title by");
-        titleWork.date(t2, "title_done", "Title issued on");
+        titleWork.field(t2, "title_county", "County it is filed in", Ui.TEXT);
+        titleDue = titleWork.date(t2, "title_due", "File title by");
         tw.addView(t2);
+        LinearLayout t3 = Ui.row(this);
+        titleWork.date(t3, "title_filed", "Filed with the county on");
+        titleWork.date(t3, "title_done", "Title issued on");
+        tw.addView(t3);
+        // Not one of the title details that sales staff may change on a sold deal, so it's saved with the rest of the deal.
+        extra.date(tw, "note_sold", "In-house contract sold on");
 
         LinearLayout noteCard = Ui.card(this);
         noteCard.addView(Ui.cardHead(this, "Notes", null, null));
@@ -314,13 +332,14 @@ public class DealActivity extends Activity {
                 recalc();
             }
         };
-        for (EditText e : new EditText[]{price, docFee, taxRate, titleFees, service, gap, other, tradeAllow, tradePayoff, down, apr, term, fixedPay, invTax}) {
+        for (EditText e : new EditText[]{price, docFee, taxRate, titleFees, service, gap, other, tradeAllow, tradePayoff, down, apr, term, fixedPay, invTax, date, tradeDesc, tradeYear, tradeMake, tradeVin}) {
             e.addTextChangedListener(w);
         }
         AdapterView.OnItemSelectedListener sel = new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 if (parent == type) typeChanged();
+                if (parent == taxStatus) taxChanged();
                 recalc();
             }
 
@@ -329,6 +348,8 @@ public class DealActivity extends Activity {
         };
         type.setOnItemSelectedListener(sel);
         freq.setOnItemSelectedListener(sel);
+        taxStatus.setOnItemSelectedListener(sel);
+        vitType.setOnItemSelectedListener(sel);
         showFees();
         recalc();
         unsaved = new Unsaved(this);
@@ -361,12 +382,31 @@ public class DealActivity extends Activity {
         if (now.equals(typeBefore)) return;
         boolean was = "wholesale".equals(typeBefore), is = "wholesale".equals(now);
         typeBefore = now;
-        if (d.id > 0 || was == is) return;
+        if (d.id > 0) return;
+        String status = Ui.TAX_STATUS[taxStatus.getSelectedItemPosition()];
+        if (is || !"out_of_state".equals(status)) taxStatus.setSelection(Ui.indexOf(Ui.TAX_STATUS, is ? "resale" : "bhph".equals(now) && !prefs.sfPermit().isEmpty() ? "deferred" : ""));
+        if (was == is) return;
         docFee.setText(is ? "" : Ui.money(prefs.docFee()));
         titleFees.setText(is ? "" : Ui.money(prefs.titleFees()));
         org.json.JSONObject f = prefs.fees();
         for (String[] l : Finance.FEE_LINES) fees.put(l[0], is || !Sync.linked() ? 0 : f.optDouble(l[0], 0));
         showFees();
+    }
+
+    /** A car leaving Texas isn't titled or registered here, so those fees come off. The buyer's temporary plate stays. */
+    private void taxChanged() {
+        int now = taxStatus.getSelectedItemPosition();
+        if (now == taxBefore) return;
+        taxBefore = now;
+        if (!"out_of_state".equals(Ui.TAX_STATUS[now])) return;
+        for (String[] l : Finance.FEE_LINES) if (!l[2].isEmpty() && !"plate_fee".equals(l[0])) fees.put(l[0], 0.0);
+        titleFees.setText("");
+        showFees();
+    }
+
+    /** Older deals can have a "0" here, which means there's no trade-in. */
+    private String tradeShown() {
+        return "0".equals(d.tradeDesc) ? "" : d.tradeDesc;
     }
 
     private double govLines() {
@@ -516,6 +556,7 @@ public class DealActivity extends Activity {
                                     } else {
                                         cobuyer = null;
                                         showPicks();
+                                        recalc();
                                     }
                                 }
                             }).show();
@@ -558,15 +599,22 @@ public class DealActivity extends Activity {
         in.targetPayment = Ui.num(fixedPay);
         String t = Ui.DEAL_TYPE[type.getSelectedItemPosition()];
         in.financed = Finance.financed(t);
-        in.wholesale = "wholesale".equals(t);
+        in.taxed(t, Ui.picked(taxStatus, Ui.TAX_STATUS, d.get("tax_status")), Ui.picked(vitType, Ui.VIT_TYPE, d.get("vit_type")));
         return in;
     }
 
     private void recalc() {
         if (result == null || freq == null) return;
+        String due = Compliance.firstDue(dealDate(), Ui.picked(freq, Finance.FREQ_KEYS, d.frequency));
+        if (!autoFirst.isEmpty() && Ui.str(firstDue).equals(autoFirst) && !due.equals(autoFirst)) {
+            autoFirst = due;
+            firstDue.setText(due);
+        }
         Finance.Input in = input();
         financeBox.setVisibility(in.financed ? View.VISIBLE : View.GONE);
-        lender.setVisibility("finance".equals(Ui.DEAL_TYPE[type.getSelectedItemPosition()]) ? View.VISIBLE : View.GONE);
+        int byLender = "finance".equals(Ui.DEAL_TYPE[type.getSelectedItemPosition()]) ? View.VISIBLE : View.GONE;
+        lender.setVisibility(byLender);
+        ((View) lenderAddress.getParent()).setVisibility(byLender);
         Finance.Result r = Finance.desk(in);
         last = r;
         StringBuilder s = new StringBuilder();
@@ -608,7 +656,28 @@ public class DealActivity extends Activity {
             sumLine.setText("Total cash price " + Fmt.money0(r.totalCashPrice) + "  \u00B7  down " + Fmt.money0(r.totalDown));
         }
         if (vehicle != null) sumLine.append("\nFront gross " + Fmt.money0(Finance.front(in.cashPrice, in.docFee, vehicle)) + " on #" + vehicle.stock + " " + vehicle.name());
-        if (!t.equals(docsType)) renderDocs(t);
+        renderDocs(t);
+    }
+
+    private String dealDate() {
+        return Fmt.empty(Ui.str(date)) ? Fmt.today() : Ui.str(date);
+    }
+
+    /** What's on screen, as far as choosing its papers goes. */
+    private Docs.Data onScreen(String t) {
+        Db.Deal p = new Db.Deal();
+        p.type = t;
+        p.date = dealDate();
+        p.tradeDesc = Ui.str(tradeDesc);
+        p.tradeAllowance = Ui.num(tradeAllow);
+        p.tradePayoff = Ui.num(tradePayoff);
+        p.set("trade_year", (long) Ui.num(tradeYear));
+        p.set("trade_make", Ui.str(tradeMake));
+        p.set("trade_vin", Ui.str(tradeVin));
+        p.set("tax_status", Ui.picked(taxStatus, Ui.TAX_STATUS, d.get("tax_status")));
+        Docs.Data x = new Docs.Data(p, vehicle, customer, prefs);
+        x.co = cobuyer;
+        return x;
     }
 
     private void choosePack() {
@@ -623,16 +692,18 @@ public class DealActivity extends Activity {
     }
 
     private void renderDocs(String t) {
+        List<String[]> forms = Docs.forDeal(onScreen(t));
+        StringBuilder which = new StringBuilder(t);
+        for (String[] f : forms) which.append(' ').append(f[0]);
+        if (which.toString().equals(docsShown)) return;
+        docsShown = which.toString();
         docsType = t;
         String pack = Docs.packFor(t);
         packBtn.setText("Print " + Docs.packName(pack));
-        int n = Docs.packContents(pack).length;
-        packNote.setText(Docs.packNote(pack) + " " + n + " forms in one PDF, with a checklist on top.");
+        packNote.setText(Docs.packNote(pack) + " One PDF with a checklist on top. Papers this deal needs are added, and ones it doesn't are left out.");
         docsList.removeAllViews();
-        Db.Deal probe = new Db.Deal();
-        probe.type = t;
         boolean first = true;
-        for (final String[] doc : Docs.forDeal(probe)) {
+        for (final String[] doc : forms) {
             if (!first) docsList.addView(Ui.divider(this));
             first = false;
             LinearLayout r = Ui.row(this);
@@ -660,8 +731,16 @@ public class DealActivity extends Activity {
     }
 
     /** Saves the deal, then makes the PDF from the saved records and opens it. */
-    private void openDoc(String key) {
-        if (!persist()) return;
+    private void openDoc(final String key) {
+        checked(new Runnable() {
+            @Override
+            public void run() {
+                if (persist()) showDoc(key);
+            }
+        });
+    }
+
+    private void showDoc(String key) {
         try {
             Db.Vehicle v = db.vehicle(vehicle.id);
             Db.Customer c = db.customer(customer.id);
@@ -680,7 +759,7 @@ public class DealActivity extends Activity {
         }
         List<Finance.Row> rows = Finance.amortize(last.amountFinanced, in.apr, last.term, in.frequency, last.payment);
         StringBuilder s = new StringBuilder();
-        String due = Fmt.empty(Ui.str(firstDue)) ? Fmt.addDays(Fmt.today(), 30) : Ui.str(firstDue);
+        String due = Fmt.empty(Ui.str(firstDue)) ? Compliance.firstDue(dealDate(), in.frequency) : Ui.str(firstDue);
         for (Finance.Row r : rows) {
             s.append(String.format(Locale.US, "%3d  %s  %s  bal %s%n", r.n, Fmt.nice(dueDate(due, in.frequency, r.n - 1)),
                     Fmt.money(r.payment), Fmt.money(r.balance)));
@@ -717,9 +796,44 @@ public class DealActivity extends Activity {
     }
 
     private void save() {
-        if (!persist()) return;
-        Toast.makeText(this, "Deal #" + d.dealNo + " saved", Toast.LENGTH_SHORT).show();
-        finish();
+        checked(new Runnable() {
+            @Override
+            public void run() {
+                if (!persist()) return;
+                Toast.makeText(DealActivity.this, "Deal #" + d.dealNo + " saved", Toast.LENGTH_SHORT).show();
+                finish();
+            }
+        });
+    }
+
+    /** Asks about likely typing mistakes first, once each. Same questions as the website. */
+    private void checked(final Runnable go) {
+        final List<String> warnings = new java.util.ArrayList<>();
+        // Without a buyer and car, or on a sold deal that isn't theirs to change, saving has its own message.
+        if (customer != null && vehicle != null && !afterSaleOnly()) {
+            Db.Deal p = new Db.Deal();
+            p.type = Ui.picked(type, Ui.DEAL_TYPE, d.type);
+            p.stage = Ui.picked(stage, Ui.STAGE, d.stage);
+            p.date = dealDate();
+            p.price = Ui.num(price);
+            p.set("trade_vin", Ui.str(tradeVin));
+            p.firstDue = Ui.str(firstDue);
+            p.frequency = Ui.picked(freq, Finance.FREQ_KEYS, d.frequency);
+            p.term = Finance.desk(input()).term;
+            warnings.addAll(Compliance.dealWarnings(p, Fmt.today()));
+            warnings.removeAll(accepted);
+        }
+        Ui.okWith(this, warnings, new Runnable() {
+            @Override
+            public void run() {
+                accepted.addAll(warnings);
+                go.run();
+            }
+        });
+    }
+
+    private boolean afterSaleOnly() {
+        return d.id > 0 && !Sync.manager() && "sold".equals(originalStage);
     }
 
     /** Saves without leaving the screen. Returns false (with a message) when something is missing. */
@@ -728,7 +842,7 @@ public class DealActivity extends Activity {
             Toast.makeText(this, "Choose the buyer and the car first.", Toast.LENGTH_LONG).show();
             return false;
         }
-        if (d.id > 0 && !Sync.manager() && "sold".equals(originalStage)) return saveAfterSale();
+        if (afterSaleOnly()) return saveAfterSale();
         String newStage = Ui.picked(stage, Ui.STAGE, d.stage);
         if (!"cancelled".equals(newStage) && "sold".equals(vehicle.status) && vehicle.id != originalVehicle) {
             Toast.makeText(this, "That car is already sold. Pick another car.", Toast.LENGTH_LONG).show();
@@ -747,7 +861,7 @@ public class DealActivity extends Activity {
         extra.save();
         titleWork.save();
         for (String k : fees.keySet()) if (d.num(k) != fees.get(k)) d.set(k, fees.get(k));
-        d.date = Fmt.empty(Ui.str(date)) ? Fmt.today() : Ui.str(date);
+        d.date = dealDate();
         d.type = Ui.picked(type, Ui.DEAL_TYPE, d.type);
         d.stage = newStage;
         d.lender = Ui.str(lender);
@@ -759,8 +873,8 @@ public class DealActivity extends Activity {
         d.gap = in.gap;
         d.otherFees = in.otherFees;
         String trade = (Ui.str(tradeYear) + " " + Ui.str(tradeMake) + " " + Ui.str(tradeModel)).trim().replaceAll("\\s+", " ");
-        if (!trade.isEmpty() && Ui.str(tradeDesc).equals(d.tradeDesc)) tradeDesc.setText(trade);
-        d.tradeDesc = Ui.str(tradeDesc);
+        if (!trade.isEmpty() && Ui.str(tradeDesc).equals(tradeShown())) tradeDesc.setText(trade);
+        if (!Ui.str(tradeDesc).equals(tradeShown())) d.tradeDesc = Ui.str(tradeDesc);
         d.tradeAllowance = in.tradeAllowance;
         d.tradePayoff = in.tradePayoff;
         d.cashDown = in.cashDown;
@@ -773,9 +887,13 @@ public class DealActivity extends Activity {
         d.payment = in.financed ? r.payment : 0;
         d.totalSalePrice = r.totalSalePrice;
         d.notes = Ui.str(notes);
-        if (d.get("title_due").isEmpty() && !d.stage.equals(originalStage) && ("sold".equals(d.stage) || "needs_financing".equals(d.stage) || "in_transit".equals(d.stage))) {
-            // Same reminder as the website: 30 days to file the title.
-            d.set("title_due", Fmt.addDays(d.date, 30));
+        // Like on the website, the day to file the title by follows the deal until someone picks their own.
+        boolean moved = before == null || !before.stage.equals(d.stage) || !before.type.equals(d.type) || !before.date.equals(d.date) || !before.get("tax_status").equals(d.get("tax_status"));
+        String worked = before == null ? "" : Compliance.titleDue(before.date, before.type, before.get("tax_status")), had = d.get("title_due");
+        if (moved && (had.isEmpty() || had.equals(worked))) {
+            boolean sold = "sold".equals(d.stage) || "needs_financing".equals(d.stage) || "in_transit".equals(d.stage);
+            d.set("title_due", sold ? Compliance.titleDue(d.date, d.type, d.get("tax_status")) : "");
+            titleDue.setText(d.get("title_due"));
         }
         db.save(d);
         db.afterDeal(before, d);
@@ -829,7 +947,7 @@ public class DealActivity extends Activity {
 
     private String summaryText() {
         StringBuilder s = new StringBuilder();
-        s.append(prefs.dealerName()).append(" · Deal #").append(Ui.str(dealNo)).append('\n');
+        s.append(Fmt.empty(prefs.dealerName()) ? "" : prefs.dealerName() + " · ").append("Deal #").append(Ui.str(dealNo)).append('\n');
         if (vehicle != null) s.append(vehicle.name()).append(Fmt.empty(vehicle.vin) ? "" : " · VIN " + vehicle.vin).append('\n');
         s.append(quote); // never the dealer's gross
         return s.toString();

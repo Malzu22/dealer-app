@@ -234,6 +234,7 @@ def empty_dashboard():
     home()
     shot("empty-dashboard")
     check(find("Start by adding a car") is not None, "Empty dashboard shows the getting-started card")
+    check(find("Adam") is None and seek("What's your dealership called?") is not None, "A new install has no dealership name and asks for one")
     check(tile("Active cars") == 0, "Active cars count is 0 on a new install")
 
 
@@ -410,7 +411,9 @@ def settings():
     tap("Settings tab", exact=True)
     time.sleep(1)
     shot("settings")
-    check(find("Dealership details for documents") is not None, "Settings has the dealership details for documents")
+    type_into("Dealership name", "Test Motors")
+    tap("Save settings", exact=True)
+    check(seek("Dealership details for documents") is not None, "Settings has the dealership details for documents")
     type_into("Street address", "123 Main St")
     type_into("Phone", "2105550100")
     type_into("Dealer license (GDN)", "P12345")
@@ -423,6 +426,9 @@ def settings():
         scroll_down()
     shot("settings-backup")
     check(find("Save backup file") is not None, "Settings has backup")
+    home()
+    check(find("Test Motors", exact=True) is not None, "The dashboard shows the dealership's name")
+    check(seek("What's your dealership called?") is None, "Once it has a name, the app stops asking")
 
 
 def sample_lot():
@@ -787,7 +793,7 @@ def deal_details():
     tap("More deal details", exact=True, scrolls=10)
     time.sleep(1)
     type_into("Inventory tax %", "0.2077")
-    type_into("Trade-in VIN", "5YJ3E1EA7KF317000")
+    type_into("Trade-in VIN", "5YJ3E1EA2KF317000")
     shot("deal-more-details")
     ok = open_doc("Retail installment contract")
     shot("doc-contract-with-details")

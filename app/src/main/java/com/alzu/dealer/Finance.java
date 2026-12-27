@@ -80,8 +80,8 @@ final class Finance {
 
     /** Texas title and registration lines on a deal: field, label, and "gov" when it goes to the state or county. */
     static final String[][] FEE_LINES = {{"license_fee", "License fee", "gov"}, {"reg_fee", "Registration fee", "gov"}, {"title_fee", "Certificate of title", "gov"},
-            {"deputy_fee", "Deputy service fee", "gov"}, {"plate_fee", "Plate transfer fee", "gov"}, {"proc_fee", "Processing and handling", "gov"},
-            {"mobility_fee", "Mobility fund", "gov"}, {"insp_fee", "State inspection fee", "gov"}, {"emissions_fee", "Emissions fee", "gov"},
+            {"deputy_fee", "Deputy service fee", "gov"}, {"plate_fee", "License plate fee", "gov"}, {"proc_fee", "Processing and handling", "gov"},
+            {"mobility_fee", "Mobility fund", "gov"}, {"insp_fee", "Inspection program replacement fee", "gov"}, {"emissions_fee", "Emissions inspection fee", "gov"},
             {"rb_fee", "Road and bridge fee", "gov"}, {"ev_fee", "EV fee", "gov"}, {"lender_fee", "Lender processing fee", ""}};
 
     /** What goes to the state and county: the sum of the fee lines, or the one title and license amount when no line is filled. */
@@ -120,7 +120,7 @@ final class Finance {
         in.frequency = Fmt.empty(d.frequency) ? "monthly" : d.frequency;
         in.targetPayment = d.targetPayment;
         in.financed = financed(d.type);
-        in.wholesale = "wholesale".equals(d.type);
+        in.taxed(d.type, d.get("tax_status"), d.get("vit_type"));
         return in;
     }
 
@@ -146,7 +146,7 @@ final class Finance {
         in.targetPayment = n(d, "target_payment");
         String t = d.optString("type");
         in.financed = t.isEmpty() || financed(t);
-        in.wholesale = "wholesale".equals(t);
+        in.taxed(t, d.optString("tax_status"), d.optString("vit_type"));
         return in;
     }
 
@@ -164,14 +164,26 @@ final class Finance {
         double cashPrice, docFee, taxRate, titleFees, serviceContract, gap, otherFees;
         /** Dealer inventory tax passed on to the buyer, and a lender's own fee. */
         double invTaxRate, lenderFee;
-        /** Sold to another dealer: no sales tax. */
-        boolean wholesale;
+        /** Sold to another dealer or leaving Texas: no sales tax. */
+        boolean taxExempt;
+        /** Dealer, fleet and repeat in-house sales carry no unit property tax (Tax Code 23.122(b)), so buyers aren't charged for it. */
+        boolean noInvTax;
         double tradeAllowance, tradePayoff, cashDown, apr;
         int term;
         String frequency = "monthly";
         /** If above zero, the term is worked out from this payment. */
         double targetPayment;
         boolean financed = true;
+
+        void taxed(String type, String taxStatus, String vitType) {
+            boolean wholesale = "wholesale".equals(type);
+            taxExempt = wholesale || exempt(taxStatus);
+            noInvTax = wholesale || "FL".equals(vitType) || "DL".equals(vitType) || "SS".equals(vitType);
+        }
+    }
+
+    static boolean exempt(String taxStatus) {
+        return "out_of_state".equals(taxStatus) || "resale".equals(taxStatus);
     }
 
     static final class Result {
@@ -186,8 +198,8 @@ final class Finance {
         double price = d.cashPrice;
         double trade = d.tradeAllowance;
         double taxable = Math.max(0, price - trade);
-        r.salesTax = d.wholesale ? 0 : r2(taxable * d.taxRate / 100.0);
-        r.inventoryTax = r2(price * d.invTaxRate / 100.0);
+        r.salesTax = d.taxExempt ? 0 : r2(taxable * d.taxRate / 100.0);
+        r.inventoryTax = d.noInvTax ? 0 : r2(price * d.invTaxRate / 100.0);
         r.totalCashPrice = r2(price + d.docFee + r.salesTax + r.inventoryTax + d.titleFees + d.lenderFee + d.serviceContract + d.gap + d.otherFees);
         double netTrade = trade - d.tradePayoff;
         r.negativeEquity = Math.max(0, -netTrade);

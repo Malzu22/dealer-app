@@ -79,7 +79,7 @@ final class Sample {
         d.apr = "bhph".equals(type) ? 21 : 12.9;
         d.term = "bhph".equals(type) ? 52 : 48;
         d.frequency = "bhph".equals(type) ? "biweekly" : "monthly";
-        d.firstDue = Fmt.addDays(d.date, 14);
+        d.firstDue = Compliance.firstDue(d.date, d.frequency);
         d.lender = "finance".equals(type) ? "Westlake" : "";
         Finance.Input in = new Finance.Input();
         in.cashPrice = d.price;

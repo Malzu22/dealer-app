@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
+import android.widget.AdapterView;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
@@ -104,7 +105,7 @@ public class CustomerActivity extends Activity {
         more = new More(c);
         LinearLayout mb = More.fold(this, page, "More customer details", "Business name, county, other phones, ID type", c.business());
         LinearLayout m1 = Ui.row(this);
-        more.choice(m1, "ctype", "Customer type", Ui.CUST_TYPE, Ui.CUST_TYPE_L);
+        Spinner ctype = more.choice(m1, "ctype", "Customer type", Ui.CUST_TYPE, Ui.CUST_TYPE_L);
         more.field(m1, "company", "Business name", Ui.TEXT);
         mb.addView(m1);
         LinearLayout m2 = Ui.row(this);
@@ -120,6 +121,20 @@ public class CustomerActivity extends Activity {
         more.choice(m4, "lead_type", "Lead type", Ui.LEAD_TYPE, Ui.LEAD_TYPE_L);
         mb.addView(m4);
         more.field(mb, "sales_rep", "Sales rep", Ui.TEXT);
+        final LinearLayout biz = Ui.row(this);
+        more.field(biz, "ein", "Company EIN", Ui.PLAIN);
+        more.field(biz, "gdn", "Dealer license, if a dealer", Ui.CAPS);
+        mb.addView(biz);
+        ctype.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                biz.setVisibility("business".equals(Ui.CUST_TYPE[position]) ? View.VISIBLE : View.GONE);
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {}
+        });
+        biz.setVisibility(c.business() ? View.VISIBLE : View.GONE);
 
         LinearLayout lic = Ui.card(this);
         lic.addView(Ui.cardHead(this, "License details", null, null));
@@ -171,7 +186,12 @@ public class CustomerActivity extends Activity {
         actions.addView(Ui.primary(this, "Save", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (save(true)) finish();
+                Ui.okWith(CustomerActivity.this, Compliance.customerWarnings(Ui.str(phone), Ui.str(dob), Fmt.today()), new Runnable() {
+                    @Override
+                    public void run() {
+                        if (save(true)) finish();
+                    }
+                });
             }
         }), Ui.weight(1));
         page.addView(actions);

@@ -64,7 +64,7 @@ public class MainActivity extends Activity implements Sync.Listener {
     @Override
     protected void onResume() {
         super.onResume();
-        setTitle(prefs.dealerName());
+        setTitle(dealership());
         Sync.listen(this);
         render();
     }
@@ -80,6 +80,10 @@ public class MainActivity extends Activity implements Sync.Listener {
         if (isFinishing()) return;
         if (records || (syncLine != null) != Sync.linked()) render();
         else showSync();
+    }
+
+    private String dealership() {
+        return Fmt.empty(prefs.dealerName()) ? "Dealer Desk" : prefs.dealerName();
     }
 
     private void showSync() {
@@ -100,7 +104,7 @@ public class MainActivity extends Activity implements Sync.Listener {
         date.setLetterSpacing(0.03f);
         date.setPadding(Ui.dp(this, 4), Ui.dp(this, 8), 0, 0);
         page.addView(date);
-        TextView name = Ui.largeTitle(this, prefs.dealerName());
+        TextView name = Ui.largeTitle(this, dealership());
         name.setPadding(Ui.dp(this, 4), 0, 0, Ui.dp(this, Sync.linked() ? 2 : 14));
         page.addView(name);
         syncLine = null;
@@ -153,6 +157,19 @@ public class MainActivity extends Activity implements Sync.Listener {
             tx.addView(Ui.muted(this, "Scan or type a VIN and the car's details fill in. " + (Sync.linked() ? "It shows up on the website and your team's phones too." : "Everything you add stays on this phone unless you connect to your website. Settings has backup and a sample lot to try the app.")));
             r.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             e.addView(r);
+            page.addView(e);
+        }
+
+        if (Fmt.empty(prefs.dealerName()) && !Sync.linked()) {
+            LinearLayout e = Ui.card(this);
+            e.addView(Ui.text(this, "What's your dealership called?", 16, true));
+            e.addView(Ui.muted(this, "The name, address and license number print on your forms. Until you add them, forms have a blank line there."));
+            e.addView(Ui.button(this, "Add your dealership", new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    startActivity(new Intent(MainActivity.this, SettingsActivity.class));
+                }
+            }));
             page.addView(e);
         }
 

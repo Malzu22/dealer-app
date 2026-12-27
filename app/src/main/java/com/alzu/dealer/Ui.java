@@ -814,6 +814,24 @@ final class Ui {
         return Fmt.parse(e.getText().toString());
     }
 
+    /** Asks before saving something that looks like a mistake. go runs at once when there's nothing to ask. */
+    static void okWith(Activity a, java.util.List<String> warnings, final Runnable go) {
+        if (warnings.isEmpty()) {
+            go.run();
+            return;
+        }
+        StringBuilder b = new StringBuilder();
+        for (String w : warnings) b.append(b.length() > 0 ? "\n\n" : "").append(w);
+        new AlertDialog.Builder(a).setTitle("Check before saving").setMessage(b.toString())
+                .setPositiveButton("Save anyway", new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int w) {
+                        go.run();
+                    }
+                })
+                .setNegativeButton("Go back", null).show();
+    }
+
     // ---------- Scanning (on the phone, Google ML Kit) ----------
 
     static void scan(Activity a, int request, String mode, String prompt) {
@@ -848,8 +866,8 @@ final class Ui {
     static final String[] CONDITION_L = {"Not set", "Excellent", "Good", "Fair", "Rough"};
     static final String[] INSPECTION = {"", "passed", "needed", "na"};
     static final String[] INSPECTION_L = {"Not checked", "Passed", "Needs inspection", "Not required"};
-    static final String[] SOURCE = {"", "auction", "trade", "street", "dealer", "other"};
-    static final String[] SOURCE_L = {"Not set", "Auction", "Trade-in", "Bought from a person", "From a dealer", "Other"};
+    static final String[] SOURCE = {"", "auction", "trade", "street", "dealer", "repo", "other"};
+    static final String[] SOURCE_L = {"Not set", "Auction", "Trade-in", "Bought from a person", "From a dealer", "Repossession", "Other"};
     static final String[] CUST_TYPE = {"", "individual", "business"};
     static final String[] CUST_TYPE_L = {"Not set", "Individual", "Business"};
     static final String[] ID_TYPE = {"", "dl", "passport", "military", "other"};
@@ -858,6 +876,12 @@ final class Ui {
     static final String[] LEAD_TYPE_L = {"Not set", "Walk-in", "Phone", "Internet", "Referral", "Repeat customer"};
     static final String[] TITLE_WORK = {"", "waiting", "sent", "done"};
     static final String[] TITLE_WORK_L = {"Not started", "Waiting on title", "Sent to county", "Title issued"};
+    static final String[] TAX_STATUS = {"", "deferred", "out_of_state", "resale"};
+    static final String[] TAX_STATUS_L = {"Paid to the county with the title", "In-house: paid to the Comptroller as payments come in", "Exempt: leaving Texas (Form 14-312)",
+            "Exempt: resale to a dealer (Form 14-313)"};
+    static final String[] VIT_TYPE = {"", "MV", "FL", "DL", "SS"};
+    static final String[] VIT_TYPE_L = {"Work it out from the deal", "Motor vehicle inventory", "Fleet (5 or more to one buyer in the year)", "Sale to a dealer",
+            "Subsequent sale (dealer-financed again in the same year)"};
     static final String[] BRAND = {"", "rebuilt", "salvage", "flood"};
     static final String[] BRAND_L = {"Clean (no brand)", "Rebuilt salvage", "Salvage", "Flood damage"};
 

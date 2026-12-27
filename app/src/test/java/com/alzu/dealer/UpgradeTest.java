@@ -215,9 +215,100 @@ public class UpgradeTest {
             d.apr = 18;
             d.term = 24;
             Docs.Data x = new Docs.Data(d, null, null, new Prefs(c));
-            double line3 = d.price + x.r.salesTax + d.docFee - x.r.totalDown;
+            double line3 = d.price - x.r.totalDown;
             assertEquals(x.r.amountFinanced, line3 + Docs.otherCharges(x), 0.006);
         }
+    }
+
+    @Test
+    public void officialTitleApplicationFollowsTheKindOfSale() throws Exception {
+        android.content.SharedPreferences p = c.getSharedPreferences("dealer_settings", Context.MODE_PRIVATE);
+        p.edit().clear().putString("dealer_name", "Test Motors").putString("sf_permit", "00000000000").commit();
+        Db.Customer b = new Db.Customer();
+        b.set("ctype", "business");
+        b.set("company", "Example Autos Inc");
+        b.set("ein", "00-0000000");
+        b.dlNumber = "P1234567";
+        b.dlState = "TX";
+        Db.Vehicle car = new Db.Vehicle();
+        car.year = 2008;
+        Db.Deal d = new Db.Deal();
+        d.type = "finance";
+        d.date = "2026-12-20";
+        d.price = 10000;
+        d.lender = "Example Credit Union";
+        d.set("lender_address", "1 Bank St, Austin, TX 78799");
+        d.tradeDesc = "0"; // the website's way of saying there's no trade-in
+        Docs.Data x = new Docs.Data(d, car, b, new Prefs(c));
+        java.util.Map<String, String> v = OfficialForms.values(x);
+        java.util.Map<String, Boolean> w = OfficialForms.conditions(x, false);
+        assertEquals("Example Autos Inc", v.get("buyer_name"));
+        assertEquals("the company's number, not the person's", "00-0000000", v.get("id_number"));
+        assertEquals("", v.get("dl_state"));
+        assertEquals("Example Credit Union, 1 Bank St, Austin, TX 78799", v.get("lienholder"));
+        assertEquals("12/20/2026", v.get("lien_date"));
+        assertEquals("", v.get("trade_desc"));
+        assertTrue("2008 is exempt from the odometer statement", w.get("odo_exempt"));
+        assertTrue(w.get("business") && w.get("sale"));
+        assertFalse(w.get("dl") || w.get("individual") || w.get("trade") || w.get("tax_exempt"));
+        car.year = 2016;
+        assertFalse(OfficialForms.conditions(x, false).get("odo_exempt"));
+
+        // In-house with the tax paid to the Comptroller as payments come in: the tax is worked out but none is due now.
+        d.type = "bhph";
+        d.set("tax_status", "deferred");
+        v = OfficialForms.values(x);
+        assertEquals("625.00", v.get("tax_625"));
+        assertEquals("", v.get("tax_due"));
+        assertEquals("Seller-financed sale. Permit 00000000000", v.get("tax_exempt_reason"));
+        assertEquals("Test Motors", v.get("lienholder"));
+        assertTrue(OfficialForms.conditions(x, false).get("tax_exempt"));
+        // The ID boxes follow the kind of ID.
+        b.set("ctype", "individual");
+        b.set("id_type", "military");
+        assertTrue(OfficialForms.conditions(x, false).get("military"));
+        b.set("id_type", "passport");
+        b.dlState = "Example Land";
+        assertEquals("Example Land", OfficialForms.values(x).get("passport_from"));
+        p.edit().clear().commit();
+    }
+
+    /** Versions up to 4.0 showed the first dealership's name until someone typed their own. */
+    @Test
+    public void onlyPhonesThatAlreadyHadTheAppKeepTheOldName() {
+        android.content.SharedPreferences p = c.getSharedPreferences("dealer_settings", Context.MODE_PRIVATE);
+        // A new install: nothing here yet.
+        p.edit().clear().commit();
+        c.deleteDatabase("dealer.db");
+        Prefs.start(c);
+        assertEquals("", new Prefs(c).dealerName());
+        assertEquals("", new Prefs(c).city());
+        assertEquals("TX", new Prefs(c).state());
+        // Later starts, with a database and other settings by then, don't mistake it for an old one.
+        c.openOrCreateDatabase("dealer.db", Context.MODE_PRIVATE, null).close();
+        p.edit().putString("device", "abc").commit();
+        Prefs.start(c);
+        assertEquals("", new Prefs(c).dealerName());
+
+        // An old one whose settings were never opened: only its database is there.
+        p.edit().clear().commit();
+        Prefs.start(c);
+        assertEquals("Adam Sports Car", new Prefs(c).dealerName());
+        assertEquals("San Antonio", new Prefs(c).city());
+        // 4.0 wrote a name for the phone at its first start, before the database.
+        c.deleteDatabase("dealer.db");
+        p.edit().clear().putString("device", "abc").commit();
+        Prefs.start(c);
+        assertEquals("Adam Sports Car", new Prefs(c).dealerName());
+        // Whatever was typed stays, also a city that was cleared.
+        p.edit().clear().putString("dealer_name", "Test Motors").putString("city", "").commit();
+        Prefs.start(c);
+        assertEquals("Test Motors", new Prefs(c).dealerName());
+        assertEquals("", new Prefs(c).city());
+        p.edit().clear().putString("dealer_name", "Test Motors").commit();
+        Prefs.start(c);
+        assertEquals("San Antonio", new Prefs(c).city());
+        p.edit().clear().commit();
     }
 
     @Test
@@ -245,12 +336,15 @@ public class UpgradeTest {
         assertEquals("12/20/2026", v.get("cobuyer_date"));
         assertEquals("Bexar", v.get("buyer_county"));
         assertEquals("2012   Kia   5YJ3E1EA7KF317000", v.get("trade_desc"));
-        assertEquals("500.00", v.get("sales_tax"));
+        assertEquals("500.00", v.get("tax_625"));
+        assertEquals("500.00", v.get("tax_due"));
+        assertEquals("P1234567", v.get("id_number"));
+        assertEquals("NONE", v.get("lienholder"));
         java.util.Map<String, Boolean> w = OfficialForms.conditions(x, false);
         assertTrue(w.get("passport") && w.get("individual") && w.get("trade"));
         assertFalse(w.get("dl") || w.get("business"));
         d.type = "wholesale";
-        assertEquals("", OfficialForms.values(x).get("sales_tax"));
+        assertFalse(OfficialForms.values(x).containsKey("tax_625"));
         assertFalse(OfficialForms.conditions(x, false).get("sale"));
         // Every box named in the map is really on the bundled form.
         JSONObject map = new JSONObject(new String(java.nio.file.Files.readAllBytes(new java.io.File(System.getProperty("repo", ".."), "app/src/main/assets/forms/map.json").toPath()), "UTF-8"));
