@@ -157,7 +157,7 @@ export function importSummary(p) {
 }
 
 // ---------- backup files ----------
-export const BACKUP_COLS = ['vehicles', 'customers', 'deals', 'notes', 'payments'];
+export const BACKUP_COLS = ['vehicles', 'customers', 'deals', 'notes', 'payments', 'expenses', 'taxperiods'];
 const SETTINGS_SKIP = new Set(['id', 'ownerUid', 'created', 'slug', 'siteEnabled', 'lastBackup', 'rev']);
 export function settingsOf(dealer) { return Object.fromEntries(Object.entries(dealer || {}).filter(([k]) => !SETTINGS_SKIP.has(k))); }
 export function strip(rec) { const { rev, id, ...r } = rec; return r; }

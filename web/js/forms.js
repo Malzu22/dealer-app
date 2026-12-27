@@ -2,6 +2,7 @@
 // filled from the deal, the car, the buyer and the dealership settings. Each form prints on
 // letter paper from the browser (Print or Save as PDF). Signature lines stay blank.
 import * as L from './logic.js';
+import { odometerNeeded } from './compliance.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = n => (Number(n) || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
@@ -47,6 +48,7 @@ export const FORMS = {
   schedule: ['Payment schedule', 'Every payment with its due date'],
   privacy: ['Privacy notice', 'How you use the buyer\'s information (in-house financing)'],
   receipt: ['Payment receipt', 'Down payment or payment in full'],
+  trade_equity: ['Trade-in equity disclosure', 'What the trade is worth against what is owed on it, before a financed contract'],
   trade_payoff: ['Trade-in payoff authorization', 'Buyer lets you pay off the loan on the trade'],
   insurance: ['Agreement to provide insurance', 'Buyer agrees to keep the car insured'],
   airbag: ['Airbag disclosure', 'What the dealer knows about the airbags and recalls'],
@@ -65,6 +67,7 @@ export const FORMS = {
 export const LINKS = {
   tx_sof: ['Statement of fact (Form VTR-130-SOF)', 'https://www.txdmv.gov/sites/default/files/form_files/VTR-130-SOF.pdf'],
   tx_14312: ['Out-of-state buyer tax exemption (Comptroller 14-312)', 'https://comptroller.texas.gov/forms/14-312.pdf'],
+  tx_14313: ['Resale certificate for dealer-to-dealer sales (Comptroller 14-313)', 'https://comptroller.texas.gov/forms/14-313.pdf'],
   irs_8300: ['Cash over $10,000 report (IRS Form 8300)', 'https://www.irs.gov/pub/irs-pdf/f8300.pdf'],
   tx_all: ['All TxDMV forms', 'https://www.txdmv.gov/forms'],
 };
@@ -80,7 +83,7 @@ const CAT_OF = {
   buyers_guide: 1, buyers_guide_dd: 1,
   bill_of_sale: 2, receipt: 2, we_owe: 2, as_is: 2, insurance: 2,
   odometer: 3, airbag: 3, contact_consent: 3, optional_products: 3, brand_ack: 3,
-  odometer_trade: 4, trade_payoff: 4, tx_poa_trade: 4, tx_vtn_trade: 4,
+  trade_equity: 4, odometer_trade: 4, trade_payoff: 4, tx_poa_trade: 4, tx_vtn_trade: 4,
   credit_app: 5, contract: 5, schedule: 5, privacy: 5,
   window_sticker: 6, hang_tag: 6, purchase_order: 6, brand_sign: 6, recap: 7,
 };
@@ -89,7 +92,7 @@ export const catOf = k => CATS[CAT_OF[k]] || 'Other';
 export const formName = k => OFFICIAL[k]?.short || FORMS[k]?.[0] || LINKS[k]?.[0] || 'Form';
 export const formNote = k => OFFICIAL[k] ? 'Official form, filled in' : FORMS[k]?.[1] || '';
 /** Forms that need a co-buyer, a trade-in or a saved deal print only when the deal has one. */
-const NEEDS = { tx_poa_co: 'cobuyer', tx_poa_trade: 'trade', tx_vtn_trade: 'trade', odometer_trade: 'trade', trade_payoff: 'payoff',
+const NEEDS = { odometer: 'miles', odometer_trade: 'tradeMiles', trade_equity: 'tradeFin', tx_poa_co: 'cobuyer', tx_poa_trade: 'trade', tx_vtn_trade: 'trade', trade_payoff: 'payoff',
   contract: 'deal', schedule: 'deal', brand_ack: 'brand', tx_rebuilt: 'brand' };
 export const hasTrade = d => !!d && (!empty(d.trade_desc) || !empty(d.trade_vin) || +d.trade_allowance > 0);
 function applies(k, x) {
@@ -98,6 +101,11 @@ function applies(k, x) {
   if (n === 'cobuyer') return !!x.co;
   if (n === 'trade') return hasTrade(x.d);
   if (n === 'payoff') return +x.d?.trade_payoff > 0;
+  // Model years 2010 and older need no odometer statement; 2011 and newer do, for 20 years (49 CFR 580.17).
+  const sale = +(x.d?.date || L.today()).slice(0, 4);
+  if (n === 'miles') return odometerNeeded(x.v.year, sale);
+  if (n === 'tradeMiles') return hasTrade(x.d) && odometerNeeded(x.d.trade_year, sale);
+  if (n === 'tradeFin') return hasTrade(x.d) && L.isFinanced(x.d.type);
   if (n === 'deal') return !!x.d;
   if (n === 'brand') return !!x.v.brand;
   return true;
@@ -110,7 +118,7 @@ export const DEFAULT_PACKS = [
   { id: 'cash', name: 'Cash deal pack', for: 'cash', items: ['bill_of_sale', 'receipt', 'tx_poa_co', 'tx_poa', 'tx_130u', 'insurance', 'odometer', 'airbag', 'optional_products', 'contact_consent', 'buyers_guide', 'we_owe'] },
   { id: 'trade', name: 'Pack with trade-in', items: ['tx_130u', 'bill_of_sale', 'as_is', 'odometer', 'odometer_trade', 'trade_payoff', 'tx_poa_trade', 'tx_vtn_trade', 'buyers_guide', 'tx_poa', 'tx_repo'] },
   { id: 'finance', name: 'Finance pack', for: 'finance', items: ['tx_130u', 'buyers_guide', 'tx_poa', 'tx_poa_co', 'odometer', 'insurance', 'contact_consent', 'we_owe'] },
-  { id: 'bhph', name: 'BHPH deal pack', for: 'bhph', items: ['credit_app', 'bill_of_sale', 'contract', 'schedule', 'privacy', 'receipt', 'tx_130u', 'tx_poa', 'tx_poa_co', 'insurance', 'odometer', 'airbag', 'contact_consent', 'optional_products', 'buyers_guide', 'we_owe'] },
+  { id: 'bhph', name: 'BHPH deal pack', for: 'bhph', items: ['credit_app', 'bill_of_sale', 'trade_equity', 'contract', 'schedule', 'privacy', 'receipt', 'tx_130u', 'tx_poa', 'tx_poa_co', 'insurance', 'odometer', 'airbag', 'contact_consent', 'optional_products', 'buyers_guide', 'we_owe'] },
   { id: 'basic', name: 'Basic pack', items: ['tx_130u', 'bill_of_sale', 'odometer', 'buyers_guide', 'tx_poa'] },
   { id: 'wholesale', name: 'Wholesale pack', for: 'wholesale', items: ['bill_of_sale', 'odometer', 'tx_poa', 'tx_vtn'] },
 ];
@@ -130,6 +138,7 @@ export function packItems(items, x) {
   const d = x.d;
   if (hasTrade(d) && l.includes('odometer') && !l.includes('odometer_trade')) l.splice(l.indexOf('odometer') + 1, 0, 'odometer_trade');
   if (!x.blank && x.v.brand && !l.includes('brand_ack')) { const at = l.indexOf('bill_of_sale'); l.splice(at < 0 ? Math.min(1, l.length) : at + 1, 0, 'brand_ack'); }
+  if (hasTrade(d) && L.isFinanced(d.type) && !l.includes('trade_equity')) { const at = l.indexOf('contract'); l.splice(at < 0 ? l.length : at, 0, 'trade_equity'); }
   if (!x.blank && d && l.includes('receipt') && receiptAmount(x) <= 0) l.splice(l.indexOf('receipt'), 1);
   return l.filter(k => applies(k, x));
 }
@@ -176,6 +185,7 @@ function boxes(labels, values, widths) {
   return `<div class="pf-row">${labels.map((l, i) => `<div class="pf-cell" style="flex:${widths[i]}"><div class="pf-l">${esc(l)}</div><div class="pf-v">${esc(values[i] ?? '')}</div></div>`).join('')}</div>`;
 }
 const bar = t => `<div class="pf-bar">${esc(t)}</div>`;
+const r2 = L.r2;
 const p = (t, size) => `<p class="pf-p" ${size ? `style="font-size:${size}pt"` : ''}>${md(t)}</p>`;
 const check = (on, t, size) => `<div class="pf-check" ${size ? `style="font-size:${size}pt"` : ''}><span class="pf-box">${on ? '✕' : ''}</span><span>${md(t)}</span></div>`;
 const notice = t => `<div class="pf-notice">${md(t)}</div>`;
@@ -206,6 +216,19 @@ const form = (body, foot) => `<section class="pf-form">${body}${foot ? `<div cla
 const footFor = (x, what) => [D.name(x), D.dealNo(x) ? 'Deal #' + D.dealNo(x) : '', what].filter(Boolean).join('  ·  ');
 
 // ---------- The forms ----------
+
+// Notices whose words are set by law. Don't reword them. Sources: Finance Code 348.006, 348.102(d), 348.112, 348.205;
+// 16 CFR 433.2 and 455.3; 7 TAC 86.101; 43 TAC 215.160 (read December 27, 2026).
+export const LEGAL = {
+  docFee: 'A DOCUMENTARY FEE IS NOT AN OFFICIAL FEE. A DOCUMENTARY FEE IS NOT REQUIRED BY LAW, BUT MAY BE CHARGED TO BUYERS FOR HANDLING DOCUMENTS RELATING TO THE SALE. A DOCUMENTARY FEE MAY NOT EXCEED A REASONABLE AMOUNT AGREED TO BY THE PARTIES. THIS NOTICE IS REQUIRED BY LAW.',
+  buyersGuide: 'The information you see on the window form for this vehicle is part of this contract. Information on the window form overrides any contrary provisions in the contract of sale.',
+  holder: 'ANY HOLDER OF THIS CONSUMER CREDIT CONTRACT IS SUBJECT TO ALL CLAIMS AND DEFENSES WHICH THE DEBTOR COULD ASSERT AGAINST THE SELLER OF GOODS OR SERVICES OBTAINED PURSUANT HERETO OR WITH THE PROCEEDS HEREOF. RECOVERY HEREUNDER BY THE DEBTOR SHALL NOT EXCEED AMOUNTS PAID BY THE DEBTOR HEREUNDER.',
+  toBuyer: 'NOTICE TO THE BUYER--DO NOT SIGN THIS CONTRACT BEFORE YOU READ IT OR IF IT CONTAINS ANY BLANK SPACES. YOU ARE ENTITLED TO A COPY OF THE CONTRACT YOU SIGN. UNDER THE LAW YOU HAVE THE RIGHT TO PAY OFF IN ADVANCE THE FULL AMOUNT DUE AND UNDER CERTAIN CONDITIONS MAY OBTAIN A PARTIAL REFUND OF THE FINANCE CHARGE. KEEP THIS CONTRACT TO PROTECT YOUR LEGAL RIGHTS.',
+  noLiability: 'THIS CONTRACT DOES NOT INCLUDE INSURANCE COVERAGE FOR PERSONAL LIABILITY AND PROPERTY DAMAGE CAUSED TO OTHERS.',
+  copy: 'I AGREE TO THE TERMS OF THIS CONTRACT. WHEN I SIGN THE CONTRACT, I WILL RECEIVE THE COMPLETED CONTRACT. IF NOT, I UNDERSTAND THAT A COPY WILL BE MAILED TO ME WITHIN A REASONABLE TIME.',
+  occc: 'The Office of Consumer Credit Commissioner (OCCC) is a state agency, and it enforces certain laws that apply to this contract. If a complaint or question cannot be resolved by contacting the creditor, consumers can contact the OCCC to file a complaint or ask a general credit-related question. OCCC address: 2601 N. Lamar Blvd., Austin, Texas 78705. Phone: (800) 538-1579. Fax: (512) 936-7610. Website: occc.texas.gov. E-mail: consumer.complaints@occc.texas.gov.',
+  equity: "If the EQUITY amount is NEGATIVE, the value the retail seller is offering you for your trade-in motor vehicle is less than what you currently owe on your trade-in. The amount of negative equity may be further reduced by the amount of any cash down payment and manufacturer's rebate and may be included in the amount financed under your retail installment contract as an itemized charge.",
+};
 
 const F = {};
 
@@ -258,7 +281,7 @@ F.bill_of_sale = x => {
   if (+d.doc_fee > 0) rows += line('Documentary fee', money(d.doc_fee));
   if (trade > 0) rows += line('Less trade-in allowance (for tax)', money(-trade));
   rows += line(`Sales tax (${num(d.tax_rate)}% of ${money(Math.max(0, (+d.price || 0) - trade))})`, m(x, r.salesTax));
-  if (r.inventoryTax > 0) rows += line(`Vehicle inventory tax (${+(+d.inv_tax_rate).toFixed(4)}%)`, money(r.inventoryTax));
+  if (r.inventoryTax > 0) rows += line(`Dealer's inventory tax (${+(+d.inv_tax_rate).toFixed(4)}%)`, money(r.inventoryTax));
   const lines = L.FEE_LINES.filter(([k, , gov]) => gov && +d[k] > 0);
   if (lines.length) lines.forEach(([k, label]) => { rows += line(label, money(d[k])); });
   else if (+d.title_fees > 0) rows += line('Title, license and registration fees', money(d.title_fees));
@@ -281,10 +304,10 @@ F.bill_of_sale = x => {
     ${x.v.brand ? boxes(['TITLE BRAND'], [brandName(x.v.brand)], [1]) : ''}
     ${!empty(d.trade_desc) || trade > 0 ? gap() + bar('TRADE-IN') + boxes(['TRADE-IN (YEAR, MAKE, MODEL)', 'ALLOWANCE', 'PAYOFF'], [D.trade(x), money(trade), money(payoff)], [56, 22, 22]) + (d.trade_vin ? boxes(['TRADE-IN VIN', 'TRADE-IN MILES'], [d.trade_vin, +d.trade_miles > 0 ? Number(d.trade_miles).toLocaleString('en-US') : ''], [70, 30]) : '') : ''}
     ${gap()}${bar('PRICE AND PAYMENT')}${rows}${gap(8)}
-    ${+d.doc_fee > 0 ? p('**A documentary fee is not an official fee.** A documentary fee is not required by law, but may be charged to buyers for handling documents relating to the sale. A documentary fee may not exceed a reasonable amount agreed to by the parties. This notice is required by law.', 9) : ''}
+    ${+d.doc_fee > 0 ? p('**' + LEGAL.docFee + '**', 9) : ''}
     ${p(warrantyLine(x), 9)}
-    ${p('The information you see on the window form for this vehicle is part of this contract. Information on the window form overrides any contrary provisions in the contract of sale.', 9)}
-    ${p('I hereby acknowledge receipt of the Buyers Guide at the closing of this sale.', 9)}
+    ${x.d?.type === 'wholesale' ? '' : p('**' + LEGAL.buyersGuide + '**', 9)}
+    ${x.d?.type === 'wholesale' ? '' : p('I hereby acknowledge receipt of the Buyers Guide at the closing of this sale.', 9)}
     ${sigs('Buyer', 'Date', 'Co-buyer', 'Date')}${sigs('Dealer representative', 'Date', 'Printed name and title', '')}`, footFor(x, "Buyer's order and bill of sale"));
 };
 
@@ -293,7 +316,7 @@ F.odometer = (x, trade = false) => {
   const dealer = [D.name(x), D.address(x)], buyer = [D.buyer(x), D.buyerAddress(x)];
   return form(`<div class="pf-big">${trade ? 'ODOMETER DISCLOSURE STATEMENT · TRADE-IN' : 'ODOMETER DISCLOSURE STATEMENT'}</div>
     ${p('Federal law (and State law, if applicable) requires that you state the mileage upon transfer of ownership. Failure to complete or providing a false statement may result in fines and/or imprisonment.', 10)}
-    ${p(`I state that the odometer now reads **${miles || '________'}** (no tenths) miles and to the best of my knowledge that it reflects the actual mileage of the vehicle described below, unless one of the following statements is checked.`, 10.5)}
+    ${p(`I, **${(trade ? D.buyer(x) : D.name(x)) || '______________________________'}** (transferor's name, print), state that the odometer now reads **${miles || '________'}** (no tenths) miles and to the best of my knowledge that it reflects the actual mileage of the vehicle described below, unless one of the following statements is checked.`, 10.5)}
     ${check(false, '(1) I hereby certify that to the best of my knowledge the odometer reading reflects the amount of mileage in excess of its mechanical limits.', 10)}
     ${check(false, '(2) I hereby certify that the odometer reading is NOT the actual mileage. **WARNING – ODOMETER DISCREPANCY.**', 10)}
     ${gap()}${bar(trade ? 'VEHICLE TRADED IN' : 'VEHICLE')}
@@ -372,16 +395,21 @@ F.contract = x => {
   const oddLast = r.term > 1 && Math.abs(r.lastPayment - r.payment) >= 0.01;
   const regular = oddLast ? r.term - 1 : r.term;
   const first = D.firstDue(x);
-  const late = +x.p.lateFee > 0 && +x.p.lateDays > 0
-    ? `If any payment is not received in full within ${x.p.lateDays} days after it is due, you will pay a late charge of ${money(x.p.lateFee)}.`
-    : 'If any payment is not received in full within ______ days after it is due, you will pay a late charge of $________.';
+  // Texas allows a late charge only after the 15th day and at most 5% of the payment (Finance Code 348.107).
+  const late = `If any payment is not received in full within ${Math.max(15, +x.p.lateDays || 0)} days after it is due, you will pay a late charge of ${+x.p.lateFee > 0 ? money(Math.min(+x.p.lateFee, Math.floor(r.payment * 5 + 1e-6) / 100)) + '.' : '5% of the payment.'}`;
   const tila = [['ANNUAL PERCENTAGE RATE', 'The cost of your credit as a yearly rate.', num(d.apr) + ' %'],
     ['FINANCE CHARGE', 'The dollar amount the credit will cost you.', money(r.financeCharge)],
     ['Amount Financed', 'The amount of credit provided to you or on your behalf.', money(r.amountFinanced)],
     ['Total of Payments', 'The amount you will have paid after you have made all payments as scheduled.', money(r.totalOfPayments)],
     ['Total Sale Price', `The total cost of your purchase on credit, including your down payment of ${money(r.totalDown)}.`, money(r.totalSalePrice)]];
-  const cash1 = (+d.price || 0) + r.salesTax + (+d.doc_fee || 0);
-  const other = r.govFees + r.lenderFee + r.inventoryTax + (+d.service_contract || 0) + (+d.gap || 0) + (+d.other_fees || 0) + r.negativeEquity;
+  // Each charge on its own line, in the order Texas's model contract uses (7 TAC 84.808(8)).
+  const lined = L.FEE_LINES.some(([k, , gov]) => gov && +d[k] > 0), fee = k => +d[k] || 0;
+  const others = [['Net trade-in payoff', r.negativeEquity], ['Debt cancellation (GAP) agreement fee', fee('gap')],
+    ['Official fees paid to government agencies', lined ? fee('mobility_fee') + fee('rb_fee') + fee('ev_fee') + fee('proc_fee') + fee('plate_fee') : 0], ["Dealer's inventory tax", r.inventoryTax], ['Sales tax', r.salesTax],
+    [lined ? 'Government license and registration fees' : 'Government title, license and registration fees', lined ? fee('license_fee') + fee('reg_fee') : r.govFees], ['Certificate of title fee', lined ? fee('title_fee') : 0],
+    ['Government vehicle inspection program replacement fee', lined ? fee('insp_fee') : 0], ['Vehicle emissions inspection fee', lined ? fee('emissions_fee') : 0], ['Deputy service fee', lined ? fee('deputy_fee') : 0],
+    ['Documentary fee', fee('doc_fee')], ['Service contract, paid to ______________________', fee('service_contract')], ['Lender processing fee', r.lenderFee], ['Other, paid to ______________ for ______________', fee('other_fees')]]
+    .map(([a, v]) => [a, r2(v)]).filter(o => o[1] > 0);
   const contact = D.name(x) + (x.p.phone ? ' at ' + x.p.phone : '');
   return form(`${header(x, 'RETAIL INSTALLMENT CONTRACT')}
     ${boxes(['BUYER', 'ADDRESS'], [D.buyer(x), D.buyerAddress(x)], [40, 60])}
@@ -396,27 +424,29 @@ F.contract = x => {
     ${p('**Security interest.** You are giving a security interest in the vehicle being purchased.', 9)}
     ${p('**Additional information:** See the rest of this contract for information about nonpayment, default, any required repayment in full before the scheduled date, and security interest.', 9)}
     ${bar('ITEMIZATION OF AMOUNT FINANCED')}
-    ${line('Cash price of vehicle', money(d.price))}${line('Sales tax', money(r.salesTax))}
-    ${+d.doc_fee > 0 ? line('Documentary fee (not an official fee)', money(d.doc_fee)) : ''}
-    ${line('1. Cash price (including sales tax and documentary fee)', money(cash1), true)}
-    ${line('Gross trade-in allowance', money(d.trade_allowance))}${line('Less pay-off made by Seller', money(d.trade_payoff))}
-    ${line('Net trade-in (if negative, shown as zero; see line 4)', money(Math.max(0, (+d.trade_allowance || 0) - (+d.trade_payoff || 0))))}
-    ${line('Cash down payment', money(d.cash_down))}${line('2. Total down payment', money(r.totalDown), true)}
-    ${line('3. Unpaid balance of cash price (1 minus 2)', money(cash1 - r.totalDown), true)}
-    ${line('Paid to public officials: title, license and registration', money(r.govFees))}${r.inventoryTax > 0 ? line('Vehicle inventory tax', money(r.inventoryTax)) : ''}${r.lenderFee > 0 ? line('Lender processing fee', money(r.lenderFee)) : ''}${line('Service contract', money(d.service_contract))}
-    ${line('GAP waiver or contract', money(d.gap))}${line('Other charges', money(d.other_fees))}
-    ${r.negativeEquity > 0 ? line('Prior credit or lease balance (trade payoff above allowance)', money(r.negativeEquity)) : ''}
-    ${line('4. Other charges, including amounts paid to others on your behalf', money(other), true)}
+    ${line('1. Cash price', money(d.price), true)}
+    ${line('Gross trade-in allowance', money(d.trade_allowance))}${line('Less payoff by Seller', money(d.trade_payoff))}
+    ${line('Net trade-in (if negative, enter 0 and see line 4A)', money(Math.max(0, (+d.trade_allowance || 0) - (+d.trade_payoff || 0))))}
+    ${line('Cash', money(d.cash_down))}${line('2. Total down payment', money(r.totalDown), true)}
+    ${line('3. Unpaid balance of cash price (1 minus 2)', money((+d.price || 0) - r.totalDown), true)}
+    ${p('4. Other charges including amounts paid to others on your behalf (Seller may keep part of these amounts):', 9)}
+    ${others.map(([label, v], i) => line(String.fromCharCode(65 + i) + '. ' + label, money(v))).join('')}
+    ${+d.doc_fee > 0 ? p('**' + LEGAL.docFee + '**', 8.5) : ''}
+    ${line('Total other charges and amounts paid to others', money(r2(others.reduce((s, o) => s + o[1], 0))), true)}
     ${line('5. Amount Financed (3 plus 4)', money(r.amountFinanced), true)}
     ${gap()}${bar('OTHER TERMS')}
     ${p('**Finance charge.** The Finance Charge is figured on the unpaid balance of the Amount Financed at the Annual Percentage Rate shown above. Payments are applied first to finance charge earned and then to the unpaid balance.', 8.5)}
-    ${p('**Insurance.** You agree to keep the vehicle insured against loss and physical damage until this contract is paid in full, naming the Seller as loss payee. You may get this insurance from anyone you choose who is reasonably acceptable to the Seller.', 8.5)}
+    ${p('**Insurance.** You agree to keep the vehicle insured against loss and physical damage until this contract is paid in full, naming the Seller as loss payee. You may use a policy you already have or get one from any insurer authorized to do business in Texas.', 8.5)}
+    ${notice('**' + LEGAL.noLiability + '**')}
     ${p('**Default.** You will be in default if you do not pay any payment in full when it is due, or if you break any other promise in this contract. If you default, the Seller may use the remedies Texas law allows, including requiring you to pay the rest of what you owe at once and taking back the vehicle, after giving you any notice and chance to cure that the law requires.', 8.5)}
     ${p("**Title.** The Seller will be shown as lienholder on the vehicle's title until this contract is paid in full.", 8.5)}
-    ${notice('**NOTICE: ANY HOLDER OF THIS CONSUMER CREDIT CONTRACT IS SUBJECT TO ALL CLAIMS AND DEFENSES WHICH THE DEBTOR COULD ASSERT AGAINST THE SELLER OF GOODS OR SERVICES OBTAINED PURSUANT HERETO OR WITH THE PROCEEDS HEREOF. RECOVERY HEREUNDER BY THE DEBTOR SHALL NOT EXCEED AMOUNTS PAID BY THE DEBTOR HEREUNDER.**')}
-    ${p(warrantyLine(x) + ' The information you see on the window form for this vehicle is part of this contract. Information on the window form overrides any contrary provisions in the contract of sale.', 8.5)}
-    ${p(`For questions or complaints about this contract, contact ${contact}. The creditor is licensed and examined under Texas law by the Office of Consumer Credit Commissioner (OCCC), a state agency. If a complaint or question cannot be resolved by contacting the creditor, consumers can contact the OCCC to file a complaint or ask a general credit-related question. OCCC address: 2601 N. Lamar Blvd., Austin, Texas 78705. Phone: (800) 538-1579. Fax: (512) 936-7610. Website: occc.texas.gov. E-mail: consumer.complaints@occc.texas.gov.`, 8.5)}
-    ${notice('**NOTICE TO THE BUYER:** (1) Do not sign this contract before you read it or if it contains any blank spaces. (2) You are entitled to an exact copy of the contract you sign. Keep it to protect your legal rights.')}
+    ${p(warrantyLine(x), 8.5)}
+    ${notice('In this box only, the word "you" refers to the Buyer. **' + LEGAL.buyersGuide + '**')}
+    ${p('**The Annual Percentage Rate may be negotiated with the Seller. The Seller may assign this contract and retain its right to receive a part of the Finance Charge.**', 9)}
+    ${notice('**NOTICE: ' + LEGAL.holder + '**')}
+    ${notice(`For questions or complaints about this contract, contact ${contact}. ${LEGAL.occc}`)}
+    ${notice('**' + LEGAL.toBuyer + '**')}
+    ${p('**' + LEGAL.copy + '**', 10)}
     ${sigs('Buyer signs', 'Date', 'Co-buyer signs', 'Date')}${sigs('Seller: ' + D.name(x) + '  By', 'Title', '', '')}`, footFor(x, 'Retail installment contract'));
 };
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
@@ -473,17 +503,32 @@ F.recap = x => {
 export const REBUILT_WORDS = 'This motor vehicle has been repaired, rebuilt or, reconstructed after formerly being titled as a salvage motor vehicle.';
 export const BRAND = L.BRAND;
 const brandName = b => b ? BRAND[b] || b : '';
-function brandAckText(b) {
+function brandAckText(b, who = '') {
   if (b === 'salvage') return 'I am aware at the time of purchase that this motor vehicle has a SALVAGE title. It is a damaged vehicle. It may not be registered or driven on public roads until it is repaired, inspected and issued a rebuilt title.';
   if (b === 'flood') return "I am aware at the time of purchase that this motor vehicle's title is branded FLOOD DAMAGE, meaning the vehicle has been damaged by water.";
-  return 'I am aware at the time of purchase that this motor vehicle has been repaired, rebuilt, or reconstructed and was formerly titled as a salvage motor vehicle.';
+  return `I, ${who || '______________________________'}, acknowledge that at the time of purchase, I am aware that this vehicle has been repaired, rebuilt, or reconstructed and was formerly titled as a salvage motor vehicle.`;
 }
 
+F.trade_equity = x => {
+  const d = x.d || {}, r = x.r || L.desk({}), allow = +d.trade_allowance || 0, owe = +d.trade_payoff || 0, eq = r2(allow - owe), b = x.blank;
+  const row = (k, v) => `<div class="pf-money"><span>${md(k)}</span><span>${esc(v)}</span></div>`;
+  return form(`<div class="pf-big">Texas Disclosure of Equity in Trade-in Motor Vehicle</div>
+    ${row('Valid as of (date)', D.date(x))}${row('Buyer(s)', [D.buyer(x), D.cobuyer(x)].filter(Boolean).join(' and '))}${row('Date', D.date(x))}
+    ${gap()}${bar('TRADE-IN MOTOR VEHICLE')}
+    ${boxes(['MAKE', 'MODEL', 'YEAR', 'VIN'], [d.trade_make || (d.trade_year ? '' : D.trade(x)), d.trade_model, d.trade_year || '', d.trade_vin], [20, 25, 12, 43])}
+    ${row("Dealership's trade-in allowance", b ? '' : money(allow))}${row('Amount owed on the trade-in', b ? '' : money(owe))}
+    ${row('**EQUITY amount** (allowance minus amount owed)', b ? '' : money(eq))}
+    <div style="display:flex;gap:28pt">${check(!b && eq >= 0, '**POSITIVE**', 10)}${check(!b && eq < 0, '**NEGATIVE**', 10)}</div>
+    ${p(LEGAL.equity, 10)}
+    ${gap()}${bar('VEHICLE YOU ARE BUYING')}${row('Cash price of vehicle', m(x, d.price))}${row('Amount financed', m(x, r.amountFinanced))}
+    ${sigs('Buyer', 'Date', 'Co-buyer', 'Date')}${sigs('Dealer', 'Date', 'Printed name', '')}
+    ${boxes(['DEALERSHIP', 'ADDRESS', 'PHONE'], [D.name(x), D.address(x), x.p.phone], [34, 44, 22])}`, footFor(x, 'Trade-in equity disclosure'));
+};
 F.brand_ack = x => {
   const b = x.v.brand || 'rebuilt';
   return form(`${header(x, b === 'rebuilt' ? 'REBUILT VEHICLE DISCLOSURE' : 'TITLE BRAND DISCLOSURE')}
     ${boxes(['BUYER NAME', 'ADDRESS'], [D.buyer(x), D.buyerAddress(x)], [40, 60])}${vehicleBoxes(x)}${boxes(['TITLE BRAND'], [brandName(b)], [1])}
-    ${gap(10)}${p('**' + brandAckText(b) + '**', 14)}
+    ${gap(10)}${p('**' + brandAckText(b, D.buyer(x)) + '**', 14)}
     ${p("**Buyer's acknowledgement:** By signing below, I confirm I read this disclosure before I bought the vehicle.", 14)}
     ${sigs('Buyer signs here (separate signature)', 'Date', 'Co-buyer signs here', 'Date')}${sigs('Dealer representative', 'Date', '', '')}
     ${p('The buyer keeps the signed original. The dealer keeps a copy with the sale records. Texas rule 43 TAC 215.160 requires this signed acknowledgement, in 14-point type or larger, when a dealer sells a vehicle that was formerly titled as salvage.', 9)}`,

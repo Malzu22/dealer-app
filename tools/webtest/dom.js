@@ -65,7 +65,7 @@ const formNames = id => [...new Set($$('input,select,textarea', $(id)).map(i => 
 
 const L = await import(pathToFileURL(path.join(WEB, 'js/logic.js')).href);
 // jsdom doesn't offer form.fieldname the way browsers do.
-for (const k of new Set([...L.VEHICLE_FIELDS, ...L.CUSTOMER_FIELDS, ...L.DEAL_FIELDS, 'pw', 'pw2', 'slug', 'email', 'role']))
+for (const k of new Set([...L.VEHICLE_FIELDS, ...L.CUSTOMER_FIELDS, ...L.DEAL_FIELDS, 'amount', 'late_fee', 'pw', 'pw2', 'slug', 'email', 'role']))
   if (!(k in w.HTMLFormElement.prototype)) Object.defineProperty(w.HTMLFormElement.prototype, k, { get() { return this.elements.namedItem(k) || undefined; } });
 await import(pathToFileURL(path.join(WEB, 'js/app.js')).href);
 await wait();
@@ -219,6 +219,39 @@ await imp(phone({ updated: 2000, price: 4000 })); check(row('vehicles', x => x.m
 await imp({ ...phone({ vin: '2T1BURHE5JC123456', make: 'Toyota', model: 'Corolla', stock: 'A1001' }), customers: [{ id: 1, first: 'Second', last: 'Phone', phone: '2105550166' }], deals: [], notes: [] });
 check(!!row('vehicles', x => x.model === 'Accord') && !!row('vehicles', x => x.model === 'Corolla') && !!row('customers', x => x.first === 'Phone') && !!row('customers', x => x.first === 'Second'), 'a second phone with the same numbers doesn\'t replace the first one\'s records');
 
+// ---------- money received, paperwork check and taxes ----------
+await go('settings'); fill({ license: 'P123', county: 'Bexar', street: '1 Test St', lateFee: '15', lateDays: '10' }, $('#df')); await click('#save'); check(/15 days late/.test(toast()), 'a late fee before 15 days is refused');
+set('lateDays', '15', $('#df')); await click('#save'); await wait(60);
+await go('taxes'); check(/What's due/.test(text($('#main'))) && /Inventory tax for/.test(text($('#main'))) && /Answer the questions/.test(text($('#main'))), 'the Taxes page lists what is due');
+await go('taxes/setup'); const yr = +L.today().slice(0, 4), F1 = 'factor_' + yr;
+set(F1, '2.33', $('#tf')); await click('#ts'); check(/0\.0019/.test(toast()), 'a rate typed as the factor is caught');
+set(F1, '0.002', $('#tf')); fill({ bhph: 'yes', sfPeriod: 'monthly', entity: 'smllc', payroll: 'yes' }, $('#tf')); await click('#ts'); await wait(60);
+check(fsAll()[D()].vit[yr].factor === 0.002 && fsAll()[D()].tax.bhph === true, 'tax setup saves');
+const sold = row('deals', x => x.deal_no === '101'), mon = sold.date.slice(0, 7), page = () => text($('#main'));
+await other(m => { Object.values(m).forEach(x => { if (x.deal_no === '101') Object.assign(x, { vit_type: '', tax_status: '' }); }); }); await go('taxes/vit/' + mon);
+const usd = x => x.toLocaleString('en-US', { style: 'currency', currency: 'USD' }), want = usd(Math.round(sold.price * 0.002 * 100) / 100);
+check(page().includes(want + ' due to the county'), 'inventory tax is the price times the factor: ' + want);
+await click('#tpr'); check(/Form 50-246/.test(text($('.pf-view'))) && /not a filed return/.test(text($('.pf-view'))), 'the month prints with the form name'); await click('#pf-close');
+downloads.length = 0; await click('#tcsv'); check(/VIN/.test(await downloads[0].text()), 'the month saves as a spreadsheet'); downloads.length = 0;
+await click('#main tr[data-deal]'); check(!!$('#df', top()), 'a line in the report opens its deal');
+await click('#money', top()); await wait(60); fill({ amount: '6000', method: 'cash' }, $('#mf')); await click('#madd'); await wait(60);
+fill({ amount: '5000', method: 'cash' }, $('#mf')); await click('#madd'); await wait(60);
+check(rows('payments').length === 2 && rows('payments').every(x => x.deal_id && x.rev && x.by), 'money received is saved on the deal'); check(/Form 8300/.test(toast()), 'more than $10,000 in cash is flagged: ' + toast());
+await click('[data-v]', top()); await wait(60); check(rows('payments').filter(x => x.void && x.void_reason).length === 1 && /1 payment was voided/.test(text(top())), 'a voided payment stays on record with its reason');
+await click('[data-close]', top()); await click('#forms', top()); await click('[data-t=check]', top());
+check(/Buyers Guide/.test(text(top())) && /ePLATE/.test(text(top())) && /not legal advice/.test(text(top())), 'the paperwork check lists what the deal needs');
+await click('[data-close]', top()); await click('[data-close]', top());
+await go('taxes/expenses'); fill({ amount: '500', category: 'rent', vendor: 'Landlord' }, $('#ef')); await click('#ea'); await wait(60); check(rows('expenses').length === 1 && /Landlord/.test(page()), 'an expense is saved');
+const qtr = mon.slice(0, 4) + '-Q' + Math.ceil(+mon.slice(5) / 3), broken = t => /NaN|undefined|Invalid Date|Something went wrong/.test(t);
+for (const p of ['quarter/' + qtr, 'year/' + yr, 'vity/' + (yr + 1), 'sf/' + mon, 'sf/' + qtr, 'vit/nonsense']) {
+  await go('taxes/' + p); check(!broken(page()), 'opens cleanly: ' + p); await click('#tpr'); check(!broken(text($('.pf-view'))), 'prints cleanly: ' + p); await click('#pf-close');
+}
+const past = (yr - 1) + '-06'; await go('taxes/vit/' + past); check(/no sales were made/.test(page()), 'an empty month still says to file');
+await click('#tclose'); await wait(60); check(row('taxperiods', x => x.id === 'vit-' + past)?.closed === true && /Closed/.test(page()), 'a period can be closed');
+await click('#topen'); await wait(60); check(row('taxperiods', x => x.id === 'vit-' + past).closed === false, 'and reopened');
+const asRole = r => other((m, d) => { const k = Object.keys(m).find(x => x.startsWith(d + '/members/')); m[k].role = r; });
+await asRole('sales'); await go('taxes'); check(/for owners and managers/.test(page()) && !$('.nav a[href="#/taxes"]'), 'sales staff do not see taxes'); await asRole('owner');
+
 // ---------- settings, team, sign-out ----------
 await go('settings'); set('name', 'Rush Motors LLC', $('#df')); await other((m, d) => { m[`${d}/customers/zz`] = { first: 'Live', last: 'Update' }; }); check($('#df [name=name]').value === 'Rush Motors LLC', 'live updates don\'t wipe settings being typed');
 answer = false; dialogs = []; await go('deals'); check(dialogs.length === 1 && !!$('#df'), 'leaving unsaved settings asks'); answer = true;
@@ -228,8 +261,8 @@ await other((m, d) => { m[`${d}/members/u2`] = { uid: 'u2', email: 'sam@rush.tes
 const sel = $('[data-role=u2]'); sel.value = 'manager'; sel.dispatchEvent(new w.Event('change')); await wait(); check(fsAll()[D() + '/members/u2'].role === 'manager', 'the owner changes someone\'s role');
 
 // ---------- odd data doesn't break pages ----------
-await other((m, d) => { Object.assign(m, { [`${d}/vehicles/odd1`]: {}, [`${d}/vehicles/odd2`]: { year: 'x', price: 'abc', miles: null, photos: 'nope', acquired: 5, status: 'weird', title: null }, [`${d}/customers/odd`]: { first: 7, follow_up: 3 }, [`${d}/deals/odd`]: { date: 9, stage: 'zzz', customer_id: 'gone', vehicle_id: 'gone' }, [`${d}/approvals/odd`]: { status: 'pending', collection: 'vehicles' } }); });
-for (const p of ['dashboard', 'inventory', 'customers', 'deals', 'forms', 'approvals', 'website', 'team', 'settings', 'nowhere']) { await go(p); if (/Something went wrong/.test(text($('#main')))) check(false, 'page breaks on odd data: ' + p + ' ' + text($('#main'))); }
+await other((m, d) => { Object.assign(m, { [`${d}/vehicles/odd1`]: {}, [`${d}/vehicles/odd2`]: { year: 'x', price: 'abc', miles: null, photos: 'nope', acquired: 5, status: 'weird', title: null }, [`${d}/customers/odd`]: { first: 7, follow_up: 3 }, [`${d}/deals/odd2`]: { stage: 'sold', date: 12, type: 'bhph', price: 'x' }, [`${d}/deals/odd3`]: { stage: 'sold', date: '2026-12-01', type: 'bhph', price: null, vehicle_id: 'odd2' }, [`${d}/payments/odd`]: { deal_id: 'odd3', amount: 'x' }, [`${d}/deals/odd`]: { date: 9, stage: 'zzz', customer_id: 'gone', vehicle_id: 'gone' }, [`${d}/approvals/odd`]: { status: 'pending', collection: 'vehicles' } }); });
+for (const p of ['dashboard', 'inventory', 'customers', 'deals', 'forms', 'approvals', 'website', 'team', 'settings', 'taxes', 'taxes/vit/2026-12', 'taxes/quarter/2026-Q4', 'taxes/year/2026', 'nowhere']) { await go(p); if (/Something went wrong/.test(text($('#main')))) check(false, 'page breaks on odd data: ' + p + ' ' + text($('#main'))); }
 check(true, 'all pages open with empty and odd records');
 for (const id of ['odd1', 'odd2']) { await go('inventory'); await click($$('.seg button').find(b => b.dataset.s === 'all')); await click($$('#main tr.click').find(t => t.dataset.v === id)); check(!!top(), `odd car ${id} opens`); await click('[data-close]', top()); }
 await go('deals'); await click($$('.seg button').find(b => b.dataset.s === '')); await click($$('#main tr.click').find(t => t.dataset.d === 'odd')); check(!!top(), 'odd deal opens'); await click('[data-close]', top());

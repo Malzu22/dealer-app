@@ -16,8 +16,8 @@ export const INSPECTION = { '': 'Not checked', passed: 'Passed', needed: 'Needs 
 export const SOURCE = { '': '—', auction: 'Auction', trade: 'Trade-in', street: 'Bought from a person', dealer: 'From a dealer', other: 'Other' };
 // Texas title and registration lines on a deal: [field, label, counts as a government fee].
 export const FEE_LINES = [['license_fee', 'License fee', true], ['reg_fee', 'Registration fee', true], ['title_fee', 'Certificate of title', true],
-  ['deputy_fee', 'Deputy service fee', true], ['plate_fee', 'Plate transfer fee', true], ['proc_fee', 'Processing and handling', true],
-  ['mobility_fee', 'Mobility fund', true], ['insp_fee', 'State inspection fee', true], ['emissions_fee', 'Emissions fee', true],
+  ['deputy_fee', 'Deputy service fee', true], ['plate_fee', 'License plate fee', true], ['proc_fee', 'Processing and handling', true],
+  ['mobility_fee', 'Mobility fund', true], ['insp_fee', 'Inspection program replacement fee', true], ['emissions_fee', 'Emissions inspection fee', true],
   ['rb_fee', 'Road and bridge fee', true], ['ev_fee', 'EV fee', true], ['lender_fee', 'Lender processing fee', false]];
 export const FEE_KEYS = FEE_LINES.map(f => f[0]);
 export const FREQ = { monthly: 'Monthly', semimonthly: 'Semi-monthly', biweekly: 'Bi-weekly', weekly: 'Weekly' };
@@ -37,7 +37,8 @@ export const DEAL_FIELDS = ['deal_no', 'customer_id', 'cobuyer_id', 'vehicle_id'
   'tax_rate', 'inv_tax_rate', ...FEE_KEYS, 'title_fees', 'service_contract', 'gap', 'other_fees',
   'trade_vin', 'trade_year', 'trade_make', 'trade_model', 'trade_miles', 'trade_allowance', 'trade_payoff', 'trade_desc',
   'cash_down', 'apr', 'target_payment', 'term', 'frequency', 'first_due', 'back_gross', 'amount_financed', 'payment',
-  'total_sale_price', 'title_work', 'title_number', 'title_state', 'title_due', 'title_done', 'notes'];
+  'total_sale_price', 'title_work', 'title_number', 'title_state', 'title_county', 'title_due', 'title_filed', 'title_done',
+  'tax_status', 'vit_type', 'note_sold', 'notes'];
 export const NUMBER_FIELDS = new Set(['year', 'miles', 'cost', 'recon', 'price', 'special_price', 'msrp', 'min_down', 'pack', 'write_down',
   'doc_fee', 'tax_rate', 'inv_tax_rate', ...FEE_KEYS, 'title_fees', 'service_contract', 'gap', 'other_fees',
   'trade_year', 'trade_miles', 'trade_allowance', 'trade_payoff', 'cash_down', 'apr', 'target_payment',
@@ -46,7 +47,7 @@ export const NUMBER_FIELDS = new Set(['year', 'miles', 'cost', 'recon', 'price',
 // Only managers change what a car cost, and only managers change a sold deal (staff can still follow its title).
 // firestore.rules has the same two lists.
 export const COST_FIELDS = ['cost', 'recon', 'pack', 'write_down'];
-export const AFTER_SALE_FIELDS = ['title_work', 'title_number', 'title_state', 'title_due', 'title_done', 'notes'];
+export const AFTER_SALE_FIELDS = ['title_work', 'title_number', 'title_state', 'title_county', 'title_due', 'title_filed', 'title_done', 'notes'];
 
 // Assistants can change anything else directly. These wait for the owner's OK:
 // money on a car, its title, and marking it sold. Every deal change counts as money.

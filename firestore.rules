@@ -69,7 +69,7 @@ service cloud.firestore {
         // Once a deal is sold, sales staff can only follow its title.
         allow update: if member(d) && stamped() && deleteOk(d)
           && (resource.data.get('stage', '') != 'sold' || manager(d)
-              || changed().hasOnly(['title_work', 'title_number', 'title_state', 'title_due', 'title_done', 'notes', 'updated', 'updated_by', 'rev']));
+              || changed().hasOnly(['title_work', 'title_number', 'title_state', 'title_county', 'title_due', 'title_filed', 'title_done', 'notes', 'updated', 'updated_by', 'rev']));
         allow delete: if manager(d);
       }
       match /notes/{id} {
@@ -85,10 +85,15 @@ service cloud.firestore {
         allow update: if manager(d) && stamped();
         allow delete: if manager(d);
       }
+      // What the dealership spends. Managers only: it has wages and rent in it.
+      match /expenses/{id} {
+        allow read: if manager(d);
+        allow create, update: if manager(d) && stamped();
+        allow delete: if manager(d);
+      }
       // Closed tax months, quarters and years.
       match /taxperiods/{id} {
-        allow read: if member(d);
-        allow write: if manager(d);
+        allow read, write: if manager(d);
       }
       match /photos/{id} {
         allow read, create, delete: if member(d);

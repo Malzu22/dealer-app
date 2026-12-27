@@ -1,0 +1,55 @@
+// Prints the whole pack of each kind of deal, and the tax reports, to PDF in a real browser. Made-up people, cars and dealership.
+// Run: node tools/webtest/papers.js  (PDFs and a few pictures go to tools/webtest/shots)
+const { chromium } = require('playwright');
+const fs = require('fs'), path = require('path');
+const WEB = path.join(__dirname, '../../web'), SHOTS = path.join(__dirname, 'shots'), D = 'dealers/TEST';
+fs.mkdirSync(SHOTS, { recursive: true });
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+const m = {}, now = Date.now(), put = (c, id, d) => { m[`${D}/${c}/${id}`] = { updated: now, ...d }; };
+m[D] = { name: 'Example Test Motors LLC', street: '100 Sample Lot Rd', city: 'San Antonio', county: 'Bexar', state: 'TX', zip: '78299', phone: '(210) 555-0100', email: 'office@example.test', license: 'P000000', ownerUid: 'u-google', created: now,
+  docFee: 150, taxRate: 6.25, invTaxRate: 0.194164, lateFee: 15, lateDays: 15, complaints: 'Sales manager, (210) 555-0100', addons: {}, vit: { 2026: { factor: 0.00194164 } }, tax: { bhph: true, sfPeriod: 'monthly', entity: 'smllc' }, sfPermit: '00000000000' };
+m[`${D}/members/u-google`] = { uid: 'u-google', email: 'owner@rush.test', name: 'Test Owner', role: 'owner', dealerId: 'TEST', dealerName: 'Example Test Motors LLC' };
+const car = (id, o) => put('vehicles', id, { stock: id.toUpperCase(), year: 2019, make: 'Honda', model: 'Civic', trim: 'LX', body: 'Sedan', engine: '2.0L 4-cyl Gasoline', color: 'Blue', miles: 61234, cost: 8000, recon: 500, price: 12500, title: 'in_hand', brand: '', warranty: 'as_is', status: 'sold', sold_date: '2026-12-10', acquired: '2026-10-01', ...o });
+const who = (id, o) => put('customers', id, { ctype: 'individual', first: 'Casey', last: 'Sample', phone: '(210) 555-0101', email: 'casey@example.test', street: '200 Test St', city: 'San Antonio', county: 'Bexar', state: 'TX', zip: '78298', dob: '1990-01-01', id_type: 'dl', dl_number: '00000000', dl_state: 'TX', dl_expiry: '2029-01-01', status: 'sold', ...o });
+const fees = { title_fee: 33, reg_fee: 78, plate_fee: 10, insp_fee: 7.5, emissions_fee: 18.5 }, deal = (id, no, o) => put('deals', id, { deal_no: no, date: '2026-12-10', stage: 'sold', salesperson: 'Sam Test', price: 12500, doc_fee: 150, tax_rate: 6.25, inv_tax_rate: 0.194164, ...fees, ...o });
+car('t1', { vin: '19XFC2F59KE000001' }); car('t2', { vin: '19XFC2F59KE000002' }); car('t3', { vin: '19XFC2F59KE000003', year: 2021, price: 18900 }); car('t4', { vin: '19XFC2F59KE000004', year: 2016, price: 9900 }); car('t5', { vin: '19XFC2F59KE000005', price: 7000 }); car('t6', { vin: '19XFC2F59KE000006', brand: 'rebuilt', price: 9000 });
+who('c1'); who('c2', { first: 'Jordan', last: 'Example' }); who('c3', { first: 'Riley', last: 'Cosample' }); who('c4', { ctype: 'business', company: 'Example Wholesale Autos Inc', first: 'Pat', last: 'Buyer' }); who('c5', { first: 'Alex', last: 'Oklatest', city: 'Tulsa', state: 'OK', county: 'Tulsa', zip: '74101', dl_state: 'OK' });
+const trade = { trade_vin: '1HGCM82633A004352', trade_year: 2012, trade_make: 'Toyota', trade_model: 'Corolla', trade_miles: 132000, trade_desc: '2012 Toyota Corolla' };
+deal('d1', '901', { type: 'cash', customer_id: 'c1', vehicle_id: 't1', cash_down: 13614.27 });
+deal('d2', '902', { type: 'cash', customer_id: 'c2', vehicle_id: 't2', ...trade, trade_allowance: 3000 });
+deal('d3', '903', { type: 'finance', lender: 'Example Credit Union', customer_id: 'c2', cobuyer_id: 'c3', vehicle_id: 't3', ...trade, trade_allowance: 3000, trade_payoff: 5200, cash_down: 1500, apr: 11.9, term: 60, frequency: 'monthly', gap: 595, service_contract: 1800, first_due: '2027-01-24' });
+deal('d4', '904', { type: 'bhph', customer_id: 'c1', cobuyer_id: 'c3', vehicle_id: 't4', cash_down: 2000, apr: 17.9, term: 78, frequency: 'biweekly', first_due: '2026-12-24', ...trade, trade_allowance: 1000, tax_status: 'deferred', title_county: 'Bexar' });
+deal('d5', '905', { type: 'wholesale', customer_id: 'c4', vehicle_id: 't5', price: 7000, doc_fee: 0, inv_tax_rate: 0, title_fee: 0, reg_fee: 0, plate_fee: 0, insp_fee: 0, emissions_fee: 0 });
+deal('d6', '906', { type: 'cash', customer_id: 'c5', vehicle_id: 't6', price: 9000, tax_rate: 0, tax_status: 'out_of_state', reg_fee: 0, title_fee: 0, insp_fee: 0, emissions_fee: 0 });
+put('payments', 'p1', { deal_id: 'd4', date: '2026-12-10', amount: 2000, kind: 'down', method: 'cash', at: 1, by: 'Test Owner' }); put('payments', 'p2', { deal_id: 'd4', date: '2026-12-24', amount: 200, kind: 'payment', method: 'card', at: 2, by: 'Test Owner' });
+put('expenses', 'e1', { date: '2026-12-01', category: 'rent', amount: 2500, vendor: 'Sample Landlord', method: 'check' }); put('expenses', 'e2', { date: '2026-12-05', category: 'advertising', amount: 320.55, vendor: 'Sample Ads', method: 'card' });
+
+(async () => {
+  const browser = await chromium.launch(), ctx = await browser.newContext({ viewport: { width: 1360, height: 950 } }), errors = [];
+  await ctx.route('**/*', route => {
+    const u = new URL(route.request().url()); if (u.hostname !== 'dealer.test') return route.abort();
+    if (u.pathname === '/js/firebase-config.js') return route.fulfill({ contentType: 'text/javascript', body: 'export const FIREBASE_CONFIG = null;' });
+    if (u.pathname === '/__/firebase/init.json') return route.fulfill({ contentType: 'application/json', body: '{"projectId":"test"}' });
+    if (u.pathname === '/vendor/firebase.js') return route.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(path.join(__dirname, 'mockfirebase.js')) });
+    let f = path.join(WEB, u.pathname); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(WEB, 'index.html');
+    route.fulfill({ contentType: TYPES[path.extname(f)] || 'application/octet-stream', body: fs.readFileSync(f) });
+  });
+  const page = await ctx.newPage(); page.on('pageerror', e => errors.push(e.message)); page.on('dialog', d => d.accept());
+  await page.goto('https://dealer.test/'); await page.evaluate(s => { localStorage.clear(); localStorage.setItem('mockfs', s); }, JSON.stringify(m)); await page.reload();
+  await page.click('text=Continue with Google'); await page.waitForSelector('.shell');
+  const go = async h => { await page.evaluate(x => { location.hash = '#/' + x; }, h); await page.waitForTimeout(350); };
+  const pdf = async n => { await page.waitForTimeout(400); await page.evaluate(() => Promise.all([...document.querySelectorAll('.pf-view img')].map(i => i.decode().catch(() => {})))); await page.pdf({ path: path.join(SHOTS, n + '.pdf'), preferCSSPageSize: true, printBackground: true }); await page.click('#pf-close'); };
+  for (const [no, name] of [['901', 'cash'], ['902', 'cash-trade'], ['903', 'finance-trade-cobuyer'], ['904', 'inhouse-trade'], ['905', 'wholesale'], ['906', 'rebuilt-out-of-state']]) {
+    await go('deals'); await page.click(`tr:has(td.dno:text-is("#${no}"))`); await page.waitForTimeout(250);
+    if (no === '904') { await page.screenshot({ path: path.join(SHOTS, '20-deal.png') }); await page.click('#money'); await page.waitForTimeout(300); await page.screenshot({ path: path.join(SHOTS, '21-money.png') }); await page.locator('.modal-back').last().locator('[data-close]').click(); }
+    await page.click('#forms'); await page.waitForTimeout(250);
+    if (no === '904') { await page.click('[data-t=check]'); await page.waitForTimeout(200); await page.screenshot({ path: path.join(SHOTS, '22-check.png') }); await page.click('[data-t=packs]'); }
+    await page.click('#go'); await pdf('papers-' + name); await page.locator('.modal-back [data-close]').last().click().catch(() => {}); await page.waitForTimeout(150);
+  }
+  for (const [h, n] of [['taxes/vit/2026-12', 'tax-month-50-246'], ['taxes/sf/2026-12', 'tax-month-14-117'], ['taxes/quarter/2026-Q4', 'tax-quarter'], ['taxes/year/2026', 'tax-year'], ['taxes/vity/2027', 'tax-declaration-50-244']]) {
+    await go(h); await page.screenshot({ path: path.join(SHOTS, '3-' + n + '.png') }); await page.click('#tpr'); await pdf(n);
+  }
+  await go('taxes'); await page.screenshot({ path: path.join(SHOTS, '30-taxes.png') }); await go('dashboard'); await page.screenshot({ path: path.join(SHOTS, '31-dashboard.png') });
+  await page.setViewportSize({ width: 390, height: 844 }); await go('taxes/vit/2026-12'); await page.screenshot({ path: path.join(SHOTS, '32-taxes-phone.png') });
+  await browser.close(); console.log(errors.length ? 'PAGE ERRORS: ' + errors.join(' | ') : 'Papers printed with no page errors'); process.exit(errors.length ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

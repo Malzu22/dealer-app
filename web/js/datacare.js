@@ -23,7 +23,7 @@ const slug = s => String(s || 'dealer').toLowerCase().replace(/[^a-z0-9]+/g, '-'
 async function readRecords(ctx) {
   const out = {};
   for (const col of R.BACKUP_COLS) {
-    const s = await F.getDocs(ctx.dcol(col)).catch(e => { if (col === 'payments') return { docs: [] }; throw e; });
+    const s = await F.getDocs(ctx.dcol(col)).catch(e => { if (['payments', 'expenses', 'taxperiods'].includes(col)) return { docs: [] }; throw e; });
     out[col] = s.docs.map(d => ({ id: d.id, ...d.data() }));
   }
   return out;

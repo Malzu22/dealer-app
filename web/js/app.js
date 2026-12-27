@@ -8,6 +8,9 @@ import * as L from './logic.js';
 import * as FM from './forms.js';
 import * as R from './records.js';
 import { createStore, explain, settle, signOutClean, clearLocal } from './store.js';
+import * as TX from './taxui.js';
+import * as T from './tax.js';
+import * as CP from './compliance.js';
 import * as DC from './datacare.js';
 
 // ---------- tiny helpers ----------
@@ -88,6 +91,7 @@ function logo(ring = '#fff') {
 const ICONS = {
   dashboard: '<path d="M4.5 16.5a7.5 7.5 0 1 1 15 0"/><path d="m12 16.5 3.5-4.5"/><circle cx="12" cy="16.5" r="1.2"/><path d="M3 20h18"/>',
   inventory: '<path d="M5 16.5H3.5V13l2-4.6A2 2 0 0 1 7.3 7.2h9.4a2 2 0 0 1 1.8 1.2l2 4.6v3.5H19"/><path d="M9 16.5h6"/><circle cx="7" cy="16.5" r="2"/><circle cx="17" cy="16.5" r="2"/><path d="M4 12.5h16"/>',
+  taxes: '<path d="M6 3.5h12v17l-2.4-1.6-2.4 1.6-2.4-1.6-2.4 1.6L6 20.5z"/><path d="M9 8h6M9 11.5h6M9 15h3"/>',
   customers: '<circle cx="12" cy="8" r="3.6"/><path d="M5 20a7 7 0 0 1 14 0"/>',
   deals: '<path d="M7 3.5h7l4.5 4.5v12.5H7z"/><path d="M14 3.5V8h4.5"/><path d="M10 12.5h5.5M10 16h3.5"/>',
   forms: '<path d="M7 9V3.5h10V9"/><rect x="3.5" y="9" width="17" height="8" rx="2"/><path d="M7 14h10v6.5H7z"/>',
@@ -358,7 +362,7 @@ for (const ev of ['input', 'change']) root.addEventListener(ev, e => { if (e.tar
 // ---------- page frame ----------
 const PAGES = [
   ['dashboard', 'Dashboard'], ['inventory', 'Inventory'], ['customers', 'Customers', 'crm'], ['deals', 'Deals'],
-  ['forms', 'Forms'], ['approvals', 'Approvals'], ['website', 'Website', 'website'], ['lenders', 'Lenders', 'lenders'], ['credit', 'Credit', 'credit'],
+  ['forms', 'Forms'], ['taxes', 'Taxes'], ['approvals', 'Approvals'], ['website', 'Website', 'website'], ['lenders', 'Lenders', 'lenders'], ['credit', 'Credit', 'credit'],
   ['assistants', 'AI assistants', 'assistants'], ['team', 'Team'], ['settings', 'Settings & add-ons'],
 ];
 let lastRoute = '';
@@ -374,11 +378,11 @@ function render(force) {
   const pending = S.data.approvals.filter(a => a.status === 'pending').length;
   const newLeads = S.data.leads.filter(l => !l.handled).length;
   const filterState = keepFilters();
-  const groups = [['dashboard', 'inventory', 'customers', 'deals', 'forms'], ['approvals', 'lenders', 'credit', 'team'], ['website', 'assistants'], ['settings']];
+  const groups = [['dashboard', 'inventory', 'customers', 'deals', 'forms'], ['taxes', 'approvals', 'lenders', 'credit', 'team'], ['website', 'assistants'], ['settings']];
   const byKey = Object.fromEntries(PAGES.map(p => [p[0], p]));
   const link = k => {
     const p = byKey[k];
-    if (!p || (p[2] && !addon(p[2]))) return '';
+    if (!p || (p[2] && !addon(p[2])) || (k === 'taxes' && !isManager())) return '';
     const n = k === 'approvals' ? pending : k === 'customers' ? newLeads : 0;
     return `<a href="#/${k}" class="${k === page ? 'on' : ''}" ${k === page ? 'aria-current="page"' : ''}>${icon(k)}<span>${p[1]}</span>${n ? `<span class="badge">${n}</span>` : ''}</a>`;
   };
@@ -482,8 +486,12 @@ VIEWS.dashboard = main => {
     ['inventory/attention', 'clock', 'Cars needing attention', k.needsAttention, 'hot'],
     ...(addon('crm') ? [['customers/due', 'phone', 'Follow-ups due', k.followUpsDue, 'hot'], ['customers/lead', 'customers', 'Open leads', k.openLeads, '']] : []),
   ];
+  // Tax dates in the next two weeks, and titles to file this week (or already late).
+  const taxSoon = isManager() ? TX.upcoming(S.dealer).slice(0, 3) : [];
+  const titlesDue = T.titleDeadlines(S.all).filter(t => t.late || t.due <= T.addDays(L.today(), 7));
+  if (titlesDue.length) todo.unshift([isManager() ? 'taxes' : 'deals/sold', 'title', titlesDue.some(t => t.late) ? 'Titles to file, some are late' : 'Titles to file this week', titlesDue.length, 'bad']);
   const needBackup = S.role === 'owner' && R.backupDue(S.dealer, S.all.vehicles.length + S.all.customers.length + S.all.deals.length > 0);
-  const anyTodo = needBackup || todo.some(t => t[3] > 0);
+  const anyTodo = needBackup || taxSoon.length || todo.some(t => t[3] > 0);
   main.innerHTML = `<div class="head mob"><button class="btn menu-btn" aria-label="Menu" onclick="document.getElementById('side').classList.toggle('open')">${icon('menu')}</button><span class="mob-brand">${logo('#1B1E23')}<b>Dealer Desk</b></span></div>
     <section class="cluster" aria-label="Today at ${esc(S.dealer.name)}">
       <div class="cl-intro">
@@ -507,6 +515,7 @@ VIEWS.dashboard = main => {
     <div class="dash">
       <div class="card"><h2>Needs you today</h2>
         <ul class="todo">${todo.map(([href, ic, label, n, tone]) => `<li class="${n ? tone : 'calm'}"><a href="#/${href}"><span class="t-ico">${icon(ic)}</span><span class="t-txt">${label}</span><span class="t-n">${n}</span></a></li>`).join('')}
+          ${taxSoon.map(t => `<li class="hot"><a href="#/taxes"><span class="t-ico">${icon('taxes')}</span><span class="t-txt">${esc(t.title)}, due ${esc(niceDate(t.due))}</span></a></li>`).join('')}
           ${needBackup ? `<li class="hot" id="bkdue"><a href="#/settings"><span class="t-ico">${icon('check')}</span><span class="t-txt">${S.dealer.lastBackup ? 'Last backup was ' + Math.floor((Date.now() - S.dealer.lastBackup) / 864e5) + ' days ago. Save a new one' : 'Save your first backup'}</span></a></li>` : ''}</ul>
         ${anyTodo ? '' : `<div class="allclear">${icon('check')}Nothing waiting. The lot is in good shape.</div>`}
       </div>
@@ -522,6 +531,11 @@ VIEWS.dashboard = main => {
   $$('[data-d]', main).forEach(r => r.onclick = () => dealForm(S.data.deals.find(d => d.id === r.dataset.d)));
   $$('[data-c]', main).forEach(r => r.onclick = () => customerForm(S.data.customers.find(c => c.id === r.dataset.c)));
 };
+
+// ----- taxes -----
+const taxCtx = () => ({ S, dref, dcol, store, toast, ask, modal, field, readForm, busy, head, me, logActivity, saveSettings, redraw: () => { if (location.hash.startsWith('#/taxes')) render(); },
+  openDeal: id => { const d = byId('deals', id); if (d) dealForm(d); } });
+VIEWS.taxes = (main, route) => TX.view(taxCtx(), main, route);
 
 // ----- inventory -----
 VIEWS.inventory = (main, [preset]) => {
@@ -680,6 +694,7 @@ function printDialog(deal) {
   const co = byId('customers', deal.cobuyer_id);
   const x = FM.context({ deal, vehicle: car, customer: cust, cobuyer: co, dealer: S.dealer });
   const tail = deal.deal_no ? ' · Deal #' + deal.deal_no : '';
+  const checks = CP.check({ deal, vehicle: car, customer: cust, cobuyer: co, dealer: S.dealer }), fixes = checks.filter(c => c.state === 'fix').length;
   const packs = FM.packsOf(S.dealer);
   const best = FM.packFor(S.dealer, deal);
   const offered = FM.dealForms(deal, car);
@@ -688,14 +703,19 @@ function printDialog(deal) {
   let tab = 'packs', q = '', cat = '';
   modal(`<h2>Print · ${esc(L.customerName(cust))}${co ? ' and ' + esc(L.customerName(co)) : ''}</h2>
     <p class="muted" style="margin-top:-4px">${esc(L.vehicleName(car))}${tail}. Filled in from the deal, the car, the buyer and your dealership. Signature lines stay blank.</p>
-    <div class="seg" id="ptabs" style="margin-bottom:12px"><button data-t="packs" class="on">Print packs</button><button data-t="lib">Forms library</button></div>
+    <div class="seg" id="ptabs" style="margin-bottom:12px"><button data-t="packs" class="on">Print packs</button><button data-t="lib">Forms library</button><button data-t="check">Paperwork check${fixes ? ` <span class="badge">${fixes}</span>` : ''}</button></div>
     <div id="pbody"></div>
     <div class="actions">${S.role === 'owner' ? '<button class="btn left" id="mkpack" style="display:none">Save as a pack</button>' : ''}<button class="btn" data-close>Close</button><button class="btn primary" id="go">Print</button></div>`, (el, close) => {
     const body = $('#pbody', el);
     const draw = () => {
       $$('#ptabs button', el).forEach(b => b.classList.toggle('on', b.dataset.t === tab));
       if ($('#mkpack', el)) $('#mkpack', el).style.display = tab !== 'lib' || picked.length < 2 ? 'none' : '';
-      if (tab === 'packs') {
+      $('#go', el).style.display = tab === 'check' ? 'none' : '';
+      if (tab === 'check') {
+        const inPack = new Set(packs.filter(pk => packOn.has(pk.id)).flatMap(pk => FM.packItems(pk.items, x))), has = id => inPack.has(id) || (id === 'buyers_guide' && inPack.has('buyers_guide_dd'));
+        const tag = c => c.state === 'fix' ? '<span class="pill missing">Fix</span>' : c.state === 'ok' ? '<span class="pill sold">Done</span>' : c.state === 'todo' ? '<span class="pill">To do</span>' : has(c.id) ? '<span class="pill sold">In the pack</span>' : '<span class="pill pending">Not in the pack</span>';
+        body.innerHTML = `<p class="muted">What a Texas deal like this usually needs. Read from the state and federal rules on December 27, 2026. It's a checklist, not legal advice.</p>` + ['Fix first', 'Prints from Dealer Desk', 'Done outside Dealer Desk'].map(g => { const l = checks.filter(c => c.group === g); return l.length ? `<div class="pcat">${g}</div>${l.map(c => `<div class="prow"><div style="flex:1"><b>${esc(c.title)}</b><div class="muted" style="font-size:13px">${esc(c.note)}${c.rule ? ` <span style="white-space:nowrap">(${esc(c.rule)})</span>` : ''}</div></div>${tag(c)}</div>`).join('')}` : ''; }).join('');
+      } else if (tab === 'packs') {
         body.innerHTML = `<div class="plist">${packs.map(pk => {
           const items = FM.packItems(pk.items, x);
           return `<div class="prow"><label class="check"><input type="checkbox" data-pk="${esc(pk.id)}" ${packOn.has(pk.id) ? 'checked' : ''}><div><b>${esc(pk.name)}</b><span>${items.length} forms${pk.lender ? ' · ' + esc(pk.lender) : ''}</span></div></label>
@@ -1036,7 +1056,7 @@ VIEWS.deals = (main, [preset]) => {
 };
 
 // Texas fee lines a new deal starts with, unless the dealership set its own in Settings.
-const TX_FEES = { title_fee: 33, reg_fee: 78, plate_fee: 5, insp_fee: 7.5 };
+const TX_FEES = { title_fee: 33, reg_fee: 78, plate_fee: 10, insp_fee: 7.5 };
 const feeDefaults = () => ({ ...Object.fromEntries(L.FEE_KEYS.map(k => [k, 0])), ...(S.dealer.fees || TX_FEES) });
 function dealForm(d = null, preset = {}) {
   const x = d || { type: 'cash', stage: 'pending', date: L.today(), frequency: 'monthly', term: 24, apr: 18,
@@ -1059,6 +1079,7 @@ function dealForm(d = null, preset = {}) {
       ${field('price', 'Selling price', x.price, { type: 'number' })}${field('doc_fee', 'Doc fee', x.doc_fee, { type: 'number' })}
       ${field('tax_rate', 'Sales tax %', x.tax_rate, { type: 'number' })}${field('inv_tax_rate', 'Inventory tax (VIT) %', x.inv_tax_rate, { type: 'number' })}
       <details class="f wide fees"><summary>Title, registration and state fees <b id="feesum"></b></summary><div class="form">${feeFields}</div></details>
+      ${field('tax_status', 'Sales tax is', x.tax_status || '', { options: T.TAX_STATUS })}${field('vit_type', 'Inventory tax type', x.vit_type || '', { options: { '': 'Work it out from the deal', ...T.VIT_TYPES } })}
       <input type="hidden" name="title_fees" value="${esc(x.title_fees ?? '')}">
       ${field('service_contract', 'Service contract', x.service_contract, { type: 'number' })}${field('gap', 'GAP', x.gap, { type: 'number' })}
       ${field('other_fees', 'Other fees', x.other_fees, { type: 'number' })}${field('cash_down', 'Cash down', x.cash_down, { type: 'number' })}
@@ -1074,12 +1095,13 @@ function dealForm(d = null, preset = {}) {
       ${field('frequency', 'Pay schedule', x.frequency, { options: L.FREQ })}${field('target_payment', 'Or pick a payment', x.target_payment, { type: 'number' })}
       ${field('first_due', 'First payment due', x.first_due, { type: 'date' })}${field('back_gross', 'Back-end gross (reserve, products)', x.back_gross, { type: 'number' })}</div>
       <details class="f wide fees" ${x.title_work ? 'open' : ''}><summary>After the sale: title</summary><div class="form">
-        ${field('title_work', 'Title status', x.title_work || '', { options: L.TITLE_WORK })}${field('title_number', 'Title #', x.title_number)}${field('title_state', 'Title state', x.title_state || 'TX')}
-        ${field('title_due', 'File title by', x.title_due, { type: 'date' })}${field('title_done', 'Title issued on', x.title_done, { type: 'date' })}</div></details>
+        ${field('title_work', 'Title status', x.title_work || '', { options: L.TITLE_WORK })}${field('title_number', 'Title #', x.title_number)}${field('title_state', 'Title state', x.title_state || 'TX')}${field('title_county', 'County it is filed in', x.title_county)}
+        ${field('title_due', 'File title by', x.title_due, { type: 'date' })}${field('title_filed', 'Filed with the county on', x.title_filed, { type: 'date' })}${field('title_done', 'Title issued on', x.title_done, { type: 'date' })}${field('note_sold', 'In-house contract sold on', x.note_sold, { type: 'date' })}</div></details>
       ${field('notes', 'Notes', x.notes, { type: 'textarea', wide: true })}
     </form><div class="sum" id="sum"></div></div>
     <div class="actions">${d && isManager() ? '<button class="btn danger left" id="del">Delete</button>' : ''}
       ${d && addon('lenders') && L.isFinanced(x.type) ? '<button class="btn" id="credit">Credit application</button>' : ''}
+      ${d ? '<button class="btn" id="money">Money received</button>' : ''}
       <button class="btn" id="forms">${icon('forms')} Print</button>
       <button class="btn" data-close>Cancel</button><button class="btn primary" id="save">Save deal</button></div>`, (el, close) => {
 
@@ -1129,7 +1151,7 @@ function dealForm(d = null, preset = {}) {
         L.FEE_KEYS.forEach(k => { f[k].value = ws ? 0 : def[k] || ''; });
       }
       if (n === 'stage' && ['sold', 'needs_financing', 'in_transit'].includes(e.target.value) && !f.title_due.value) {
-        const t = new Date((f.date.value || L.today()) + 'T12:00:00'); t.setDate(t.getDate() + 30); f.title_due.value = t.toISOString().slice(0, 10);
+        const t = new Date((f.date.value || L.today()) + 'T12:00:00'); t.setDate(t.getDate() + (f.type.value === 'bhph' ? 45 : 30)); f.title_due.value = t.toISOString().slice(0, 10);
       }
       calc();
     };
@@ -1178,6 +1200,7 @@ function dealForm(d = null, preset = {}) {
       if (!ask(`Delete deal #${d.deal_no || ''}${d.stage === 'sold' ? ', which is marked sold' : ''}?${car && d.stage !== 'cancelled' ? ` ${L.vehicleName(car)} goes back to available.` : ''} You can bring the deal back from Settings, Recently deleted.`)) return;
       await store.remove('deals', d.id); await store.afterDeal(d, null); close(); toast('Deal deleted');
     }, 'delete it');
+    $('#money', el)?.addEventListener('click', () => TX.moneyDialog(taxCtx(), { ...d, ...collect() }));
     $('#credit', el)?.addEventListener('click', () => creditApp({ ...(d || {}), ...readForm(f) }));
     $('#forms', el).onclick = () => {
       const v = readForm(f);
@@ -1514,9 +1537,10 @@ VIEWS.settings = main => {
       ${field('attentionDays', 'Flag cars after this many days', d.attentionDays, { type: 'number' })}
       ${field('idleMinutes', 'Sign out when not used for', String(d.idleMinutes || 0), { options: { 0: 'Never', 15: '15 minutes', 30: '30 minutes', 60: '1 hour', 240: '4 hours', 480: '8 hours' } })}
       <div class="f wide" style="margin-top:6px"><b>On your forms</b> <span class="muted" style="font-size:12px">These print on the bill of sale, Buyers Guide, contract and other forms.</span></div>
-      ${field('license', 'Dealer license (GDN)', d.license)}${field('email', 'Email', d.email, { type: 'email' })}
+      ${field('license', 'Dealer license (GDN)', d.license)}${field('county', 'County', d.county)}${field('email', 'Email', d.email, { type: 'email' })}
       ${field('complaints', 'Complaints after sale go to (Buyers Guide)', d.complaints, { wide: true })}
-      ${field('lateFee', 'BHPH late charge ($)', d.lateFee, { type: 'number' })}${field('lateDays', 'Late after this many days', d.lateDays, { type: 'number' })}
+      ${field('lateFee', 'BHPH late charge ($)', d.lateFee, { type: 'number' })}${field('lateDays', 'Late after this many days (Texas: 15 or more)', d.lateDays, { type: 'number' })}
+      ${field('occc', 'OCCC license, if you finance in-house', d.occc)}${field('contractOk', 'In-house contract wording', d.contractOk ? 'yes' : 'no', { options: { no: 'Not cleared by an attorney yet', yes: 'Cleared by our attorney and filed with OCCC' } })}
       ${field('serviceContracts', 'You sell service contracts', d.serviceContracts ? 'yes' : 'no', { options: { no: 'No', yes: 'Yes (ticks the box on the Buyers Guide)' } })}
     </form><div class="actions"><button class="btn primary" id="save" ${own ? '' : 'disabled'}>Save</button></div></div>
     <div class="card"><h2>Title and state fees on new deals</h2><p class="muted">Every new deal starts with these. Change them on a deal when the county charges something different.</p>
@@ -1539,7 +1563,8 @@ VIEWS.settings = main => {
     const v = readForm($('#df'));
     if (!v.name.trim()) return toast('Give the dealership a name');
     if ([v.docFee, v.taxRate, v.invTaxRate, v.lateFee, v.lateDays, v.attentionDays].some(n => +n < 0) || +v.taxRate > 20 || +v.invTaxRate > 20) return toast('Check the numbers: fees can\'t be negative and tax is a percent');
-    await saveSettings({ idleMinutes: +v.idleMinutes || 0, name: v.name.trim(), phone: v.phone, street: v.street, city: v.city, state: v.state, zip: v.zip,
+    if (+v.lateFee > 0 && +v.lateDays < 15) return toast('Texas allows a late charge only after a payment is 15 days late. Set 15 or more.', 6000);
+    await saveSettings({ county: v.county.trim(), occc: v.occc.trim(), contractOk: v.contractOk === 'yes', idleMinutes: +v.idleMinutes || 0, name: v.name.trim(), phone: v.phone, street: v.street, city: v.city, state: v.state, zip: v.zip,
       docFee: +v.docFee || 0, taxRate: +v.taxRate || 0, invTaxRate: +v.invTaxRate || 0, attentionDays: +v.attentionDays || 60,
       license: v.license.trim(), email: v.email.trim(), complaints: v.complaints.trim(), lateFee: +v.lateFee || 0, lateDays: +v.lateDays || 0,
       serviceContracts: v.serviceContracts === 'yes' });

@@ -35,6 +35,9 @@ jobs:
       - name: Real browser click-through
         if: always()
         run: cd tools/webtest && npm run browser
+      - name: Print every kind of deal and the tax reports
+        if: always()
+        run: cd tools/webtest && node papers.js
       - name: Show website pictures in the log
         if: always()
         run: |

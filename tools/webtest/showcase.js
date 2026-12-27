@@ -28,10 +28,10 @@ const month = iso(0).slice(0, 8);
 function seed() {
   const m = {};
   const D = 'dealers/RUSH';
-  m[D] = { name: 'Rush Motors', phone: '(210) 555-0144', street: '5515 San Pedro Ave', city: 'San Antonio', state: 'TX', zip: '78212', ownerUid: 'u-google', created: Date.now(),
+  m[D] = { name: 'Rush Motors', phone: '(210) 555-0144', street: '100 Sample Lot Rd', city: 'San Antonio', state: 'TX', zip: '78299', ownerUid: 'u-google', created: Date.now(),
     attentionDays: 60, docFee: 150, taxRate: 6.25, addons: { crm: true, website: true, assistants: true, lenders: true, credit: true }, slug: 'rush-motors', siteEnabled: true,
     tagline: 'Hand-picked Minis and everyday cars, priced to drive home today.', hours: 'Mon–Sat 10am–7pm', about: '' };
-  m[D + '/members/u-google'] = { uid: 'u-google', email: 'owner@rush.test', name: 'Mohammed Al-Zubaidi', role: 'owner', dealerId: 'RUSH', dealerName: 'Rush Motors' };
+  m[D + '/members/u-google'] = { uid: 'u-google', email: 'owner@rush.test', name: 'Test Owner', role: 'owner', dealerId: 'RUSH', dealerName: 'Rush Motors' };
   const cars = [
     ['v1', '1001', 2019, 'Mini', 'Cooper S', 'Hardtop', 'British Racing Green', 41210, 11000, 650, 15900, 12, 'available', 'in_hand', '#1f4d35', '#dfe6ec', '#b9c4ce'],
     ['v2', '1002', 2018, 'Mini', 'Countryman', 'ALL4', 'Island Blue', 58400, 12400, 900, 17450, 25, 'available', 'in_hand', '#2f5f8f', '#e5e2dc', '#c4beb4'],
@@ -51,7 +51,7 @@ function seed() {
     if (status !== 'sold') m[`sites/rush-motors/cars/${id}`] = { stock, year, make, model, trim, color, miles, price, status, warranty: 'as_is', photos: [pic], cover: pic, updated: Date.now() - age * 1000, body: '', engine: '' };
   }
   m['dealers/RUSH/vehicles/v1'].vin = 'WMWXP7C55K2A12345';
-  m['sites/rush-motors'] = { dealerId: 'RUSH', enabled: true, name: 'Rush Motors', phone: '(210) 555-0144', street: '5515 San Pedro Ave', city: 'San Antonio', state: 'TX', zip: '78212',
+  m['sites/rush-motors'] = { dealerId: 'RUSH', enabled: true, name: 'Rush Motors', phone: '(210) 555-0144', street: '100 Sample Lot Rd', city: 'San Antonio', state: 'TX', zip: '78299',
     tagline: 'Hand-picked Minis and everyday cars, priced to drive home today.', hours: 'Mon–Sat 10am–7pm', about: '', prequalUrl: 'https://example.com/prequal' };
   const people = [['c1', 'Ana', 'Lopez', 'sold'], ['c2', 'Marcus', 'Reed', 'sold'], ['c3', 'Layla', 'Haddad', 'sold'], ['c4', 'Jorge', 'Salinas', 'active'], ['c5', 'Brittany', 'Cole', 'active'],
     ['c6', 'Omar', 'Khalil', 'lead'], ['c7', 'Sofia', 'Garza', 'lead'], ['c8', 'Derek', 'Nguyen', 'lead']];
@@ -98,7 +98,7 @@ function seed() {
       localStorage.setItem('mockfs', JSON.stringify(data));
       if (user) localStorage.setItem('mockuser', JSON.stringify(user));
       localStorage.setItem('dd.dealer', 'RUSH');
-    }, [seed(), signedIn ? { uid: 'u-google', email: 'owner@rush.test', displayName: 'Mohammed Al-Zubaidi' } : null]);
+    }, [seed(), signedIn ? { uid: 'u-google', email: 'owner@rush.test', displayName: 'Test Owner' } : null]);
     await page.goto('https://dealer.test/' + (url || ''));
     await page.reload();
     await page.waitForTimeout(1000);

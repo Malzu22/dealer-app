@@ -82,6 +82,12 @@ await ok('sales follows the title on a sold deal', updateDoc(d(sal, 'dealers/A/d
 await ok('manager changes a sold deal', updateDoc(d(man, 'dealers/A/deals/d2'), st({ price: 80 })));
 await no('sales changes a payment', updateDoc(d(sal, 'dealers/A/payments/p1'), st({ amount: 1 })));
 await ok('manager corrects a payment', updateDoc(d(man, 'dealers/A/payments/p1'), st({ amount: 6 })));
+await ok('manager adds an expense', setDoc(d(man, 'dealers/A/expenses/e1'), st({ amount: 5 })));
+await no('sales reads expenses', getDoc(d(sal, 'dealers/A/expenses/e1')));
+await no('sales adds an expense', setDoc(d(sal, 'dealers/A/expenses/e2'), st({ amount: 5 })));
+await no('another owner reads expenses', getDoc(d(own2, 'dealers/A/expenses/e1')));
+await no('sales reads closed tax periods', getDoc(d(sal, 'dealers/A/taxperiods/2026-11')));
+await ok('manager reads closed tax periods', getDoc(d(man, 'dealers/A/taxperiods/2026-11')));
 await no('sales closes a tax period', setDoc(d(sal, 'dealers/A/taxperiods/2026-12'), { closed: 1 }));
 await ok('manager closes a tax period', setDoc(d(man, 'dealers/A/taxperiods/2026-12'), { closed: 1 }));
 await ok('200 records in one batch', (() => { const b = writeBatch(own); for (let i = 0; i < 200; i++) b.set(d(own, `dealers/A/customers/b${i}`), st({ first: 'B' + i })); return b.commit(); })());
