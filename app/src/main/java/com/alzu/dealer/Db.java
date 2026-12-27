@@ -784,14 +784,9 @@ final class Db extends SQLiteOpenHelper {
 
     /** Sale price minus cost and recon, for deals sold on or after the date. */
     double frontGrossSince(String date) {
-        Cursor c = getReadableDatabase().rawQuery(
-                "SELECT SUM(d.price - IFNULL(v.cost,0) - IFNULL(v.recon,0)) FROM deals d LEFT JOIN vehicles v ON v.id=d.vehicle_id WHERE IFNULL(d.deleted,0)=0 AND d.stage='sold' AND d.date>=?",
-                new String[]{date});
-        try {
-            return c.moveToFirst() ? c.getDouble(0) : 0;
-        } finally {
-            c.close();
-        }
+        double sum = 0; // the same front gross each deal shows
+        for (Deal d : deals("IFNULL(deleted,0)=0 AND stage='sold' AND date>=?", new String[]{date})) sum += Finance.front(d.price, d.docFee, vehicle(d.vehicleId));
+        return sum;
     }
 
     /** Saves just the photo list, so photos stick even before the rest of the form is saved. */

@@ -294,7 +294,7 @@ F.bill_of_sale = x => {
   const trade = +d.trade_allowance || 0, payoff = +d.trade_payoff || 0;
   let rows = line('Cash price of vehicle', m(x, d.price));
   if (+d.doc_fee > 0) rows += line('Documentary fee', money(d.doc_fee));
-  rows += line(L.TAX_EXEMPT.includes(d.tax_status) ? `Sales tax (exempt: ${d.tax_status === 'resale' ? 'resale, Form 14-313' : 'leaving Texas, Form 14-312'})` : `Sales tax (${num(d.tax_rate)}% of ${money(Math.max(0, (+d.price || 0) - trade))}${trade ? ', price less trade-in' : ''})`, m(x, r.salesTax));
+  rows += line(d.type === 'wholesale' || L.TAX_EXEMPT.includes(d.tax_status) ? `Sales tax (exempt: ${d.type === 'wholesale' || d.tax_status === 'resale' ? 'resale, Form 14-313' : 'leaving Texas, Form 14-312'})` : `Sales tax (${num(d.tax_rate)}% of ${money(Math.max(0, (+d.price || 0) - trade))}${trade ? ', price less trade-in' : ''})`, m(x, r.salesTax));
   if (r.inventoryTax > 0) rows += line(`Dealer's inventory tax (${+(+d.inv_tax_rate).toFixed(4)}%)`, money(r.inventoryTax));
   const lines = L.FEE_LINES.filter(([k, , gov]) => gov && +d[k] > 0);
   if (lines.length) lines.forEach(([k, label]) => { rows += line(label, money(d[k])); });
@@ -677,7 +677,7 @@ function values(x) {
     vin: x.v.vin, year: D.year(x), make: x.v.make, model: x.v.model, body: x.v.body, color: x.v.color,
     miles_plain: +x.v.miles > 0 ? String(Math.round(x.v.miles)) : '',
     buyer_name: D.buyer(x), buyer_street: c.street, buyer_city_line: cityCounty(c), buyer_address: D.buyerAddress(x), buyer_county: c.county,
-    buyer_phone: c.phone, buyer_email: c.email, id_number: c.ctype === 'business' ? c.ein || '' : c.dl_number, dl_state: !c.id_type || c.id_type === 'dl' ? c.dl_state : '', passport_from: c.id_type === 'passport' ? c.dl_state : '',
+    buyer_phone: c.phone, buyer_email: c.email, id_number: c.ctype === 'business' ? c.ein || '' : c.dl_number, dl_state: c.ctype !== 'business' && (!c.id_type || c.id_type === 'dl') ? c.dl_state : '', passport_from: c.id_type === 'passport' ? c.dl_state : '',
     cobuyer_name: D.cobuyer(x), cobuyer_street: co.street, cobuyer_city_line: x.co ? cityCounty(co) : '', cobuyer_date: x.co ? MONTH_DAY(d.date) : '',
     dealer_name: D.name(x), dealer_street: pdl.street, dealer_city_line: cityCounty(pdl), dealer_address: D.address(x),
     dealer_city_state: [pdl.city, pdl.state].filter(Boolean).join(', '), dealer_license: pdl.license, dealer_phone: pdl.phone, dealer_email: pdl.email,
