@@ -2,7 +2,7 @@
 // filled from the deal, the car, the buyer and the dealership settings. Each form prints on
 // letter paper from the browser (Print or Save as PDF). Signature lines stay blank.
 import * as L from './logic.js';
-import { odometerNeeded } from './compliance.js';
+import { odometerNeeded, firstDueDate } from './compliance.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = n => (Number(n) || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
@@ -92,12 +92,19 @@ export const catOf = k => CATS[CAT_OF[k]] || 'Other';
 export const formName = k => OFFICIAL[k]?.short || FORMS[k]?.[0] || LINKS[k]?.[0] || 'Form';
 export const formNote = k => OFFICIAL[k] ? 'Official form, filled in' : FORMS[k]?.[1] || '';
 /** Forms that need a co-buyer, a trade-in or a saved deal print only when the deal has one. */
-const NEEDS = { odometer: 'miles', odometer_trade: 'tradeMiles', trade_equity: 'tradeFin', tx_poa_co: 'cobuyer', tx_poa_trade: 'trade', tx_vtn_trade: 'trade', trade_payoff: 'payoff',
-  contract: 'deal', schedule: 'deal', brand_ack: 'brand', tx_rebuilt: 'brand' };
-export const hasTrade = d => !!d && (!empty(d.trade_desc) || !empty(d.trade_vin) || +d.trade_allowance > 0);
+const NEEDS = { odometer: 'miles', odometer_trade: 'tradeMiles', trade_equity: 'tradeFin', tx_poa_co: 'cobuyer', tx_poa_trade: 'tradeOld', tx_repo: 'repo', tx_130u: 'texas', brand_sign: 'rebuilt', optional_products: 'any', tx_vtn_trade: 'trade', trade_payoff: 'payoff',
+  contract: 'bhph', schedule: 'bhph', brand_ack: 'brand', tx_rebuilt: 'brand' };
+export const tradeName = d => [+d.trade_year || '', d.trade_make, d.trade_model].filter(Boolean).join(' ') || d.trade_desc || 'Trade-in';
+export const hasTrade = d => !!d && ((!empty(d.trade_desc) && String(d.trade_desc) !== '0') || !empty(d.trade_vin) || +d.trade_allowance > 0 || +d.trade_year > 0 || !empty(d.trade_make));
 function applies(k, x) {
   const n = NEEDS[k];
-  if (!n || x.blank) return n !== 'deal' || !x.blank;
+  if (!n || x.blank) return !['deal', 'bhph'].includes(n) || !x.blank;
+  if (n === 'any') return true;
+  if (n === 'bhph') return x.d?.type === 'bhph';
+  if (n === 'repo') return x.v.source === 'repo';
+  if (n === 'rebuilt') return x.v.brand === 'rebuilt';
+  // A buyer taking the car out of Texas, or another dealer, doesn't title it here.
+  if (n === 'texas') return !x.d || (x.d.type !== 'wholesale' && x.d.tax_status !== 'out_of_state');
   if (n === 'cobuyer') return !!x.co;
   if (n === 'trade') return hasTrade(x.d);
   if (n === 'payoff') return +x.d?.trade_payoff > 0;
@@ -105,6 +112,8 @@ function applies(k, x) {
   const sale = +(x.d?.date || L.today()).slice(0, 4);
   if (n === 'miles') return odometerNeeded(x.v.year, sale);
   if (n === 'tradeMiles') return hasTrade(x.d) && odometerNeeded(x.d.trade_year, sale);
+  // The plain VTR-271 can't assign a title that needs an odometer statement (2011 and newer).
+  if (n === 'tradeOld') return hasTrade(x.d) && +x.d.trade_year > 0 && !odometerNeeded(x.d.trade_year, sale);
   if (n === 'tradeFin') return hasTrade(x.d) && L.isFinanced(x.d.type);
   if (n === 'deal') return !!x.d;
   if (n === 'brand') return !!x.v.brand;
@@ -138,6 +147,12 @@ export function packItems(items, x) {
   const d = x.d;
   if (hasTrade(d) && l.includes('odometer') && !l.includes('odometer_trade')) l.splice(l.indexOf('odometer') + 1, 0, 'odometer_trade');
   if (!x.blank && x.v.brand && !l.includes('brand_ack')) { const at = l.indexOf('bill_of_sale'); l.splice(at < 0 ? Math.min(1, l.length) : at + 1, 0, 'brand_ack'); }
+  // Papers this deal can't go without, added at the end when the pack doesn't have them.
+  if (d && !x.blank) {
+    const fin = L.isFinanced(d.type), ws = d.type === 'wholesale';
+    const must = [!ws && !l.includes('buyers_guide_dd') && 'buyers_guide', 'bill_of_sale', !ws && 'odometer', !ws && 'tx_130u', fin && 'credit_app', d.type === 'bhph' && 'contract', fin && 'privacy', (+d.gap > 0 || +d.service_contract > 0) && 'optional_products', hasTrade(d) && 'odometer_trade', +d.trade_payoff > 0 && 'trade_payoff'];
+    for (const k of must) if (k && !l.includes(k)) k === 'bill_of_sale' ? l.unshift(k) : l.push(k);
+  }
   if (hasTrade(d) && L.isFinanced(d.type) && !l.includes('trade_equity')) { const at = l.indexOf('contract'); l.splice(at < 0 ? l.length : at, 0, 'trade_equity'); }
   if (!x.blank && d && l.includes('receipt') && receiptAmount(x) <= 0) l.splice(l.indexOf('receipt'), 1);
   return l.filter(k => applies(k, x));
@@ -163,7 +178,7 @@ const D = {
   buyer: x => x.c.ctype === 'business' && x.c.company ? x.c.company : [x.c.first, x.c.middle, x.c.last].filter(Boolean).join(' '),
   cobuyer: x => x.co ? (x.co.ctype === 'business' && x.co.company ? x.co.company : [x.co.first, x.co.middle, x.co.last].filter(Boolean).join(' ')) : '',
   cobuyerAddress: x => x.co ? [x.co.street, cityLine(x.co.city, x.co.state, x.co.zip)].filter(Boolean).join(', ') : '',
-  trade: x => { const d = x.d || {}; return d.trade_desc || [d.trade_year || '', d.trade_make, d.trade_model].filter(Boolean).join(' '); },
+  trade: x => { const d = x.d || {}; return (String(d.trade_desc) !== '0' && d.trade_desc) || [+d.trade_year || '', d.trade_make, d.trade_model].filter(Boolean).join(' '); },
   buyerAddress: x => [x.c.street, cityLine(x.c.city, x.c.state, x.c.zip)].filter(Boolean).join(', '),
   dealNo: x => x.d?.deal_no || '',
   date: x => x.d ? nice(x.d.date) : (x.blank ? '' : nice(L.today())),
@@ -171,7 +186,7 @@ const D = {
   year: x => +x.v.year > 0 ? String(x.v.year) : '',
   car: x => [D.year(x), x.v.make, x.v.model].filter(Boolean).join(' '),
   freq: x => (L.FREQ[x.d?.frequency] || '').toLowerCase(),
-  firstDue: x => x.d?.first_due || addDays(x.d?.date || L.today(), 30),
+  firstDue: x => x.d?.first_due || firstDueDate(x.d?.date || L.today(), x.d?.frequency),
   dl: x => [x.c.dl_number, x.c.dl_state].filter(Boolean).join(' / '),
 };
 function cityLine(city, state, zip) {
@@ -279,8 +294,7 @@ F.bill_of_sale = x => {
   const trade = +d.trade_allowance || 0, payoff = +d.trade_payoff || 0;
   let rows = line('Cash price of vehicle', m(x, d.price));
   if (+d.doc_fee > 0) rows += line('Documentary fee', money(d.doc_fee));
-  if (trade > 0) rows += line('Less trade-in allowance (for tax)', money(-trade));
-  rows += line(`Sales tax (${num(d.tax_rate)}% of ${money(Math.max(0, (+d.price || 0) - trade))})`, m(x, r.salesTax));
+  rows += line(L.TAX_EXEMPT.includes(d.tax_status) ? `Sales tax (exempt: ${d.tax_status === 'resale' ? 'resale, Form 14-313' : 'leaving Texas, Form 14-312'})` : `Sales tax (${num(d.tax_rate)}% of ${money(Math.max(0, (+d.price || 0) - trade))}${trade ? ', price less trade-in' : ''})`, m(x, r.salesTax));
   if (r.inventoryTax > 0) rows += line(`Dealer's inventory tax (${+(+d.inv_tax_rate).toFixed(4)}%)`, money(r.inventoryTax));
   const lines = L.FEE_LINES.filter(([k, , gov]) => gov && +d[k] > 0);
   if (lines.length) lines.forEach(([k, label]) => { rows += line(label, money(d[k])); });
@@ -302,7 +316,7 @@ F.bill_of_sale = x => {
     ${boxes(['CO-BUYER NAME', 'CO-BUYER ADDRESS'], [D.cobuyer(x), D.cobuyerAddress(x)], [45, 55])}
     ${gap()}${bar('VEHICLE')}${vehicleBoxes(x)}
     ${x.v.brand ? boxes(['TITLE BRAND'], [brandName(x.v.brand)], [1]) : ''}
-    ${!empty(d.trade_desc) || trade > 0 ? gap() + bar('TRADE-IN') + boxes(['TRADE-IN (YEAR, MAKE, MODEL)', 'ALLOWANCE', 'PAYOFF'], [D.trade(x), money(trade), money(payoff)], [56, 22, 22]) + (d.trade_vin ? boxes(['TRADE-IN VIN', 'TRADE-IN MILES'], [d.trade_vin, +d.trade_miles > 0 ? Number(d.trade_miles).toLocaleString('en-US') : ''], [70, 30]) : '') : ''}
+    ${hasTrade(d) ? gap() + bar('TRADE-IN') + boxes(['TRADE-IN (YEAR, MAKE, MODEL)', 'ALLOWANCE', 'PAYOFF'], [D.trade(x), money(trade), money(payoff)], [56, 22, 22]) + (d.trade_vin ? boxes(['TRADE-IN VIN', 'TRADE-IN MILES'], [d.trade_vin, +d.trade_miles > 0 ? Number(d.trade_miles).toLocaleString('en-US') : ''], [70, 30]) : '') : ''}
     ${gap()}${bar('PRICE AND PAYMENT')}${rows}${gap(8)}
     ${+d.doc_fee > 0 ? p('**' + LEGAL.docFee + '**', 9) : ''}
     ${p(warrantyLine(x), 9)}
@@ -313,7 +327,7 @@ F.bill_of_sale = x => {
 
 F.odometer = (x, trade = false) => {
   const miles = trade ? (+x.d?.trade_miles > 0 ? Number(x.d.trade_miles).toLocaleString('en-US') : '') : D.miles(x);
-  const dealer = [D.name(x), D.address(x)], buyer = [D.buyer(x), D.buyerAddress(x)];
+  const dealer = [D.name(x), D.address(x)], buyer = [[D.buyer(x), D.cobuyer(x)].filter(Boolean).join(' and '), D.buyerAddress(x)];
   return form(`<div class="pf-big">${trade ? 'ODOMETER DISCLOSURE STATEMENT · TRADE-IN' : 'ODOMETER DISCLOSURE STATEMENT'}</div>
     ${p('Federal law (and State law, if applicable) requires that you state the mileage upon transfer of ownership. Failure to complete or providing a false statement may result in fines and/or imprisonment.', 10)}
     ${p(`I, **${(trade ? D.buyer(x) : D.name(x)) || '______________________________'}** (transferor's name, print), state that the odometer now reads **${miles || '________'}** (no tenths) miles and to the best of my knowledge that it reflects the actual mileage of the vehicle described below, unless one of the following statements is checked.`, 10.5)}
@@ -322,7 +336,7 @@ F.odometer = (x, trade = false) => {
     ${gap()}${bar(trade ? 'VEHICLE TRADED IN' : 'VEHICLE')}
     ${trade ? boxes(['YEAR, MAKE, MODEL', 'BODY', 'COLOR'], [D.trade(x), '', ''], [60, 20, 20]) + boxes(['VEHICLE IDENTIFICATION NUMBER (VIN)', 'TITLE #', 'PLATE'], [x.d?.trade_vin || '', '', ''], [50, 25, 25]) : vehicleBoxes(x)}
     ${gap()}${bar('TRANSFEROR (SELLER)')}${boxes(['NAME', 'ADDRESS'], trade ? buyer : dealer, [40, 60])}
-    ${sigs("Transferor's signature", 'Date of statement', 'Printed name', '')}
+    ${boxes(['DATE OF TRANSFER'], [D.date(x)], [1])}${sigs("Transferor's signature", 'Date signed', 'Printed name', '')}
     ${bar('TRANSFEREE (BUYER)')}${boxes(['NAME', 'ADDRESS'], trade ? dealer : buyer, [40, 60])}
     ${sigs("Transferee's signature", 'Date', 'Printed name', '')}
     ${p('The seller checks a box above only if it applies. Leave both boxes empty when the mileage shown is the actual mileage.', 8.5)}`,
@@ -413,6 +427,7 @@ F.contract = x => {
   const contact = D.name(x) + (x.p.phone ? ' at ' + x.p.phone : '');
   return form(`${header(x, 'RETAIL INSTALLMENT CONTRACT')}
     ${boxes(['BUYER', 'ADDRESS'], [D.buyer(x), D.buyerAddress(x)], [40, 60])}
+    ${check(true, 'Used vehicle', 9)}${check(false, 'Personal, family or household use', 9)}${check(false, 'Business or commercial use', 9)}
     ${boxes(['CO-BUYER', 'SELLER-CREDITOR'], [D.cobuyer(x), [D.name(x), D.address(x)].filter(Boolean).join(', ')], [40, 60])}
     ${p('You, the Buyer (and Co-Buyer, if any), may buy the vehicle below for cash or on credit. By signing this contract, you choose to buy the vehicle on credit under the agreements in this contract. You agree to pay the Seller-Creditor (called "Seller" in this contract) the Amount Financed and Finance Charge according to the payment schedule below.', 9)}
     ${vehicleBoxes(x)}
@@ -422,7 +437,7 @@ F.contract = x => {
     ${oddLast ? boxes(['NUMBER OF PAYMENTS', 'AMOUNT OF PAYMENTS', 'WHEN PAYMENTS ARE DUE'], ['1', money(r.lastPayment), 'Final payment, ' + nice(dueDate(first, d.frequency, r.term - 1))], [22, 25, 53]) : ''}
     ${p('**Late charge.** ' + late, 9)}${p('**Prepayment.** You may pay all or part of the unpaid balance at any time without penalty.', 9)}
     ${p('**Security interest.** You are giving a security interest in the vehicle being purchased.', 9)}
-    ${p('**Additional information:** See the rest of this contract for information about nonpayment, default, any required repayment in full before the scheduled date, and security interest.', 9)}
+    ${p('**Additional information:** See the rest of this contract for any additional information about nonpayment, default, any required repayment in full before the scheduled date, prepayment refunds and penalties, and security interest.', 9)}
     ${bar('ITEMIZATION OF AMOUNT FINANCED')}
     ${line('1. Cash price', money(d.price), true)}
     ${line('Gross trade-in allowance', money(d.trade_allowance))}${line('Less payoff by Seller', money(d.trade_payoff))}
@@ -435,7 +450,7 @@ F.contract = x => {
     ${line('Total other charges and amounts paid to others', money(r2(others.reduce((s, o) => s + o[1], 0))), true)}
     ${line('5. Amount Financed (3 plus 4)', money(r.amountFinanced), true)}
     ${gap()}${bar('OTHER TERMS')}
-    ${p('**Finance charge.** The Finance Charge is figured on the unpaid balance of the Amount Financed at the Annual Percentage Rate shown above. Payments are applied first to finance charge earned and then to the unpaid balance.', 8.5)}
+    ${p('**Finance charge.** The Seller figures the Finance Charge by the true daily earnings method: each day it earns 1/365 of the Annual Percentage Rate on the unpaid principal balance. Payments go first to finance charge earned, then to principal. The figures above assume you pay on the scheduled days. If you pay early or pay more, your Finance Charge will be less; if you pay late or miss a payment, it will be more.', 8.5)}
     ${p('**Insurance.** You agree to keep the vehicle insured against loss and physical damage until this contract is paid in full, naming the Seller as loss payee. You may use a policy you already have or get one from any insurer authorized to do business in Texas.', 8.5)}
     ${notice('**' + LEGAL.noLiability + '**')}
     ${p('**Default.** You will be in default if you do not pay any payment in full when it is due, or if you break any other promise in this contract. If you default, the Seller may use the remedies Texas law allows, including requiring you to pay the rest of what you owe at once and taking back the vehicle, after giving you any notice and chance to cure that the law requires.', 8.5)}
@@ -489,7 +504,7 @@ F.recap = x => {
     ${kv('Buyer', D.buyer(x) + (x.c.phone ? '  ·  ' + x.c.phone : ''))}${kv('Vehicle', ('#' + (x.v.stock || '') + '  ' + D.car(x)).trim())}
     ${kv('Deal type', (L.DEAL_TYPE[d.type] || '') + (d.lender ? ' (' + d.lender + ')' : ''))}${kv('Stage', L.STAGE[d.stage] || '')}${kv('Days in stock', String(days))}
     ${bar('FRONT END')}${line('Sale price', money(d.price))}${line('Vehicle cost', money(-(+x.v.cost || 0)))}${line('Recon / repairs', money(-(+x.v.recon || 0)))}
-    ${line('Front gross', money((+d.price || 0) - (+x.v.cost || 0) - (+x.v.recon || 0)), true)}
+    ${line('Front gross', money(L.gross(d, x.v).front), true)}
     ${+d.trade_allowance > 0 ? line('Trade allowance (' + D.trade(x) + ')', money(d.trade_allowance)) : ''}${line('Doc fee', money(d.doc_fee))}
     ${bar('PRODUCTS AND FINANCING')}${line('Service contract (sale price)', money(d.service_contract))}${line('GAP (sale price)', money(d.gap))}${line('Cash down', money(d.cash_down))}
     ${fin ? line('Amount financed', money(r.amountFinanced)) + kv('APR / term', num(d.apr) + ' %  ·  ' + r.term + ' payments, ' + D.freq(x)) + line('Payment', money(r.payment))
@@ -568,11 +583,13 @@ export function receiptAmount(x) {
   return fin ? +x.d.cash_down || 0 : (+x.d.cash_down || 0) + Math.max(0, x.r.amountFinanced);
 }
 F.receipt = x => {
-  const amt = x.blank ? 0 : receiptAmount(x), fin = L.isFinanced(x.d?.type);
+  const pay = x.pay, amt = x.blank ? 0 : pay ? +pay.amount : receiptAmount(x), fin = L.isFinanced(x.d?.type), how = pay?.method || '';
+  const what = { payment: 'Contract payment', down: 'Down payment', full: 'Payment in full', payoff: 'Contract payoff', other: pay?.note || 'Payment' };
   return form(`${header(x, 'PAYMENT RECEIPT')}${boxes(['RECEIVED FROM', 'PHONE'], [D.buyer(x), x.c.phone], [65, 35])}${vehicleBoxes(x)}
-    ${boxes(['AMOUNT RECEIVED', 'FOR'], [amt > 0 ? money(amt) : '', x.blank ? '' : fin ? 'Down payment' : 'Payment in full'], [35, 65])}
-    ${check(false, 'Cash', 10)}${check(false, "Cashier's check or money order #______________", 10)}${check(false, 'Personal check #______________', 10)}
-    ${check(false, 'Card (last 4 digits only) ________', 10)}${check(false, 'Other: ______________________________', 10)}
+    ${boxes(['AMOUNT RECEIVED', 'FOR'], [amt > 0 ? money(amt) : '', x.blank ? '' : pay ? what[pay.kind] || 'Payment' : fin ? 'Down payment' : 'Payment in full'], [35, 65])}
+    ${pay ? boxes(['DATE RECEIVED', 'RECEIVED BY', 'LATE FEE INCLUDED', 'BALANCE AFTER THIS PAYMENT'], [nice(pay.date), pay.by || '', +pay.late_fee ? money(pay.late_fee) : 'None', x.balance === undefined ? '' : money(x.balance)], [22, 30, 22, 26]) : ''}
+    ${check(how === 'cash', 'Cash', 10)}${check(how === 'cashiers' || how === 'money_order', "Cashier's check or money order #______________", 10)}${check(how === 'check', 'Personal check #______________', 10)}
+    ${check(how === 'card', 'Card (last 4 digits only) ________', 10)}${check(how === 'ach' || how === 'other', 'Other: ______________________________', 10)}
     ${p("**Cash over $10,000.** If the dealer receives more than $10,000 in cash for one sale (or related payments), the dealer must file IRS Form 8300 within 15 days. For a car sale, cash includes currency and cashier's checks, bank drafts and money orders of $10,000 or less.", 9)}
     ${sigs('Received by (dealer)', 'Date', 'Buyer', 'Date')}`, footFor(x, 'Payment receipt'));
 };
@@ -660,17 +677,19 @@ function values(x) {
     vin: x.v.vin, year: D.year(x), make: x.v.make, model: x.v.model, body: x.v.body, color: x.v.color,
     miles_plain: +x.v.miles > 0 ? String(Math.round(x.v.miles)) : '',
     buyer_name: D.buyer(x), buyer_street: c.street, buyer_city_line: cityCounty(c), buyer_address: D.buyerAddress(x), buyer_county: c.county,
-    buyer_phone: c.phone, buyer_email: c.email, id_number: c.dl_number, dl_state: c.dl_state,
+    buyer_phone: c.phone, buyer_email: c.email, id_number: c.ctype === 'business' ? c.ein || '' : c.dl_number, dl_state: !c.id_type || c.id_type === 'dl' ? c.dl_state : '', passport_from: c.id_type === 'passport' ? c.dl_state : '',
     cobuyer_name: D.cobuyer(x), cobuyer_street: co.street, cobuyer_city_line: x.co ? cityCounty(co) : '', cobuyer_date: x.co ? MONTH_DAY(d.date) : '',
     dealer_name: D.name(x), dealer_street: pdl.street, dealer_city_line: cityCounty(pdl), dealer_address: D.address(x),
     dealer_city_state: [pdl.city, pdl.state].filter(Boolean).join(', '), dealer_license: pdl.license, dealer_phone: pdl.phone, dealer_email: pdl.email,
     complaints: pdl.complaints || [D.name(x), pdl.phone].filter(Boolean).join(', '),
-    lienholder: !fin ? '' : d.type === 'bhph' ? [D.name(x), D.address(x)].filter(Boolean).join(', ') : d.lender || '',
+    lienholder: !fin ? 'NONE' : d.type === 'bhph' ? [D.name(x), D.address(x)].filter(Boolean).join(', ') : [d.lender, d.lender_address].filter(Boolean).join(', '),
     lien_date: fin ? MONTH_DAY(d.date) : '',
     trade_vin: d.trade_vin, trade_year: d.trade_year ? String(d.trade_year) : '', trade_make: d.trade_make, trade_model: d.trade_model,
     trade_line: hasTrade(d) ? [d.trade_year || '', d.trade_make, d.trade_vin].filter(Boolean).join('   ') || d.trade_desc : '',
     price: d.type === 'wholesale' ? '' : plain(price), trade_allowance: trade ? plain(trade) : '', taxable: d.type === 'wholesale' ? '' : plain(taxable),
-    tax_625: d.type === 'wholesale' ? '' : plain(Math.round(taxable * 6.25) / 100),
+    tax_625: d.type === 'wholesale' || L.TAX_EXEMPT.includes(d.tax_status) ? '' : plain(Math.round(taxable * 6.25) / 100),
+    tax_due: d.type === 'wholesale' || L.TAX_EXEMPT.includes(d.tax_status) || d.tax_status === 'deferred' ? '' : plain(Math.round(taxable * 6.25) / 100),
+    tax_exempt_reason: d.tax_status === 'deferred' ? `Seller-financed sale. Permit ${pdl.sfPermit || '___________'}` : '',
     date: MONTH_DAY(d.date) || (x.blank ? '' : MONTH_DAY(L.today())),
   };
   if (x.blank) for (const k of Object.keys(v)) if (!/^dealer_|^complaints/.test(k)) v[k] = '';
@@ -682,7 +701,11 @@ function condition(c, x) {
   if (x.blank) return false;
   if (c === 'individual') return c0.ctype !== 'business';
   if (c === 'business') return c0.ctype === 'business';
-  if (c === 'dl') return (!c0.id_type || c0.id_type === 'dl') && !empty(c0.dl_number);
+  if (c === 'dl') return c0.ctype !== 'business' && (!c0.id_type || c0.id_type === 'dl') && !empty(c0.dl_number);
+  if (c === 'passport') return c0.ctype !== 'business' && c0.id_type === 'passport';
+  if (c === 'military') return c0.ctype !== 'business' && c0.id_type === 'military';
+  if (c === 'odo_exempt') return +x.v.year > 0 && !odometerNeeded(x.v.year, +(d.date || L.today()).slice(0, 4));
+  if (c === 'tax_exempt') return d.tax_status === 'deferred';
   if (c === 'trade') return hasTrade(d);
   if (c === 'sale') return +d.price > 0 && d.type !== 'wholesale';
   if (c === 'service_contracts') return !!x.p.serviceContracts;

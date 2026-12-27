@@ -13,7 +13,7 @@ export const ID_TYPE = { dl: 'Driver license / state ID', passport: 'Passport', 
 export const SALE_TYPE = { retail: 'Retail', wholesale: 'Wholesale', both: 'Retail or wholesale' };
 export const CONDITION = { '': '—', excellent: 'Excellent', good: 'Good', fair: 'Fair', rough: 'Rough' };
 export const INSPECTION = { '': 'Not checked', passed: 'Passed', needed: 'Needs inspection', na: 'Not required' };
-export const SOURCE = { '': '—', auction: 'Auction', trade: 'Trade-in', street: 'Bought from a person', dealer: 'From a dealer', other: 'Other' };
+export const SOURCE = { '': '—', auction: 'Auction', trade: 'Trade-in', street: 'Bought from a person', dealer: 'From a dealer', repo: 'Repossession', other: 'Other' };
 // Texas title and registration lines on a deal: [field, label, counts as a government fee].
 export const FEE_LINES = [['license_fee', 'License fee', true], ['reg_fee', 'Registration fee', true], ['title_fee', 'Certificate of title', true],
   ['deputy_fee', 'Deputy service fee', true], ['plate_fee', 'License plate fee', true], ['proc_fee', 'Processing and handling', true],
@@ -32,8 +32,8 @@ export const VEHICLE_FIELDS = ['stock', 'vin', 'year', 'make', 'model', 'trim', 
   'seller_name', 'seller_phone', 'seller_address', 'public_description', 'notes'];
 export const CUSTOMER_FIELDS = ['ctype', 'company', 'first', 'middle', 'last', 'phone', 'home_phone', 'work_phone', 'email', 'dob',
   'street', 'city', 'county', 'state', 'zip', 'id_type', 'dl_number', 'dl_state', 'dl_issued', 'dl_expiry',
-  'status', 'source', 'lead_type', 'sales_rep', 'follow_up', 'follow_up_note', 'notes'];
-export const DEAL_FIELDS = ['deal_no', 'customer_id', 'cobuyer_id', 'vehicle_id', 'type', 'stage', 'date', 'salesperson', 'lender', 'price', 'doc_fee',
+  'ein', 'gdn', 'status', 'source', 'lead_type', 'sales_rep', 'follow_up', 'follow_up_note', 'notes'];
+export const DEAL_FIELDS = ['deal_no', 'customer_id', 'cobuyer_id', 'vehicle_id', 'type', 'stage', 'date', 'salesperson', 'lender', 'lender_address', 'price', 'doc_fee',
   'tax_rate', 'inv_tax_rate', ...FEE_KEYS, 'title_fees', 'service_contract', 'gap', 'other_fees',
   'trade_vin', 'trade_year', 'trade_make', 'trade_model', 'trade_miles', 'trade_allowance', 'trade_payoff', 'trade_desc',
   'cash_down', 'apr', 'target_payment', 'term', 'frequency', 'first_due', 'back_gross', 'amount_financed', 'payment',
@@ -151,7 +151,7 @@ export function summary({ vehicles: allVehicles, customers, deals }, attentionDa
     soldThisMonth: soldMonth.length,
     grossThisMonth: r2(soldMonth.reduce((s, d) => {
       const v = vById[d.vehicle_id] || {};
-      return s + (d.price || 0) - (v.cost || 0) - (v.recon || 0);
+      return s + gross(d, v).front;
     }, 0)),
     activeInventory: open.length,
     needsAttention: open.filter(v => attentionReason(v, attentionDays)).length,
@@ -209,6 +209,7 @@ export function gross(d, v = {}) {
   const back = r2(Number(d.back_gross) || 0);
   return { front, back, total: r2(front + back) };
 }
+export const TAX_EXEMPT = ['out_of_state', 'resale'];
 export const isFinanced = type => type === 'finance' || type === 'bhph';
 
 /** d uses the deal field names (price, doc_fee, tax_rate, ...). */
@@ -219,8 +220,9 @@ export function desk(d) {
   const price = num('price');
   const trade = num('trade_allowance');
   const r = {};
-  r.salesTax = d.type === 'wholesale' ? 0 : r2(Math.max(0, price - trade) * num('tax_rate') / 100);
-  r.inventoryTax = r2(price * num('inv_tax_rate') / 100);
+  r.salesTax = d.type === 'wholesale' || TAX_EXEMPT.includes(d.tax_status) ? 0 : r2(Math.max(0, price - trade) * num('tax_rate') / 100);
+  // Dealer, fleet and repeat in-house sales carry no unit property tax (Tax Code 23.122(b)), so buyers aren't charged for it.
+  r.inventoryTax = d.type === 'wholesale' || ['FL', 'DL', 'SS'].includes(d.vit_type) ? 0 : r2(price * num('inv_tax_rate') / 100);
   r.govFees = govFees(d);
   r.lenderFee = num('lender_fee');
   r.totalCashPrice = r2(price + num('doc_fee') + r.salesTax + r.inventoryTax + r.govFees + r.lenderFee + num('service_contract') + num('gap') + num('other_fees'));

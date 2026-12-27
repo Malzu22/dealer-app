@@ -91,6 +91,7 @@ function logo(ring = '#fff') {
 const ICONS = {
   dashboard: '<path d="M4.5 16.5a7.5 7.5 0 1 1 15 0"/><path d="m12 16.5 3.5-4.5"/><circle cx="12" cy="16.5" r="1.2"/><path d="M3 20h18"/>',
   inventory: '<path d="M5 16.5H3.5V13l2-4.6A2 2 0 0 1 7.3 7.2h9.4a2 2 0 0 1 1.8 1.2l2 4.6v3.5H19"/><path d="M9 16.5h6"/><circle cx="7" cy="16.5" r="2"/><circle cx="17" cy="16.5" r="2"/><path d="M4 12.5h16"/>',
+  accounts: '<rect x="3" y="6" width="18" height="12.5" rx="2.2"/><path d="M3 10.2h18M7 15h4"/>',
   taxes: '<path d="M6 3.5h12v17l-2.4-1.6-2.4 1.6-2.4-1.6-2.4 1.6L6 20.5z"/><path d="M9 8h6M9 11.5h6M9 15h3"/>',
   customers: '<circle cx="12" cy="8" r="3.6"/><path d="M5 20a7 7 0 0 1 14 0"/>',
   deals: '<path d="M7 3.5h7l4.5 4.5v12.5H7z"/><path d="M14 3.5V8h4.5"/><path d="M10 12.5h5.5M10 16h3.5"/>',
@@ -296,7 +297,7 @@ async function createDealer(v) {
 // ---------- open a dealership and keep its data live ----------
 async function openDealer(id) {
   S.starting = false;
-  S.unsub.forEach(u => u()); S.unsub = [];
+  S.unsub.forEach(u => u()); S.unsub = []; S.money = null; // payments and expenses load again with the dealership
   localStorage.setItem('dd.dealer', id);
   const m = S.memberships.find(x => x.dealerId === id);
   S.role = m?.role || 'sales';
@@ -362,7 +363,7 @@ for (const ev of ['input', 'change']) root.addEventListener(ev, e => { if (e.tar
 // ---------- page frame ----------
 const PAGES = [
   ['dashboard', 'Dashboard'], ['inventory', 'Inventory'], ['customers', 'Customers', 'crm'], ['deals', 'Deals'],
-  ['forms', 'Forms'], ['taxes', 'Taxes'], ['approvals', 'Approvals'], ['website', 'Website', 'website'], ['lenders', 'Lenders', 'lenders'], ['credit', 'Credit', 'credit'],
+  ['forms', 'Forms'], ['accounts', 'In-house accounts'], ['taxes', 'Taxes'], ['approvals', 'Approvals'], ['website', 'Website', 'website'], ['lenders', 'Lenders', 'lenders'], ['credit', 'Credit', 'credit'],
   ['assistants', 'AI assistants', 'assistants'], ['team', 'Team'], ['settings', 'Settings & add-ons'],
 ];
 let lastRoute = '';
@@ -378,11 +379,11 @@ function render(force) {
   const pending = S.data.approvals.filter(a => a.status === 'pending').length;
   const newLeads = S.data.leads.filter(l => !l.handled).length;
   const filterState = keepFilters();
-  const groups = [['dashboard', 'inventory', 'customers', 'deals', 'forms'], ['taxes', 'approvals', 'lenders', 'credit', 'team'], ['website', 'assistants'], ['settings']];
+  const groups = [['dashboard', 'inventory', 'customers', 'deals', 'accounts', 'forms'], ['taxes', 'approvals', 'lenders', 'credit', 'team'], ['website', 'assistants'], ['settings']];
   const byKey = Object.fromEntries(PAGES.map(p => [p[0], p]));
   const link = k => {
     const p = byKey[k];
-    if (!p || (p[2] && !addon(p[2])) || (k === 'taxes' && !isManager())) return '';
+    if (!p || (p[2] && !addon(p[2])) || (k === 'taxes' && !isManager()) || (k === 'accounts' && !TX.hasAccounts(S))) return '';
     const n = k === 'approvals' ? pending : k === 'customers' ? newLeads : 0;
     return `<a href="#/${k}" class="${k === page ? 'on' : ''}" ${k === page ? 'aria-current="page"' : ''}>${icon(k)}<span>${p[1]}</span>${n ? `<span class="badge">${n}</span>` : ''}</a>`;
   };
@@ -490,6 +491,8 @@ VIEWS.dashboard = main => {
   const taxSoon = isManager() ? TX.upcoming(S.dealer).slice(0, 3) : [];
   const titlesDue = T.titleDeadlines(S.all).filter(t => t.late || t.due <= T.addDays(L.today(), 7));
   if (titlesDue.length) todo.unshift([isManager() ? 'taxes' : 'deals/sold', 'title', titlesDue.some(t => t.late) ? 'Titles to file, some are late' : 'Titles to file this week', titlesDue.length, 'bad']);
+  const behind = TX.hasAccounts(S) ? TX.pastDue(taxCtx()).length : 0;
+  if (behind) todo.unshift(['accounts', 'phone', 'In-house customers behind on payments', behind, 'bad']);
   const needBackup = S.role === 'owner' && R.backupDue(S.dealer, S.all.vehicles.length + S.all.customers.length + S.all.deals.length > 0);
   const anyTodo = needBackup || taxSoon.length || todo.some(t => t[3] > 0);
   main.innerHTML = `<div class="head mob"><button class="btn menu-btn" aria-label="Menu" onclick="document.getElementById('side').classList.toggle('open')">${icon('menu')}</button><span class="mob-brand">${logo('#1B1E23')}<b>Dealer Desk</b></span></div>
@@ -533,9 +536,10 @@ VIEWS.dashboard = main => {
 };
 
 // ----- taxes -----
-const taxCtx = () => ({ S, dref, dcol, store, toast, ask, modal, field, readForm, busy, head, me, logActivity, saveSettings, redraw: () => { if (location.hash.startsWith('#/taxes')) render(); },
+const taxCtx = () => ({ S, dref, dcol, store, toast, ask, modal, field, readForm, busy, head, me, logActivity, saveSettings, redraw: () => { if (/^#\/(taxes|accounts|dashboard|$)/.test(location.hash || '#/')) render(); },
   openDeal: id => { const d = byId('deals', id); if (d) dealForm(d); } });
 VIEWS.taxes = (main, route) => TX.view(taxCtx(), main, route);
+VIEWS.accounts = main => TX.accounts(taxCtx(), main);
 
 // ----- inventory -----
 VIEWS.inventory = (main, [preset]) => {
@@ -986,7 +990,7 @@ function customerForm(c = null, after) {
       ${field('phone', 'Cell phone', x.phone, { type: 'tel' })}${field('home_phone', 'Home phone', x.home_phone, { type: 'tel' })}${field('work_phone', 'Work phone', x.work_phone, { type: 'tel' })}
       ${field('email', 'Email', x.email, { type: 'email' })}${field('dob', 'Date of birth', x.dob, { type: 'date' })}
       ${field('street', 'Street', x.street, { wide: true })}${field('city', 'City', x.city)}${field('county', 'County', x.county)}${field('state', 'State', x.state)}${field('zip', 'ZIP', x.zip)}
-      ${field('id_type', 'ID type', x.id_type || 'dl', { options: L.ID_TYPE })}${field('dl_number', 'ID number', x.dl_number)}${field('dl_state', 'ID state', x.dl_state)}
+      ${field('id_type', 'ID type', x.id_type || 'dl', { options: L.ID_TYPE })}${field('dl_number', 'ID number', x.dl_number)}${field('dl_state', 'ID state', x.dl_state)}${field('ein', 'Company EIN', x.ein, { attrs: 'data-biz' })}${field('gdn', 'Dealer license, if a dealer', x.gdn, { attrs: 'data-biz' })}
       ${field('dl_issued', 'ID issued', x.dl_issued, { type: 'date' })}${field('dl_expiry', 'ID expires', x.dl_expiry, { type: 'date' })}
       ${field('status', 'Status', x.status, { options: L.CUST_STATUS })}${field('source', 'Lead source', x.source)}${field('lead_type', 'Lead type', x.lead_type || '', { options: { '': '—', walk_in: 'Walk-in', phone: 'Phone', internet: 'Internet', referral: 'Referral', repeat: 'Repeat customer' } })}
       ${field('sales_rep', 'Sales rep', x.sales_rep || me())}
@@ -999,11 +1003,12 @@ function customerForm(c = null, after) {
       <button class="btn" data-close>Cancel</button><button class="btn primary" id="save">Save</button></div>`, async (el, close, leave) => {
     $('#prequal', el)?.addEventListener('click', () => sendPrequal(c));
     const f = $('#cf', el);
-    const biz = () => { $('[data-biz]', el).closest('label').style.display = f.ctype.value === 'business' ? '' : 'none'; };
+    const biz = () => $$('[data-biz]', el).forEach(i => { i.closest('label').style.display = f.ctype.value === 'business' ? '' : 'none'; });
     f.ctype.onchange = biz; biz();
     busy($('#save', el), async () => {
       const data = L.clean(L.CUSTOMER_FIELDS, readForm(f));
       if (!data.first && !data.last && !data.company) return toast('Add a name first');
+      if (!okWith(R.customerWarnings(data))) return;
       if (!c) {
         const key = x => [x.first, x.last, String(x.phone || '').replace(/\D/g, '').slice(-10)].join('|').toLowerCase();
         const twin = S.data.customers.find(x => key(x) === key(data) || (data.dl_number && x.dl_number === data.dl_number && x.dl_state === data.dl_state));
@@ -1075,6 +1080,7 @@ function dealForm(d = null, preset = {}) {
       <label class="f wide">Vehicle <select name="vehicle_id">${carOpts}</select></label>
       ${field('deal_no', 'Deal #', x.deal_no)}${field('date', 'Date', x.date, { type: 'date' })}${field('type', 'Type', x.type, { options: L.DEAL_TYPE })}
       ${field('stage', 'Status', x.stage, { options: L.STAGE })}${field('salesperson', 'Salesperson', x.salesperson)}${field('lender', 'Lender', x.lender)}
+      <div class="fin-only" style="display:contents">${field('lender_address', "Lender's address (for the title)", x.lender_address, { wide: true })}</div>
       <div class="f wide sec">Price, fees and tax</div>
       ${field('price', 'Selling price', x.price, { type: 'number' })}${field('doc_fee', 'Doc fee', x.doc_fee, { type: 'number' })}
       ${field('tax_rate', 'Sales tax %', x.tax_rate, { type: 'number' })}${field('inv_tax_rate', 'Inventory tax (VIT) %', x.inv_tax_rate, { type: 'number' })}
@@ -1106,14 +1112,22 @@ function dealForm(d = null, preset = {}) {
       <button class="btn" data-close>Cancel</button><button class="btn primary" id="save">Save deal</button></div>`, (el, close) => {
 
     const f = $('#df', el);
+    let autoDue = x.title_due && x.title_due === CP.titleDue(x) ? x.title_due : '';
     const fin = () => L.isFinanced(f.type.value);
     const sync = () => {
       const v = readForm(f);
       const lines = L.FEE_LINES.filter(l => l[2]).reduce((s2, [k]) => s2 + (+v[k] || 0), 0);
       if (lines > 0 || !d) f.title_fees.value = L.r2(lines);
-      f.trade_desc.value = [v.trade_year, v.trade_make, v.trade_model].filter(Boolean).join(' ') || (v.trade_vin ? '' : x.trade_desc || '');
+      f.trade_desc.value = [+v.trade_year || '', v.trade_make, v.trade_model].filter(Boolean).join(' ') || (v.trade_vin || String(x.trade_desc) === '0' ? '' : x.trade_desc || '');
       $('#feesum', el).textContent = money(L.govFees(readForm(f)));
+      $$('.fin-only .f', el).forEach(n => { n.style.display = f.type.value === 'finance' ? '' : 'none'; });
       $$('.fin-f .f, .sec.fin', el).forEach(n => { n.style.display = fin() ? '' : 'none'; });
+    };
+    // What the paperwork check would flag, right on the deal while it's being worked.
+    const fixList = v => {
+      if (!v.customer_id || !v.vehicle_id) return '';
+      const l = CP.check({ deal: { ...x, ...v, payment: L.desk(v).payment }, vehicle: byId('vehicles', v.vehicle_id) || {}, customer: byId('customers', v.customer_id) || {}, cobuyer: byId('customers', v.cobuyer_id), dealer: S.dealer }).filter(c => c.state === 'fix');
+      return l.length ? `<hr><div class="fixes"><b>Check before you print</b><ul>${l.map(c => `<li title="${esc(c.note)}">${esc(c.title)}</li>`).join('')}</ul></div>` : '';
     };
     const calc = () => {
       sync();
@@ -1139,7 +1153,7 @@ function dealForm(d = null, preset = {}) {
         ${r.paymentTooLow ? '<p class="warn-text">That payment doesn\'t cover the interest.</p>' : ''}`
         : `<div class="row"><span>${f.type.value === 'wholesale' ? 'Due from buyer' : 'Balance due'}</span><b>${money(Math.max(0, r.amountFinanced))}</b></div>`}
         <div class="row"><span>Total sale price</span><b>${money(r.totalSalePrice)}</b></div>
-        ${car ? `<hr><div class="row"><span>Front gross</span><b>${money(g.front)}</b></div>${g.back ? `<div class="row"><span>Back gross</span><span>${money(g.back)}</span></div><div class="row"><span>Total gross</span><b>${money(g.total)}</b></div>` : ''}` : ''}`;
+        ${car ? `<hr><div class="row"><span>Front gross</span><b>${money(g.front)}</b></div>${g.back ? `<div class="row"><span>Back gross</span><span>${money(g.back)}</span></div><div class="row"><span>Total gross</span><b>${money(g.total)}</b></div>` : ''}` : ''}${fixList(v)}`;
       return r;
     };
     f.oninput = calc; f.onchange = e => {
@@ -1149,9 +1163,14 @@ function dealForm(d = null, preset = {}) {
         const ws = e.target.value === 'wholesale', def = feeDefaults();
         f.doc_fee.value = ws ? 0 : S.dealer.docFee ?? 150;
         L.FEE_KEYS.forEach(k => { f[k].value = ws ? 0 : def[k] || ''; });
+        f.tax_status.value = ws ? 'resale' : e.target.value === 'bhph' && S.dealer.sfPermit ? 'deferred' : '';
       }
-      if (n === 'stage' && ['sold', 'needs_financing', 'in_transit'].includes(e.target.value) && !f.title_due.value) {
-        const t = new Date((f.date.value || L.today()) + 'T12:00:00'); t.setDate(t.getDate() + (f.type.value === 'bhph' ? 45 : 30)); f.title_due.value = t.toISOString().slice(0, 10);
+      // A car leaving Texas isn't titled or registered here, so those fees come off.
+      if (n === 'tax_status' && e.target.value === 'out_of_state') for (const k of ['license_fee', 'reg_fee', 'title_fee', 'deputy_fee', 'proc_fee', 'mobility_fee', 'insp_fee', 'emissions_fee', 'rb_fee', 'ev_fee']) f[k].value = '';
+      // The day to file the title by follows the deal until someone types their own.
+      if (['stage', 'type', 'date', 'tax_status'].includes(n) && (!f.title_due.value || f.title_due.value === autoDue)) {
+        const v = readForm(f), sold = ['sold', 'needs_financing', 'in_transit'].includes(v.stage) && v.type !== 'wholesale' && v.tax_status !== 'out_of_state';
+        f.title_due.value = autoDue = sold ? CP.titleDue({ ...v, date: v.date || L.today() }) : '';
       }
       calc();
     };
@@ -1186,7 +1205,8 @@ function dealForm(d = null, preset = {}) {
       }
       const warn = R.dealWarnings(data, d?.id, S.data.deals);
       const car = byId('vehicles', data.vehicle_id);
-      if (data.stage === 'sold' && !(data.price > 0)) warn.push('The selling price is blank.');
+      warn.push(...R.dealSanity(data, CP.firstPaymentOff(data)));
+      if (d?.stage === 'sold' && data.stage === 'sold' && ['price', 'cash_down', 'trade_allowance', 'apr', 'term'].some(k => (+d[k] || 0) !== (+data[k] || 0))) warn.push('This deal is already sold. Changing its numbers means the signed papers no longer match. Print and sign them again.');
       if (car?.deleted) warn.push('This car was deleted from inventory.');
       if (d?.stage === 'sold' && data.stage !== 'sold') warn.push(`This undoes a sold deal. The car goes back to ${data.stage === 'cancelled' ? 'available' : 'pending'}.`);
       if (!okWith(warn)) return;
@@ -1194,6 +1214,7 @@ function dealForm(d = null, preset = {}) {
       const r = await store.save('deals', d?.id, data, { base: d });
       await store.afterDeal(before, { ...(before || {}), ...r.changes, id: r.id });
       close(); if (r.state !== 'queued') toast(r.state === 'same' ? 'Nothing changed' : 'Deal saved');
+      await tradeToStock({ ...data, id: r.id });
     });
     busy($('#del', el), async () => {
       const car = byId('vehicles', d.vehicle_id);
@@ -1208,6 +1229,15 @@ function dealForm(d = null, preset = {}) {
       printDialog({ ...(d || {}), ...collect() });
     };
   });
+}
+/** A trade on a sold deal becomes a car in inventory, at what it was taken in for. */
+async function tradeToStock(d) {
+  if (d.stage !== 'sold' || !FM.hasTrade(d)) return;
+  const vin = String(d.trade_vin || '').toUpperCase();
+  if (S.all.vehicles.some(v => v.from_deal === d.id || (vin && v.vin === vin && L.isLive(v) && v.status !== 'sold'))) return;
+  if (!ask(`Add the trade-in to inventory?\n\n${FM.tradeName(d)}, at a cost of ${money(d.trade_allowance)}. Change the cost on the car if it was worth less than the allowance.`)) return;
+  await store.save('vehicles', null, { ...L.clean(L.VEHICLE_FIELDS, { stock: nextStock(), vin, year: d.trade_year, make: d.trade_make || (d.trade_year ? '' : d.trade_desc), model: d.trade_model, miles: d.trade_miles, cost: d.trade_allowance, status: 'available', title: +d.trade_payoff > 0 ? 'missing' : 'in_hand', source: 'trade', acquired: d.date, warranty: 'as_is', seller_name: L.customerName(byId('customers', d.customer_id) || {}) }), from_deal: d.id }, { isNew: true });
+  toast('Trade-in added to inventory');
 }
 function nextDealNo() {
   const n = S.data.deals.map(d => parseInt(String(d.deal_no).replace(/\D/g, ''), 10)).filter(Number.isFinite);
@@ -1563,7 +1593,7 @@ VIEWS.settings = main => {
     const v = readForm($('#df'));
     if (!v.name.trim()) return toast('Give the dealership a name');
     if ([v.docFee, v.taxRate, v.invTaxRate, v.lateFee, v.lateDays, v.attentionDays].some(n => +n < 0) || +v.taxRate > 20 || +v.invTaxRate > 20) return toast('Check the numbers: fees can\'t be negative and tax is a percent');
-    if (+v.lateFee > 0 && +v.lateDays < 15) return toast('Texas allows a late charge only after a payment is 15 days late. Set 15 or more.', 6000);
+    if (+v.lateDays > 0 && +v.lateDays < 15) return toast('Texas allows a late charge only after a payment is 15 days late. Set 15 or more.', 6000);
     await saveSettings({ county: v.county.trim(), occc: v.occc.trim(), contractOk: v.contractOk === 'yes', idleMinutes: +v.idleMinutes || 0, name: v.name.trim(), phone: v.phone, street: v.street, city: v.city, state: v.state, zip: v.zip,
       docFee: +v.docFee || 0, taxRate: +v.taxRate || 0, invTaxRate: +v.invTaxRate || 0, attentionDays: +v.attentionDays || 60,
       license: v.license.trim(), email: v.email.trim(), complaints: v.complaints.trim(), lateFee: +v.lateFee || 0, lateDays: +v.lateDays || 0,

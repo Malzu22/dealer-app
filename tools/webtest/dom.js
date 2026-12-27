@@ -201,19 +201,19 @@ await click($$('#main tr.click').find(t => t.dataset.v === mini.id)); await clic
 
 // ---------- backup and restore ----------
 await go('dashboard'); check(!$('#bkdue'), 'no backup nag on day one'); await other((m, d) => { m[d].created = Date.now() - 9 * 864e5; }); await go('settings'); await go('dashboard'); check(!!$('#bkdue'), 'the owner is reminded after a week without a backup');
-await go('settings'); $('#bk').click(); await wait(400); check(downloads.length === 1 && /Saved 2 cars, 2 customers, 1 deals and 2 photos/.test($('#bkmsg').textContent), 'backup saved: ' + $('#bkmsg').textContent);
+await go('settings'); $('#bk').click(); await wait(400); check(downloads.length === 1 && /Saved 3 cars, 2 customers, 1 deals and 2 photos/.test($('#bkmsg').textContent), 'backup saved: ' + $('#bkmsg').textContent);
 const file = downloads.pop(), before = fsAll(); await go('dashboard'); check(!$('#bkdue'), 'the reminder clears');
 const zip = await JSZip.loadAsync(Buffer.from(await file.arrayBuffer())), js = JSON.parse(await zip.file('dealer-desk.json').async('string')); check(js.records.deals[Object.keys(js.records.deals)[0]].trade_make === 'T trade_make' && Object.keys(js.photos).length === 2 && !js.settings.ownerUid, 'the file has the records, settings and photos');
 await other((m, d) => { for (const k of Object.keys(m)) if (new RegExp(`^${d}/(vehicles|customers|deals|photos)/`).test(k)) delete m[k]; }); await go('inventory'); check(!$('#main tr.click'), 'everything wiped (simulated disaster)');
-await go('settings'); const rs = $('#rs'); Object.defineProperty(rs, 'files', { value: [file] }); rs.dispatchEvent(new w.Event('change')); await wait(300); check(/Bring back what's missing/.test(text(top())) && /Adds 5/.test(text(top())), 'restore shows what it would do first');
+await go('settings'); const rs = $('#rs'); Object.defineProperty(rs, 'files', { value: [file] }); rs.dispatchEvent(new w.Event('change')); await wait(300); check(/Bring back what's missing/.test(text(top())) && /Adds 6/.test(text(top())), 'restore shows what it would do first');
 await click('#rgo', top()); await wait(300); const same = (a, b) => JSON.stringify(Object.entries(a).filter(([k]) => /\/(vehicles|customers|deals|photos)\//.test(k)).map(([k, x]) => { const { rev, updated, updated_by, ...y } = x; return [k, Object.entries(y).sort()]; }).sort()) === JSON.stringify(Object.entries(b).filter(([k]) => /\/(vehicles|customers|deals|photos)\//.test(k)).map(([k, x]) => { const { rev, updated, updated_by, ...y } = x; return [k, Object.entries(y).sort()]; }).sort());
 check(same(before, fsAll()), 'restore brings back every record and photo exactly');
 
 // ---------- phone import ----------
-const phone = (over = {}) => ({ app: 'Dealer Desk', version: 1, vehicles: [{ id: 1, stock: 'A1001', vin: '1HGCM82633A004352', year: 2003, make: 'Honda', model: 'Accord', price: 5000, updated: 1000, ...over }], customers: [{ id: 1, first: 'Phone', last: 'Buyer', phone: '2105550155', updated: 1000 }], deals: [{ id: 1, deal_no: '1001', customer_id: 1, vehicle_id: 1, price: 5000, updated: 1000 }], notes: [{ id: 1, customer_id: 1, date: '2026-12-01', text: 'called' }] });
+const phone = (over = {}) => ({ app: 'Dealer Desk', version: 1, vehicles: [{ id: 1, stock: 'A1001', vin: '1HGCM82633A004399', year: 2003, make: 'Honda', model: 'Accord', price: 5000, updated: 1000, ...over }], customers: [{ id: 1, first: 'Phone', last: 'Buyer', phone: '2105550155', updated: 1000 }], deals: [{ id: 1, deal_no: '1001', customer_id: 1, vehicle_id: 1, price: 5000, updated: 1000 }], notes: [{ id: 1, customer_id: 1, date: '2026-12-01', text: 'called' }] });
 const imp = async j => { await go('settings'); const i = $('#imp'); i.onchange({ target: { files: [new File([JSON.stringify(j)], 'b.json')] } }); await wait(250); return $('#impmsg').textContent; };
-check(/Added 1 car, 1 customer, 1 deal and 1 note/.test(await imp(phone())), 'phone backup comes in');
-let m2 = await imp(phone()); check(/Added 0 cars, 0 customers, 0 deals and 0 notes/.test(m2) && rows('vehicles').length === 3, 'importing it again adds nothing');
+let m1; check(/Added 1 car, 1 customer, 1 deal and 1 note/.test((m1 = await imp(phone()))), 'phone backup comes in: ' + m1);
+let m2 = await imp(phone()); check(/Added 0 cars, 0 customers, 0 deals and 0 notes/.test(m2) && rows('vehicles').length === 4, 'importing it again adds nothing');
 await other((m, d) => { const k = Object.keys(m).find(x => x.startsWith(d + '/vehicles/') && m[x].make === 'Honda' && m[x].model === 'Accord'); Object.assign(m[k], { price: 6500, updated: Date.now(), updated_by: 'Ana' }); });
 await imp(phone({ updated: 2000, price: 4000 })); check(row('vehicles', x => x.model === 'Accord').price === 6500, 'an older phone copy never overwrites a newer website change');
 await imp({ ...phone({ vin: '2T1BURHE5JC123456', make: 'Toyota', model: 'Corolla', stock: 'A1001' }), customers: [{ id: 1, first: 'Second', last: 'Phone', phone: '2105550166' }], deals: [], notes: [] });
@@ -251,6 +251,22 @@ await click('#tclose'); await wait(60); check(row('taxperiods', x => x.id === 'v
 await click('#topen'); await wait(60); check(row('taxperiods', x => x.id === 'vit-' + past).closed === false, 'and reopened');
 const asRole = r => other((m, d) => { const k = Object.keys(m).find(x => x.startsWith(d + '/members/')); m[k].role = r; });
 await asRole('sales'); await go('taxes'); check(/for owners and managers/.test(page()) && !$('.nav a[href="#/taxes"]'), 'sales staff do not see taxes'); await asRole('owner');
+
+// ---------- what the first testers found ----------
+{
+  const FMx = await import(pathToFileURL(path.join(WEB, 'js/forms.js')).href), CPx = await import(pathToFileURL(path.join(WEB, 'js/compliance.js')).href);
+  const base = { deal_no: '7', date: '2026-12-10', stage: 'sold', price: 10000, tax_rate: 6.25, inv_tax_rate: 0.2, doc_fee: 150, cash_down: 500 }, veh = { vin: '1M8GDM9AXKP042788', year: 2018, make: 'M', model: 'X', miles: 9 }, cust = { first: 'A', last: 'B', state: 'TX' };
+  const X = (o, v = {}, extra = {}) => FMx.context({ deal: { ...base, ...o }, vehicle: { ...veh, ...v }, customer: cust, dealer: { name: 'Lot' }, ...extra }), pack = x => FMx.packItems(FMx.packFor(x.p, x.d).items, x), html = (k, x) => { const e = w.document.createElement('div'); e.innerHTML = FMx.build(k, x); return e.textContent.replace(/\s+/g, ' '); };
+  const none = X({ type: 'cash', trade_year: 0, trade_miles: 0, trade_desc: '0', trade_allowance: 0 });
+  check(!FMx.hasTrade(none.d) && !pack(none).some(k => /trade/.test(k)) && !/TRADE-IN/.test(html('bill_of_sale', none)), 'a deal saved without a trade has no trade papers');
+  const tr = X({ type: 'cash', trade_year: 2015, trade_make: 'T', trade_allowance: 2000 }); check(pack(tr).includes('odometer_trade') && !pack(tr).includes('tx_repo') && !pack(tr).includes('tx_poa_trade'), 'a trade pack has the odometer form, not a repossession affidavit or a power of attorney that can\'t be used');
+  const fi = pack(X({ type: 'finance', trade_year: 2015, trade_make: 'T', trade_allowance: 2000, trade_payoff: 3000, gap: 500, apr: 10, term: 48 })); check(['bill_of_sale', 'privacy', 'credit_app', 'trade_payoff', 'trade_equity', 'optional_products'].every(k => fi.includes(k)) && !fi.includes('contract'), 'a lender deal\'s pack has every paper it needs and not the in-house contract');
+  const oos = X({ type: 'cash', tax_status: 'out_of_state' }); check(L.desk(oos.d).salesTax === 0 && !pack(oos).includes('tx_130u') && /exempt: leaving Texas/.test(html('bill_of_sale', oos)), 'a car leaving Texas isn\'t charged Texas tax or titled here');
+  check(L.desk({ ...base, type: 'wholesale' }).inventoryTax === 0 && L.desk({ ...base, type: 'bhph', vit_type: 'SS' }).inventoryTax === 0 && L.desk({ ...base, type: 'cash' }).inventoryTax === 20, 'inventory tax is charged only where it\'s owed');
+  check(CPx.firstPaymentOff({ date: '2026-12-26', first_due: '2027-04-26', frequency: 'monthly', term: 24 }) && !CPx.firstPaymentOff({ date: '2026-12-26', first_due: '2027-01-30', frequency: 'monthly', term: 24 }) && CPx.firstPaymentOff({ date: '2026-12-26', first_due: '2026-12-20', frequency: 'monthly', term: 24 }), 'an odd first payment date is flagged');
+  check(/Date of statement/.test(html('odometer', none)) === false && /DATE OF TRANSFER/i.test(html('odometer', none)), 'the odometer form has the date of transfer');
+  const rc = html('receipt', X({ type: 'bhph', apr: 10, term: 24 }, {}, {})), rp = html('receipt', { ...X({ type: 'bhph', apr: 10, term: 24 }), pay: { amount: 250, method: 'cash', kind: 'payment', date: '2026-12-24', by: 'Sam' }, balance: 9000 }); check(/Down payment/.test(rc) && /\$250\.00/.test(rp) && /✕ ?Cash/.test(rp) && /\$9,000\.00/.test(rp), 'a payment gets its own receipt');
+}
 
 // ---------- settings, team, sign-out ----------
 await go('settings'); set('name', 'Rush Motors LLC', $('#df')); await other((m, d) => { m[`${d}/customers/zz`] = { first: 'Live', last: 'Update' }; }); check($('#df [name=name]').value === 'Rush Motors LLC', 'live updates don\'t wipe settings being typed');

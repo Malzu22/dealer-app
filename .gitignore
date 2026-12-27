@@ -10,3 +10,4 @@ node_modules/
 tools/webtest/shots/
 tools/webtest/showcase/
 node_modules
+__pycache__/

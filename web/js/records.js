@@ -44,6 +44,24 @@ export function dealWarnings(data, id, deals) {
   }
   return [...new Set(out)];
 }
+/** Things on a deal that are probably typing mistakes. */
+export function dealSanity(d, firstPayment = '', now = L.today()) {
+  const out = [], days = Math.round((Date.parse(d.date) - Date.parse(now)) / 864e5);
+  if (!d.date) out.push('The deal has no date.');
+  else if (days < -730) out.push(`The deal date is ${d.date}, more than two years ago.`);
+  else if (days > 31) out.push(`The deal date is ${d.date}, more than a month ahead.`);
+  if (d.stage !== 'pending' && !(d.price > 0)) out.push('The selling price is blank.');
+  if (d.trade_vin && L.vinProblem(d.trade_vin)) out.push('Trade-in: ' + L.vinProblem(d.trade_vin));
+  if (d.type === 'bhph' && firstPayment) out.push(firstPayment);
+  return out;
+}
+export function customerWarnings(c, now = L.today()) {
+  const out = [], digits = String(c.phone || '').replace(/\D/g, '');
+  if (digits && ![10, 11].includes(digits.length)) out.push(`The cell phone has ${digits.length} digits.`);
+  const age = c.dob ? (Date.parse(now) - Date.parse(c.dob)) / (365.25 * 864e5) : 40;
+  if (age < 18 || age > 110) out.push(`The date of birth makes this customer ${Math.floor(age)} years old.`);
+  return out;
+}
 /** Live, not-dead deals that use a car or a customer. */
 export const dealsUsing = (deals, col, id) => L.live(deals).filter(d => d.stage !== 'cancelled'
   && (col === 'vehicles' ? d.vehicle_id === id : d.customer_id === id || d.cobuyer_id === id));

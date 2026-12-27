@@ -5,6 +5,7 @@
 // Rules read Dec 27, 2026: Tax Code 23.121-23.122, 152.002, 152.041, 152.047; 34 TAC 3.74; Forms 50-246,
 // 50-244, 14-117; IRS Pub. 509 (2027), Form 8300 instructions. Dealer Desk prepares figures; it files nothing.
 import * as L from './logic.js';
+import { titleDue } from './compliance.js';
 
 const n = v => Number(v) || 0;
 const r2 = v => Math.round((v + Number.EPSILON * Math.sign(v)) * 100) / 100;
@@ -99,7 +100,7 @@ function vitRows(list, factor, month) {
   return list.map(s => {
     const type = typeFor(s, month);
     return { deal: s.d.id, deal_no: s.d.deal_no || '', date: s.date, year: s.v.year || '', make: s.v.make || '', model: s.v.model || '', vin: s.v.vin || '', buyer: L.customerName(s.c),
-      type, price: r2(n(s.d.price)), tax: type === 'MV' ? r2(n(s.d.price) * factor) : 0, reason: type === 'MV' ? '' : VIT_TYPES[type], charged: s.d.type === 'wholesale' ? 0 : r2(n(s.d.price) * n(s.d.inv_tax_rate) / 100) };
+      type, price: r2(n(s.d.price)), tax: type === 'MV' ? r2(n(s.d.price) * factor) : 0, reason: type === 'MV' ? '' : VIT_TYPES[type], charged: L.desk(s.d).inventoryTax };
   });
 }
 const byType = rows => Object.fromEntries(Object.keys(VIT_TYPES).map(t => { const l = rows.filter(r => r.type === t); return [t, { units: l.length, amount: sum(l, 'price') }]; }));
@@ -117,10 +118,11 @@ export function vitMonth(all, dealer, month) {
   }
   for (const s of mine) if (s.fleetFrom === month) { const early = list.filter(x => x.d.customer_id === s.d.customer_id && x.fleetFrom === month && x.date < g.from); if (early.length) problems.push(`${L.customerName(s.c)} bought a fifth car this month, so this year's sales to them are a fleet. ${early.length} were already reported with tax. Ask the county how to correct them.`); }
   for (const d of L.live(all.deals)) if (['pending', 'needs_financing'].includes(d.stage) && inRange(d.date, g)) problems.push(`Deal ${d.deal_no || ''} is dated this month but still ${L.STAGE[d.stage].toLowerCase()}. It isn't counted until it's sold.`);
-  const total = sum(rows, 'tax');
-  // A dealer that wasn't in business on January 1 files each month but sends no money that year.
+  // A dealer that wasn't in business on January 1 files each month but may not assign or send unit tax that year (23.122(g)).
   const firstYear = !!dealer?.businessStart && dealer.businessStart > g.year + '-01-01' && +dealer.businessStart.slice(0, 4) === g.year;
-  return { period: month, label: g.label, due: nextBusinessDay(addDays(g.to, 10), 'county'), factor, source, rows, byType: byType(rows), total, payable: firstYear ? 0 : total, firstYear,
+  if (firstYear) for (const r of rows) { r.tax = 0; r.reason ||= 'Not in business on January 1'; }
+  const total = sum(rows, 'tax');
+  return { period: month, label: g.label, due: nextBusinessDay(addDays(g.to, 10), 'county'), factor, source, rows, byType: byType(rows), total, payable: total, firstYear,
     charged: sum(rows, 'charged'), problems: [...new Set(problems)] };
 }
 /** Form 50-244 for a tax year: last calendar year's sales, and the market value (retail sales ÷ 12). */
@@ -208,7 +210,7 @@ export function sf117(all, payments, dealer, period) {
   if (deals.length && !dealer?.sfPermit) problems.push('Add your seller-financed sales tax permit number in Tax setup.');
   for (const d of L.live(all.deals)) if (d.type === 'bhph' && SOLD.includes(d.stage) && inRange(d.date, g) && !d.tax_status) problems.push(`Deal ${d.deal_no || ''} is in-house and marked as sales tax paid to the county. If you're paying as payments come in, change "Sales tax" on the deal.`);
   if (rows.some(r => !r.county)) problems.push('Some contracts have no title county. Add it on the deal or the customer.');
-  const counties = [...new Set(rows.map(r => r.county || '(no county)'))].sort().map(c => { const l = rows.filter(r => (r.county || '(no county)') === c); return { county: c, receipts: sum(l, 'received'), taxable: sum(l, 'taxable') }; });
+  const counties = [...new Set(rows.map(r => r.county || '(no county)'))].sort().map(c => { const l = rows.filter(r => (r.county || '(no county)') === c); return { county: c, receipts: r2(sum(l, 'received') - sum(l, 'tax')), taxable: sum(l, 'taxable') }; });
   const taxable = sum(counties, 'taxable'), line4 = r2(taxable * 0.0625), discount = r2(line4 * 0.005);
   return { period, label: g.label, due: nextBusinessDay(addDays(g.to, 20), 'state'), rows: rows.sort((a, b) => a.date.localeCompare(b.date)), counties, receipts: sum(counties, 'receipts'), taxable, line4, discount, total: r2(line4 - discount), problems };
 }
@@ -219,7 +221,7 @@ export function salesTaxRows(all, g) {
     const r = L.desk(s.d), taxable = r2(Math.max(0, n(s.d.price) - n(s.d.trade_allowance)));
     const status = s.d.type === 'wholesale' ? 'resale' : s.d.tax_status || '';
     const exempt = ['out_of_state', 'resale'].includes(status);
-    const warn = workingDaysAfter(s.date, 20), due = addDays(s.date, s.d.type === 'bhph' ? 45 : 29);
+    const warn = workingDaysAfter(s.date, 20), due = titleDue(s.d);
     return { deal: s.d.id, deal_no: s.d.deal_no || '', date: s.date, buyer: L.customerName(s.c), car: L.vehicleName(s.v), price: r2(n(s.d.price)), trade: r2(n(s.d.trade_allowance)), taxable: exempt ? 0 : taxable,
       tax: exempt ? 0 : r.salesTax, expected: exempt ? 0 : r2(taxable * 0.0625), status, filed: s.d.title_filed || s.d.title_done || '', warn: warn < due ? warn : due, due };
   });
@@ -262,15 +264,18 @@ const costOf = v => r2(n(v.cost) + n(v.recon));
 export function inventoryOn(all, iso) {
   const sold = new Map(); // car → last sale date that still stands
   for (const s of sales(all)) if (s.d.vehicle_id) sold.set(s.d.vehicle_id, s.date);
-  return L.live(all.vehicles).filter(v => (v.acquired || '0000') <= iso).filter(v => { const d = sold.get(v.id) || (v.status === 'sold' ? v.sold_date : ''); return !(d && d <= iso) && !(v.status === 'sold' && !d); })
-    .map(v => ({ id: v.id, stock: v.stock || '', car: L.vehicleName(v), vin: v.vin || '', acquired: v.acquired || '', cost: r2(n(v.cost)), recon: r2(n(v.recon)), total: costOf(v) }))
+  return L.live(all.vehicles).filter(v => (v.acquired || '0000') <= iso).filter(v => { const d = sold.get(v.id) || (v.status === 'sold' ? v.sold_date : ''); const returned = v.status !== 'sold' && d && d <= iso && iso >= L.today().slice(0, 8) + '01'; return (!(d && d <= iso) || returned) && !(v.status === 'sold' && !d); })
+    .map(v => { const back = sold.has(v.id) && sold.get(v.id) <= iso; return { id: v.id, stock: v.stock || '', car: L.vehicleName(v) + (back ? ' (came back)' : ''), vin: v.vin || '', acquired: v.acquired || '', cost: back ? 0 : r2(n(v.cost)), recon: back ? 0 : r2(n(v.recon)), total: back ? 0 : costOf(v), back }; })
     .sort((a, b) => String(a.acquired).localeCompare(String(b.acquired)));
 }
 /** Sales, cost, interest, expenses and taxes for a quarter or a year. */
 export function results(all, payments, expenses, dealer, period) {
   const g = range(period), list = sales(all).filter(s => inRange(s.date, g));
-  const rows = list.map(s => { const r = L.desk(s.d), products = r2(n(s.d.service_contract) + n(s.d.gap)); return { deal: s.d.id, deal_no: s.d.deal_no || '', date: s.date, type: s.d.type, buyer: L.customerName(s.c), car: L.vehicleName(s.v), vin: s.v.vin || '',
-    price: r2(n(s.d.price)), doc: r2(n(s.d.doc_fee)), products, other: r2(n(s.d.other_fees)), backGross: r2(n(s.d.back_gross)), vitCharged: r.inventoryTax, cost: costOf(s.v), noCost: !(n(s.v.cost) > 0), salesTax: r.salesTax, financed: s.d.type === 'bhph' ? r.amountFinanced : 0 }; });
+  // A car that came back and sold again under the same record: its cost was already deducted with the first sale.
+  const firstSale = new Map(); for (const s of sales(all)) if (s.d.vehicle_id && !firstSale.has(s.d.vehicle_id)) firstSale.set(s.d.vehicle_id, s.d.id);
+  const again = [];
+  const rows = list.map(s => { const r = L.desk(s.d), repeat = !!s.d.vehicle_id && firstSale.get(s.d.vehicle_id) !== s.d.id; if (repeat) again.push(s.d.deal_no); const products = r2(n(s.d.service_contract) + n(s.d.gap)); return { deal: s.d.id, deal_no: s.d.deal_no || '', date: s.date, type: s.d.type, buyer: L.customerName(s.c), car: L.vehicleName(s.v), vin: s.v.vin || '',
+    price: r2(n(s.d.price)), doc: r2(n(s.d.doc_fee)), products, other: r2(n(s.d.other_fees)), backGross: r2(n(s.d.back_gross)), vitCharged: r.inventoryTax, cost: repeat ? 0 : costOf(s.v), noCost: !repeat && !(n(s.v.cost) > 0), salesTax: r.salesTax, financed: s.d.type === 'bhph' ? r.amountFinanced : 0 }; });
   const begin = inventoryOn(all, addDays(g.from, -1)), end = inventoryOn(all, g.to);
   const interestRows = [];
   const C = new Map(all.customers.map(c => [c.id, c]));
@@ -287,6 +292,9 @@ export function results(all, payments, expenses, dealer, period) {
   if (noCost) problems.push(`${noCost} sold ${noCost === 1 ? 'car has' : 'cars have'} no purchase cost, so profit is overstated.`);
   if (end.some(v => !v.cost)) problems.push(`${end.filter(v => !v.cost).length} cars in stock have no purchase cost.`);
   if (all.vehicles.some(v => L.isLive(v) && v.status === 'sold' && !v.sold_date && !list.some(s => s.d.vehicle_id === v.id) && !sales(all).some(s => s.d.vehicle_id === v.id))) problems.push('Some cars are marked sold with no deal and no sold date. They are left out of sales and inventory.');
+  if (again.length) problems.push(`Deal ${again.join(', ')} sold a car that had been sold before. Its cost was deducted with the first sale, so it's $0 here. Ask your accountant what the car was worth when it came back.`);
+  const back = end.filter(v => v.back);
+  if (back.length) problems.push(`${back.length} ${back.length === 1 ? 'car in stock was' : 'cars in stock were'} sold before and came back. ${back.length === 1 ? 'It shows' : 'They show'} at $0 until your accountant sets a value.`);
   if (!exp.length) problems.push('No expenses entered for this period, so the bottom line is before expenses.');
   return { period, label: g.label, rows, units: rows.length, sales: sum(rows, 'price'), docFees: sum(rows, 'doc'), products: sum(rows, 'products'), otherFees: sum(rows, 'other'), vitCharged: sum(rows, 'vitCharged'), gross, cost,
     grossProfit: r2(gross - cost), interestRows, interest, late, principal: sum(interestRows, 'principal'), expenses: exp, byCat, spent, net: r2(gross - cost + interest + late - spent),
@@ -324,10 +332,11 @@ export function calendar(dealer, from, to) {
       if (o.bhph && o.sfPeriod !== 'monthly') add(nextBusinessDay(addDays(g.to, 20), 'state'), `Seller-financed sales tax, ${g.label.toLowerCase()}`, '14-117', p, 'sf', 'File even with nothing to report');
       if (o.salesPermit === 'quarterly') add(nextBusinessDay(addDays(g.to, 20), 'state'), `Sales tax on parts and repairs, ${g.label.toLowerCase()}`, '01-117', p, 'st');
       if (o.payroll) add(nextBusinessDay(range(monthOf(addDays(g.to, 1))).to, 'irs'), `Payroll tax, ${g.label.toLowerCase()}`, '941', p, 'fed');
+      if (o.payroll) add(nextBusinessDay(range(monthOf(addDays(g.to, 1))).to, 'state'), `Texas unemployment tax and wage report, ${g.label.toLowerCase()}`, 'TWC C-3', p, 'state');
     }
     const Y = String(y);
     add(nextBusinessDay(`${y + 1}-02-01`, 'county'), `Yearly inventory declaration for ${y + 1}`, '50-244', String(y + 1), 'vity', 'To the appraisal district, copy to the tax office');
-    add(nextBusinessDay(`${y + 1}-01-31`, 'irs'), `1099s to contractors${o.payroll ? ' and W-2s to employees' : ''}, and cash statements for ${y}`, o.payroll ? '1099-NEC, W-2, 940, 8300' : '1099-NEC, 8300', Y, 'fed');
+    add(nextBusinessDay(`${y + 1}-01-31`, 'irs'), `1099s to contractors and landlords${o.payroll ? ' and W-2s to employees' : ''}, and cash statements for ${y}`, o.payroll ? '1099-NEC, 1099-MISC, W-2, 940, 8300' : '1099-NEC, 1099-MISC, 8300', Y, 'fed');
     if (o.bhph) add(`${y + 1}-06-30`, `OCCC yearly report for ${y}`, 'OCCC portal', Y, 'occc');
     if (o.bhph) add(`${y}-12-01`, `OCCC license renewal fee for ${y + 1}`, 'NMLS', Y, 'occc', 'OCCC\'s website says renewals close Dec 31');
     const ent = o.entity || '';

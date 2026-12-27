@@ -4,7 +4,7 @@ import { F } from './fb.js';
 import * as L from './logic.js';
 import * as T from './tax.js';
 import { settle, explain } from './store.js';
-import { show } from './forms.js';
+import { show, build, context } from './forms.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $m = n => (Number(n) || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
@@ -107,13 +107,34 @@ export function printReport(ctx, r) {
     ${r.problems.length ? `<div class="warnbox"><b>Check before filing:</b> ${r.problems.map(esc).join(' ')}</div>` : ''}${r.sections.map(([h, b]) => `<h3>${esc(h)}</h3>${b}`).join('')}</section>`);
 }
 function saveCsv(ctx, r) {
-  const [k, rows] = r.csv, a = document.createElement('a');
+  const [k, rows] = r.csv, a = document.createElement('a'), q = v => T.csv([['v', '']], [{ v }]).split('\r\n').slice(1, -1).join('\r\n');
   const extra = k === 'vit' ? [['deal_no', 'Deal'], ['model', 'Model'], ['reason', 'Reason for no tax']] : k === 'sales' ? [['type', 'Type'], ['vin', 'VIN'], ['products', 'Products'], ['other', 'Other fees'], ['vitCharged', 'Inventory tax charged'], ['salesTax', 'Sales tax'], ['financed', 'Financed in-house']] : [];
-  a.href = URL.createObjectURL(new Blob(['\ufeff' + T.csv([...COLS[k].map(c => [c.k, c.label]), ...extra], rows)], { type: 'text/csv' }));
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + T.csv([...COLS[k].map(c => [c.k, c.label]), ...extra], rows)
+    + '\r\n' + r.sections.map(([h, b]) => { const t = document.createElement('div'); t.innerHTML = b; const trs = [...t.querySelectorAll('tr')]; return trs.length ? q(h) + '\r\n' + trs.map(tr => [...tr.children].map(td => { td.querySelectorAll('.muted').forEach(n => n.replaceWith(' ' + n.textContent)); const s = td.textContent.replace(/\s+/g, ' ').trim(); return q(/^-?\$[\d,]+\.\d\d$/.test(s) ? s.replace(/[$,]/g, '') : s); }).join(',')).join('\r\n') + '\r\n' : ''; }).filter(Boolean).join('\r\n')], { type: 'text/csv' }));
   a.download = r.id + '.csv'; a.click();
 }
 
 // ---------- page ----------
+/** True when the dealership has sold a car on its own contract. */
+export const hasAccounts = S => S.data.deals.some(d => d.type === 'bhph' && ['sold', 'in_transit'].includes(d.stage));
+function accountRows(ctx) {
+  const { S } = ctx, m = load(ctx), C = new Map(S.all.customers.map(c => [c.id, c])), V = new Map(S.all.vehicles.map(v => [v.id, v]));
+  return S.data.deals.filter(d => d.type === 'bhph' && ['sold', 'in_transit'].includes(d.stage) && !d.note_sold && d.date?.length === 10).map(d => {
+    const r = L.desk(d), l = T.ledger({ ...d, amount_financed: r.amountFinanced, payment: r.payment, term: r.term }, m.payments), c = C.get(d.customer_id) || {};
+    return { d, l, name: L.customerName(c), phone: c.phone || '', car: L.vehicleName(V.get(d.vehicle_id) || {}), payment: r.payment, freq: d.frequency, last: l.rows.at(-1)?.date || '' };
+  }).sort((a, b) => b.l.daysLate - a.l.daysLate || a.name.localeCompare(b.name));
+}
+export const pastDue = ctx => { const m = load(ctx); return m.ready & 1 ? accountRows(ctx).filter(a => a.l.daysLate > 0) : []; };
+/** In-house accounts: balance, next steps on who is behind, and a place to take a payment. */
+export function accounts(ctx, main) {
+  const { S, head } = ctx, m = load(ctx), rows = accountRows(ctx), open = rows.filter(a => a.l.balance > 0), late = open.filter(a => a.l.daysLate > 0);
+  const sum = f => $m(open.reduce((s, a) => s + Math.round(f(a) * 100), 0) / 100);
+  main.innerHTML = head('In-house accounts') + (m.trouble ? `<div class="card warn-text" role="alert">${esc(m.trouble)}</div>` : '') + (m.ready & 1 ? '' : '<p class="muted">Loading payments…</p>') + `
+    <div class="mstat"><div><span>Open accounts</span><b>${open.length}</b></div><div><span>Owed to you</span><b>${sum(a => a.l.balance)}</b></div><div class="${late.length ? 'bad' : ''}"><span>Behind</span><b>${late.length} · ${sum(a => a.l.pastDue)}</b></div></div>
+    <div class="table-wrap"><table><thead><tr><th>Customer</th><th>Car</th><th class="num">Payment</th><th class="num">Balance</th><th class="num">Payoff today</th><th class="num">Past due</th><th>Last paid</th></tr></thead><tbody>${rows.map(a => `<tr class="click" data-acc="${esc(a.d.id)}"><td><b>${esc(a.name)}</b><div class="muted">${esc(a.phone)}</div></td><td>${esc(a.car)}<div class="muted">Deal ${esc(a.d.deal_no)}</div></td><td class="num">${$m(a.payment)}<div class="muted">${esc((L.FREQ[a.freq] || '').toLowerCase())}</div></td><td class="num">${$m(a.l.balance)}</td><td class="num">${$m(a.l.payoff)}</td><td class="num">${a.l.balance <= 0 ? '<span class="pill sold">Paid off</span>' : a.l.daysLate ? `<b>${$m(a.l.pastDue)}</b><div><span class="pill missing">${plural(a.l.daysLate, 'day', 'days')}</span></div>` : '<span class="pill available">Current</span>'}</td><td>${esc(day(a.last))}</td></tr>`).join('')}</tbody></table>${rows.length ? '' : '<div class="empty">No cars sold on your own contracts yet.</div>'}</div>
+    <p class="muted">Open an account to take a payment and print its receipt. Balances use daily simple interest on a 365-day year.</p>`;
+  main.querySelectorAll('[data-acc]').forEach(r => r.onclick = () => moneyDialog(ctx, S.data.deals.find(d => d.id === r.dataset.acc)));
+}
 const FILES = { vit: 'taxes/vit/', vity: 'taxes/vity/', sf: 'taxes/sf/' };
 export function view(ctx, main, route) {
   const { S, head, field, toast, ask, readForm, busy, dref, logActivity, saveSettings, openDeal } = ctx, $ = s => main.querySelector(s), $$ = s => [...main.querySelectorAll(s)];
@@ -127,10 +148,11 @@ export function view(ctx, main, route) {
     $$('[data-h]').forEach(b => b.onclick = () => { location.hash = '#/' + b.dataset.h; }); $$('[data-deal]').forEach(r => r.onclick = () => openDeal(r.dataset.deal)); };
 
   if (tab === 'due') {
-    const cal = T.calendar(d, T.addDays(now, -45), T.addDays(now, 100)), done = x => m.periods[x.kind + '-' + x.period]?.closed;
+    const firstDeal = L.live(S.all.deals).map(q => String(q.date || '')).filter(q => q.length === 10).sort()[0];
+    const cal = T.calendar(d, T.addDays(now, -400), T.addDays(now, 100)), done = x => m.periods[x.kind + '-' + x.period]?.closed;
     const row = x => { const late = x.due < now && !done(x), rep = FILES[x.kind]; return `<tr class="${rep ? 'click' : ''}" ${rep ? `data-h="${rep}${x.period}"` : ''}><td class="dt"><b>${esc(day(x.due))}</b></td><td>${esc(x.title)}<div class="muted">${esc([/^\d/.test(x.form) ? 'Form ' + x.form : x.form, x.note].filter(Boolean).join('. '))}</div></td><td>${done(x) ? '<span class="pill sold">Closed</span>' : late ? '<span class="pill missing">Date passed</span>' : ''}</td></tr>`; };
     // Dates that already went by only show for the reports this page tracks, because it can't know about the others.
-    const past = cal.filter(x => x.due < now && FILES[x.kind] && !done(x) && L.live(S.all.deals).some(q => (q.date || '') <= x.due)), next = cal.filter(x => x.due >= now);
+    const past = cal.filter(x => x.due < now && FILES[x.kind] && !done(x) && firstDeal && T.range(x.kind === 'vity' ? String(+x.period - 1) : x.period).to >= firstDeal), next = cal.filter(x => x.due >= now);
     const titles = T.titleDeadlines(S.all, now), cash = T.cashWatch(S.all, m.payments).filter(x => T.addDays(x.due, 60) >= now);
     frame(`${d.tax ? '' : `<div class="card warn-text">Some dates depend on your business. Answer the questions in <a href="#/taxes/setup">Setup</a> to see all of yours.</div>`}
       <div class="card"><h2>Coming up</h2><table><tbody>${next.slice(0, 14).map(row).join('')}</tbody></table></div>
@@ -150,7 +172,7 @@ export function view(ctx, main, route) {
       ${field('entity', 'Business type for taxes', t.entity || '', { options: { '': 'Pick one', sole: 'Sole owner', smllc: 'LLC with one owner', partnership: 'LLC or partnership with several owners', scorp: 'S corporation', ccorp: 'C corporation' } })}
       ${field('payroll', 'You have employees on payroll', t.payroll ? 'yes' : 'no', { options: { no: 'No', yes: 'Yes' } })}
       ${field('bhph', 'You finance cars in-house (BHPH)', t.bhph ? 'yes' : 'no', { options: { no: 'No', yes: 'Yes' } })}
-      ${field('sfPeriod', 'You file seller-financed sales tax', t.sfPeriod || 'quarterly', { options: { quarterly: 'Every quarter', monthly: 'Every month' } })}${field('sfPermit', 'Seller-financed permit #', d.sfPermit)}
+      ${field('sfPeriod', 'You file seller-financed sales tax', t.sfPeriod || 'quarterly', { options: { quarterly: 'Every quarter', monthly: 'Every month (over $500 a month)' } })}${field('sfPermit', 'Seller-financed permit #', d.sfPermit)}
       ${field('salesPermit', 'Sales tax on parts and repairs', t.salesPermit || '', { options: { '': "I don't have this permit", quarterly: 'Filed every quarter', monthly: 'Filed every month' } })}</form>
       <div class="actions">${own ? '<button class="btn primary" id="ts">Save</button>' : '<span class="muted">Only the owner can change these.</span>'}</div></div>`);
     if (own) busy($('#ts'), async () => {
@@ -225,8 +247,12 @@ export function moneyDialog(ctx, deal) {
       const live = L.live(list).filter(p => !p.void).sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.at || 0) - (b.at || 0)), led = own && T.ledger({ ...deal, amount_financed: r.amountFinanced, payment: r.payment, term: r.term }, list);
       const by = Object.fromEntries((led ? led.rows : []).map(x => [x.id, x])), voided = list.filter(p => p.void).length;
       $('#mlist').innerHTML = `${led ? `<div class="mstat"><div><span>Balance</span><b>${$m(led.balance)}</b></div><div><span>Payoff today</span><b>${$m(led.payoff)}</b></div><div class="${led.pastDue ? 'bad' : ''}"><span>Past due</span><b>${$m(led.pastDue)}${led.daysLate ? ` · ${plural(led.daysLate, 'day', 'days')}` : ''}</b></div></div>` : ''}
-        ${live.length ? `<div class="tw"><table><thead><tr><th>Date</th><th>For</th><th>How</th>${own ? '<th class="num">Interest</th><th class="num">Principal</th>' : ''}<th class="num">Amount</th><th></th></tr></thead><tbody>${live.map(p => `<tr><td>${esc(day(p.date))}</td><td>${esc(T.PAY_KINDS[p.kind] || '')}${p.late_fee ? ` <span class="muted">(late fee ${$m(p.late_fee)})</span>` : ''}</td><td>${esc(T.METHODS[p.method] || '')}</td>${own ? `<td class="num">${by[p.id] ? $m(by[p.id].interest) : ''}</td><td class="num">${by[p.id] ? $m(by[p.id].principal) : ''}</td>` : ''}<td class="num"><b>${$m(p.amount)}</b></td><td>${mgr ? `<button class="btn small" data-v="${esc(p.id)}">Void</button>` : ''}</td></tr>`).join('')}
+        ${live.length ? `<div class="tw"><table><thead><tr><th>Date</th><th>For</th><th>How</th>${own ? '<th class="num">Interest</th><th class="num">Principal</th>' : ''}<th class="num">Amount</th><th></th></tr></thead><tbody>${live.map(p => `<tr><td>${esc(day(p.date))}</td><td>${esc(T.PAY_KINDS[p.kind] || '')}${p.late_fee ? ` <span class="muted">(late fee ${$m(p.late_fee)})</span>` : ''}</td><td>${esc(T.METHODS[p.method] || '')}</td>${own ? `<td class="num">${by[p.id] ? $m(by[p.id].interest) : ''}</td><td class="num">${by[p.id] ? $m(by[p.id].principal) : ''}</td>` : ''}<td class="num"><b>${$m(p.amount)}</b></td><td style="white-space:nowrap"><button class="btn small" data-r="${esc(p.id)}">Receipt</button>${mgr ? ` <button class="btn small" data-v="${esc(p.id)}">Void</button>` : ''}</td></tr>`).join('')}
         <tr class="total"><td><b>Total</b></td><td></td><td></td>${own ? '<td></td><td></td>' : ''}<td class="num"><b>${$m(live.reduce((s, p) => s + p.amount * 100, 0) / 100)}</b></td><td></td></tr></tbody></table></div>` : '<p class="muted">Nothing received yet.</p>'}${voided ? `<p class="muted">${plural(voided, 'payment was', 'payments were')} voided. They stay on record.</p>` : ''}`;
+      el.querySelectorAll('[data-r]').forEach(b => { b.onclick = () => {
+        const p = live.find(q => q.id === b.dataset.r), x = context({ deal, vehicle: store.byId('vehicles', deal.vehicle_id) || {}, customer: c, cobuyer: store.byId('customers', deal.cobuyer_id), dealer: S.dealer });
+        show('Receipt', build('receipt', { ...x, pay: p, balance: by[p.id]?.balance }));
+      }; });
       el.querySelectorAll('[data-v]').forEach(b => busy(b, async () => { const why = prompt('Why is this payment being voided?', ''); if (!why?.trim()) return toast('A reason is needed to void a payment'); await store.save('payments', b.dataset.v, { void: true, void_reason: why.trim(), void_by: ctx.me(), void_at: Date.now() }, { quiet: true }); toast('Payment voided'); }, 'void it'));
     };
     stop = F.onSnapshot(F.query(dcol('payments'), F.where('deal_id', '==', deal.id)), s => { if (!el.isConnected) return stop(); list = s.docs.map(x => ({ ...x.data(), id: x.id })); draw(); }, e => { $('#mlist').innerHTML = `<p class="warn-text">Couldn't load payments: ${esc(explain(e))}.</p>`; });
@@ -236,6 +262,13 @@ export function moneyDialog(ctx, deal) {
       if (!(amount > 0) || !v.date) return toast('Enter the date and the amount');
       if (v.date > L.today()) return toast("The date can't be in the future");
       if (late < 0 || late > amount) return toast("The late fee can't be more than the amount");
+      const led = own && T.ledger({ ...deal, amount_financed: r.amountFinanced, payment: r.payment, term: r.term }, list, v.date), warn = [];
+      if (deal.date && v.date < deal.date && v.kind !== 'down') warn.push(`That date is before the sale (${day(deal.date)}).`);
+      if (led && ['payment', 'payoff'].includes(v.kind) && amount - late > led.payoff + 0.01) warn.push(`That's ${$m(amount - late - led.payoff)} more than the payoff of ${$m(led.payoff)}. The extra belongs to the customer.`);
+      if (led && late > 0 && led.daysLate <= 15) warn.push('Texas allows a late fee only when a payment is more than 15 days late.');
+      if (led && late > L.r2(r.payment * 0.05) + 0.004) warn.push(`Texas limits a late fee to 5% of the payment, ${$m(Math.floor(r.payment * 5) / 100)} here.`);
+      if (!own && amount + L.live(list).filter(p => !p.void).reduce((s, p) => s + p.amount, 0) > r.totalCashPrice + 0.01) warn.push(`That brings the money received above the total price of ${$m(r.totalCashPrice)}.`);
+      if (warn.length && !ask(warn.join('\n') + '\n\nAdd it anyway?')) return;
       if (list.some(p => !p.void && p.date === v.date && p.amount === amount) && !ask('The same amount is already recorded for that day. Add it again?')) return;
       await add(ctx, 'payments', { deal_id: deal.id, customer_id: deal.customer_id || '', date: v.date, amount, late_fee: late, method: v.method, kind: v.kind, note: v.note.trim() }, 'Payment added');
       $('#mf').amount.value = ''; if ($('#mf').late_fee) $('#mf').late_fee.value = '';
