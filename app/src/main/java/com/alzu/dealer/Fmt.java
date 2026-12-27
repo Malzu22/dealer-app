@@ -28,6 +28,13 @@ final class Fmt {
         return String.format(Locale.US, "%.2f", v);
     }
 
+    /** For rates like 6.25 or 0.2077, which two decimals would change. */
+    static String rate(double v) {
+        if (v == Math.rint(v) && Math.abs(v) < 1e15) return String.valueOf((long) v);
+        String s = String.format(Locale.US, "%.6f", v).replaceAll("0+$", "");
+        return s.endsWith(".") ? s.substring(0, s.length() - 1) : s;
+    }
+
     static double parse(String s) {
         if (s == null) return 0;
         String t = s.replace("$", "").replace(",", "").replace("%", "").trim();

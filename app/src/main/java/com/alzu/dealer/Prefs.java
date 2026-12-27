@@ -74,6 +74,34 @@ final class Prefs {
                 .apply();
     }
 
+    /** Inventory tax % and Texas fee lines new deals start with. Only connected dealerships have them. */
+    double invTaxRate() { return parse(p.getString("inv_tax_rate", "0")); }
+
+    org.json.JSONObject fees() { return Db.json(p.getString("fees", "{}")); }
+
+    private static double parse(String s) {
+        return Fmt.parse(s);
+    }
+
+    /** Copies the dealership's settings from the website. Things the website doesn't have (usual APR, VIN lookup) stay. */
+    void fromDealer(org.json.JSONObject d) {
+        SharedPreferences.Editor e = p.edit();
+        String[][] texts = {{"name", "dealer_name"}, {"street", "street"}, {"city", "city"}, {"state", "state"}, {"zip", "zip"}, {"phone", "phone"},
+                {"email", "email"}, {"license", "license"}, {"complaints", "complaints"}};
+        for (String[] t : texts) if (d.has(t[0]) && !(t[0].equals("name") && d.optString("name").isEmpty())) e.putString(t[1], SyncStore.text(d.opt(t[0])));
+        e.putFloat("doc_fee", (float) (d.has("docFee") ? SyncStore.number(d.opt("docFee")) : 150));
+        e.putFloat("tax_rate", (float) (d.has("taxRate") ? SyncStore.number(d.opt("taxRate")) : 6.25));
+        e.putString("inv_tax_rate", Fmt.rate(SyncStore.number(d.opt("invTaxRate"))));
+        e.putFloat("late_fee", (float) SyncStore.number(d.opt("lateFee")));
+        e.putInt("late_days", (int) SyncStore.number(d.opt("lateDays")));
+        e.putInt("attention_days", Math.max(1, (int) (d.has("attentionDays") ? SyncStore.number(d.opt("attentionDays")) : 60)));
+        e.putBoolean("service_contracts", d.optBoolean("serviceContracts"));
+        // Same starting lines as the website when the dealership hasn't set its own.
+        org.json.JSONObject f = d.optJSONObject("fees");
+        e.putString("fees", f != null ? f.toString() : "{\"title_fee\":33,\"reg_fee\":78,\"plate_fee\":5,\"insp_fee\":7.5}");
+        e.apply();
+    }
+
     void setLastBackup(String when) {
         p.edit().putString("last_backup", when).apply();
     }

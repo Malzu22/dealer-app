@@ -1,11 +1,13 @@
 package com.alzu.dealer;
 
+import org.json.JSONObject;
+
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Deal math. Same formulas as the In-House Finance web app (js/finance.js), so both give
- * the same payment.
+ * Deal math. Same formulas, in the same order, as desk() in web/js/logic.js, so the phone and the website
+ * give the same totals. ParityTest checks that with random deals.
  */
 final class Finance {
     private Finance() {}
@@ -76,8 +78,94 @@ final class Finance {
         return rows;
     }
 
+    /** Texas title and registration lines on a deal: field, label, and "gov" when it goes to the state or county. */
+    static final String[][] FEE_LINES = {{"license_fee", "License fee", "gov"}, {"reg_fee", "Registration fee", "gov"}, {"title_fee", "Certificate of title", "gov"},
+            {"deputy_fee", "Deputy service fee", "gov"}, {"plate_fee", "Plate transfer fee", "gov"}, {"proc_fee", "Processing and handling", "gov"},
+            {"mobility_fee", "Mobility fund", "gov"}, {"insp_fee", "State inspection fee", "gov"}, {"emissions_fee", "Emissions fee", "gov"},
+            {"rb_fee", "Road and bridge fee", "gov"}, {"ev_fee", "EV fee", "gov"}, {"lender_fee", "Lender processing fee", ""}};
+
+    /** What goes to the state and county: the sum of the fee lines, or the one title and license amount when no line is filled. */
+    static double govFees(JSONObject d) {
+        double s = 0;
+        for (String[] f : FEE_LINES) if (!f[2].isEmpty()) s += SyncStore.number(d.opt(f[0]));
+        return r2(s > 0 ? s : SyncStore.number(d.opt("title_fees")));
+    }
+
+    static double govFees(Db.Deal d) {
+        double s = 0;
+        for (String[] f : FEE_LINES) if (!f[2].isEmpty()) s += d.num(f[0]);
+        return r2(s > 0 ? s : d.titleFees);
+    }
+
+    static boolean financed(String type) {
+        return "finance".equals(type) || "bhph".equals(type);
+    }
+
+    static Input input(Db.Deal d) {
+        Input in = new Input();
+        in.cashPrice = d.price;
+        in.docFee = d.docFee;
+        in.taxRate = d.taxRate;
+        in.invTaxRate = d.num("inv_tax_rate");
+        in.titleFees = govFees(d);
+        in.lenderFee = d.num("lender_fee");
+        in.serviceContract = d.serviceContract;
+        in.gap = d.gap;
+        in.otherFees = d.otherFees;
+        in.tradeAllowance = d.tradeAllowance;
+        in.tradePayoff = d.tradePayoff;
+        in.cashDown = d.cashDown;
+        in.apr = d.apr;
+        in.term = d.term;
+        in.frequency = Fmt.empty(d.frequency) ? "monthly" : d.frequency;
+        in.targetPayment = d.targetPayment;
+        in.financed = financed(d.type);
+        in.wholesale = "wholesale".equals(d.type);
+        return in;
+    }
+
+    /** The same from a website record. */
+    static Input input(JSONObject d) {
+        Input in = new Input();
+        in.cashPrice = n(d, "price");
+        in.docFee = n(d, "doc_fee");
+        in.taxRate = n(d, "tax_rate");
+        in.invTaxRate = n(d, "inv_tax_rate");
+        in.titleFees = govFees(d);
+        in.lenderFee = n(d, "lender_fee");
+        in.serviceContract = n(d, "service_contract");
+        in.gap = n(d, "gap");
+        in.otherFees = n(d, "other_fees");
+        in.tradeAllowance = n(d, "trade_allowance");
+        in.tradePayoff = n(d, "trade_payoff");
+        in.cashDown = n(d, "cash_down");
+        in.apr = n(d, "apr");
+        in.term = (int) n(d, "term");
+        String f = d.optString("frequency");
+        in.frequency = f.isEmpty() ? "monthly" : f;
+        in.targetPayment = n(d, "target_payment");
+        String t = d.optString("type");
+        in.financed = t.isEmpty() || financed(t);
+        in.wholesale = "wholesale".equals(t);
+        return in;
+    }
+
+    private static double n(JSONObject d, String k) {
+        return SyncStore.number(d.opt(k));
+    }
+
+    /** Front gross. Connected phones count the doc fee and pack like the website does. */
+    static double front(double price, double docFee, Db.Vehicle v) {
+        if (v == null) return Sync.linked() ? r2(price + docFee) : price;
+        return Sync.linked() ? r2(price + docFee - v.cost - v.recon - v.num("pack")) : price - v.cost - v.recon;
+    }
+
     static final class Input {
         double cashPrice, docFee, taxRate, titleFees, serviceContract, gap, otherFees;
+        /** Dealer inventory tax passed on to the buyer, and a lender's own fee. */
+        double invTaxRate, lenderFee;
+        /** Sold to another dealer: no sales tax. */
+        boolean wholesale;
         double tradeAllowance, tradePayoff, cashDown, apr;
         int term;
         String frequency = "monthly";
@@ -87,7 +175,7 @@ final class Finance {
     }
 
     static final class Result {
-        double salesTax, totalCashPrice, totalDown, negativeEquity, amountFinanced;
+        double salesTax, inventoryTax, totalCashPrice, totalDown, negativeEquity, amountFinanced;
         double payment, lastPayment, totalOfPayments, financeCharge, totalSalePrice;
         int term;
         boolean paymentTooLow;
@@ -98,8 +186,9 @@ final class Finance {
         double price = d.cashPrice;
         double trade = d.tradeAllowance;
         double taxable = Math.max(0, price - trade);
-        r.salesTax = r2(taxable * d.taxRate / 100.0);
-        r.totalCashPrice = r2(price + d.docFee + r.salesTax + d.titleFees + d.serviceContract + d.gap + d.otherFees);
+        r.salesTax = d.wholesale ? 0 : r2(taxable * d.taxRate / 100.0);
+        r.inventoryTax = r2(price * d.invTaxRate / 100.0);
+        r.totalCashPrice = r2(price + d.docFee + r.salesTax + r.inventoryTax + d.titleFees + d.lenderFee + d.serviceContract + d.gap + d.otherFees);
         double netTrade = trade - d.tradePayoff;
         r.negativeEquity = Math.max(0, -netTrade);
         r.totalDown = r2(d.cashDown + Math.max(0, netTrade));
