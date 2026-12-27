@@ -30,19 +30,29 @@ export const VEHICLE_FIELDS = ['stock', 'vin', 'year', 'make', 'model', 'trim', 
   'status', 'sale_type', 'location', 'price', 'special_price', 'msrp', 'min_down', 'cost', 'recon', 'pack', 'write_down',
   'title', 'brand', 'warranty', 'inspection', 'key_code', 'sold_date', 'acquired', 'source', 'pay_method',
   'seller_name', 'seller_phone', 'seller_address', 'public_description', 'notes'];
+// What the credit application asks beyond who the person is. Never a Social Security number: that is written on the
+// printed form or typed in the lender's own site.
+export const RES_TYPE = { own: 'Owns', rent: 'Rents', other: 'Other' };
+export const PAY_PERIOD = { weekly: 'Weekly', biweekly: 'Bi-weekly', semimonthly: 'Semi-monthly', monthly: 'Monthly', yearly: 'Yearly' };
+export const REF_FIELDS = [1, 2, 3, 4].flatMap(i => [`ref${i}_name`, `ref${i}_phone`, `ref${i}_rel`]);
+export const CREDIT_FIELDS = ['res_type', 'res_time', 'res_payment', 'landlord', 'prev_address', 'prev_res_time',
+  'employer', 'job_title', 'job_time', 'employer_address', 'employer_phone', 'income', 'pay_period', 'next_payday',
+  'prev_employer', 'prev_job_time', 'other_income', 'other_income_amount', ...REF_FIELDS];
 export const CUSTOMER_FIELDS = ['ctype', 'company', 'first', 'middle', 'last', 'phone', 'home_phone', 'work_phone', 'email', 'dob',
   'street', 'city', 'county', 'state', 'zip', 'id_type', 'dl_number', 'dl_state', 'dl_issued', 'dl_expiry',
-  'ein', 'gdn', 'status', 'source', 'lead_type', 'sales_rep', 'follow_up', 'follow_up_note', 'notes'];
+  'ein', 'gdn', 'status', 'source', 'lead_type', 'sales_rep', 'follow_up', 'follow_up_note', 'notes', ...CREDIT_FIELDS];
 export const DEAL_FIELDS = ['deal_no', 'customer_id', 'cobuyer_id', 'vehicle_id', 'type', 'stage', 'date', 'salesperson', 'lender', 'lender_address', 'price', 'doc_fee',
   'tax_rate', 'inv_tax_rate', ...FEE_KEYS, 'title_fees', 'service_contract', 'gap', 'other_fees',
   'trade_vin', 'trade_year', 'trade_make', 'trade_model', 'trade_miles', 'trade_allowance', 'trade_payoff', 'trade_desc',
+  'trade_body', 'trade_color', 'trade_title', 'trade_plate', 'payoff_lender', 'payoff_phone', 'payoff_address', 'payoff_good',
+  'ins_company', 'ins_policy', 'ins_date', 'ins_agent', 'ins_phone', 'ins_deductible', 'we_owe',
   'cash_down', 'apr', 'target_payment', 'term', 'frequency', 'first_due', 'back_gross', 'amount_financed', 'payment',
   'total_sale_price', 'title_work', 'title_number', 'title_state', 'title_county', 'title_due', 'title_filed', 'title_done',
   'tax_status', 'vit_type', 'note_sold', 'repo_date', 'repo_value', 'notes'];
 export const NUMBER_FIELDS = new Set(['year', 'miles', 'cost', 'recon', 'price', 'special_price', 'msrp', 'min_down', 'pack', 'write_down',
   'doc_fee', 'tax_rate', 'inv_tax_rate', ...FEE_KEYS, 'title_fees', 'service_contract', 'gap', 'other_fees',
   'trade_year', 'trade_miles', 'trade_allowance', 'trade_payoff', 'cash_down', 'apr', 'target_payment',
-  'term', 'back_gross', 'amount_financed', 'payment', 'total_sale_price', 'repo_value']);
+  'term', 'back_gross', 'amount_financed', 'payment', 'total_sale_price', 'repo_value', 'res_payment', 'income', 'other_income_amount', 'ins_deductible']);
 
 // Only managers change what a car cost, and only managers change a sold deal (staff can still follow its title).
 // firestore.rules has the same two lists.

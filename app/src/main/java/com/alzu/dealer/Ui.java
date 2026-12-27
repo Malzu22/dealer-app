@@ -872,6 +872,12 @@ final class Ui {
     static final String[] CUST_TYPE_L = {"Not set", "Individual", "Business"};
     static final String[] ID_TYPE = {"", "dl", "passport", "military", "other"};
     static final String[] ID_TYPE_L = {"Not set", "Driver license / state ID", "Passport", "U.S. military ID", "Other ID"};
+    static final String[] RES_TYPE = {"", "own", "rent", "other"};
+    static final String[] RES_TYPE_L = {"Not set", "Owns", "Rents", "Other"};
+    static final String[] RES_PRINT = {"", "Owns", "Rents", "Other"};
+    static final String[] PAY_PERIOD = {"", "weekly", "biweekly", "semimonthly", "monthly", "yearly"};
+    static final String[] PAY_PERIOD_L = {"Not set", "Weekly", "Bi-weekly", "Semi-monthly", "Monthly", "Yearly"};
+    static final String[] PAY_PRINT = {"", "Weekly", "Bi-weekly", "Semi-monthly", "Monthly", "Yearly"};
     static final String[] LEAD_TYPE = {"", "walk_in", "phone", "internet", "referral", "repeat"};
     static final String[] LEAD_TYPE_L = {"Not set", "Walk-in", "Phone", "Internet", "Referral", "Repeat customer"};
     static final String[] TITLE_WORK = {"", "waiting", "sent", "done"};

@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -135,6 +136,7 @@ public class CustomerActivity extends Activity {
             public void onNothingSelected(AdapterView<?> parent) {}
         });
         biz.setVisibility(c.business() ? View.VISIBLE : View.GONE);
+        creditApplication(page);
 
         LinearLayout lic = Ui.card(this);
         lic.addView(Ui.cardHead(this, "License details", null, null));
@@ -269,6 +271,43 @@ public class CustomerActivity extends Activity {
             TextView t = Ui.text(this, Fmt.nice(n.date) + "  ·  " + n.text, 14, false);
             t.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
             logBox.addView(t);
+        }
+    }
+
+    /** What the credit application asks beyond who the person is. No Social Security number: that is written on the printed form. */
+    private void creditApplication(ViewGroup page) {
+        LinearLayout box = More.fold(this, page, "Credit application", "Home, job, income and references", false);
+        LinearLayout h1 = Ui.row(this);
+        more.choice(h1, "res_type", "Home", Ui.RES_TYPE, Ui.RES_TYPE_L);
+        more.field(h1, "res_time", "Time at this address", Ui.TEXT);
+        box.addView(h1);
+        more.field(box, "res_payment", "Monthly rent or mortgage", More.AMOUNT);
+        more.field(box, "landlord", "Landlord or mortgage company, and phone", Ui.TEXT);
+        more.field(box, "prev_address", "Previous address, if here less than 2 years", Ui.TEXT);
+        more.field(box, "prev_res_time", "Time at previous address", Ui.TEXT);
+        more.field(box, "employer", "Employer", Ui.TEXT);
+        LinearLayout j1 = Ui.row(this);
+        more.field(j1, "job_title", "Position", Ui.TEXT);
+        more.field(j1, "job_time", "Time at this job", Ui.TEXT);
+        box.addView(j1);
+        more.field(box, "employer_address", "Employer address", Ui.TEXT);
+        more.field(box, "employer_phone", "Employer phone", Ui.PHONE);
+        LinearLayout j2 = Ui.row(this);
+        more.field(j2, "income", "Gross income", More.AMOUNT);
+        more.choice(j2, "pay_period", "Paid", Ui.PAY_PERIOD, Ui.PAY_PERIOD_L);
+        box.addView(j2);
+        more.date(box, "next_payday", "Next payday");
+        more.field(box, "prev_employer", "Previous employer, if here less than 2 years", Ui.TEXT);
+        more.field(box, "prev_job_time", "Time at previous job", Ui.TEXT);
+        more.field(box, "other_income", "Other income and its source (optional)", Ui.TEXT);
+        more.field(box, "other_income_amount", "Other income amount", More.AMOUNT);
+        box.addView(Ui.muted(this, "Nobody has to list alimony, child support or separate maintenance unless they want it counted. Write the Social Security number on the printed form. Dealer Desk doesn't keep it."));
+        for (int i = 1; i <= 4; i++) {
+            more.field(box, "ref" + i + "_name", "Reference " + i, Ui.TEXT);
+            LinearLayout r = Ui.row(this);
+            more.field(r, "ref" + i + "_phone", "Reference " + i + " phone", Ui.PHONE);
+            more.field(r, "ref" + i + "_rel", "Relationship and city", Ui.TEXT);
+            box.addView(r);
         }
     }
 

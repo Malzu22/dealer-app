@@ -818,6 +818,49 @@ def deal_details():
     back()
 
 
+def words_on_paper():
+    """Reads the printed page off the screen (tesseract), to compare it with what was typed."""
+    import subprocess, tempfile, os
+    f = os.path.join(tempfile.gettempdir(), "paper.png")
+    with open(f, "wb") as fh:
+        fh.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=subprocess.PIPE, timeout=60).stdout)
+    big = f.replace(".png", "-big.png")
+    subprocess.run(["convert", f, "-resize", "300%", "-colorspace", "Gray", big], timeout=60)
+    return subprocess.run(["tesseract", big, "-", "--psm", "11"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120).stdout.decode("utf-8", "replace")
+
+
+def credit_application():
+    """Types the buyer's job and income on the customer screen, then prints the credit application from the deal."""
+    home()
+    tap("Pending deals ")
+    tap("Dana Lopez")
+    time.sleep(1)
+    tap("Buyer details", exact=True)
+    time.sleep(1)
+    tap("Credit application", exact=True, scrolls=10)
+    time.sleep(1)
+    type_into("Employer", "Sample Bakery", scrolls=10)
+    type_into("Position", "Head Baker", scrolls=10)
+    type_into("Gross income", "4321", scrolls=10)
+    type_into("Reference 1", "Robin Friend", scrolls=12)
+    shot("credit-typed")
+    if tap("Save", exact=True, scrolls=12):
+        time.sleep(2)
+    home()
+    tap("Pending deals ")
+    tap("Dana Lopez")
+    time.sleep(1)
+    ok = open_doc("Credit application")
+    time.sleep(2)
+    shot("doc-credit-application")
+    check(ok, "The credit application prints from the deal")
+    seen = words_on_paper()
+    log("Read from the printed page: " + " | ".join(x for x in seen.split("\n") if x.strip())[:1500])
+    for want in ("Sample Bakery", "Head Baker", "4,321.00", "Robin Friend"):
+        check(want.replace(" ", "").lower() in seen.replace(" ", "").replace("\n", "").lower(), "What was typed is on the printed credit application: " + want)
+    back()
+
+
 def leave_form():
     """Leaving a form with something typed asks first."""
     home()
@@ -858,7 +901,7 @@ def dark_mode():
 
 for name, fn in [("Empty dashboard", empty_dashboard), ("Add a car by VIN", add_car), ("Add a customer", add_customer),
                  ("Desk and save a deal", add_deal), ("Move deal to in transit", move_to_transit), ("Lists", lists),
-                 ("Scanners", scanner_opens), ("Scanner reading", scanner_reading), ("Settings", settings), ("Sample lot", sample_lot), ("Documents", documents), ("Inventory sort and layouts", inventory_views), ("New buyer on a deal", deal_new_buyer), ("Deal packs and Documents", packs), ("New forms", new_forms), ("Website account", account), ("Deal details", deal_details), ("Leaving a form", leave_form), ("Dark mode", dark_mode)]:
+                 ("Scanners", scanner_opens), ("Scanner reading", scanner_reading), ("Settings", settings), ("Sample lot", sample_lot), ("Documents", documents), ("Inventory sort and layouts", inventory_views), ("New buyer on a deal", deal_new_buyer), ("Deal packs and Documents", packs), ("New forms", new_forms), ("Website account", account), ("Deal details", deal_details), ("Credit application", credit_application), ("Leaving a form", leave_form), ("Dark mode", dark_mode)]:
     log("== " + name)
     step(name, fn)
     if crashed():

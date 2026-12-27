@@ -337,7 +337,7 @@ F.odometer = (x, trade = false) => {
     ${check(false, '(1) I hereby certify that to the best of my knowledge the odometer reading reflects the amount of mileage in excess of its mechanical limits.', 10)}
     ${check(false, '(2) I hereby certify that the odometer reading is NOT the actual mileage. **WARNING – ODOMETER DISCREPANCY.**', 10)}
     ${gap()}${bar(trade ? 'VEHICLE TRADED IN' : 'VEHICLE')}
-    ${trade ? boxes(['YEAR, MAKE, MODEL', 'BODY', 'COLOR'], [D.trade(x), '', ''], [60, 20, 20]) + boxes(['VEHICLE IDENTIFICATION NUMBER (VIN)', 'TITLE #', 'PLATE'], [x.d?.trade_vin || '', '', ''], [50, 25, 25]) : vehicleBoxes(x)}
+    ${trade ? boxes(['YEAR, MAKE, MODEL', 'BODY', 'COLOR'], [D.trade(x), x.d?.trade_body, x.d?.trade_color], [60, 20, 20]) + boxes(['VEHICLE IDENTIFICATION NUMBER (VIN)', 'TITLE #', 'PLATE'], [x.d?.trade_vin, x.d?.trade_title, x.d?.trade_plate], [50, 25, 25]) : vehicleBoxes(x)}
     ${gap()}${bar('TRANSFEROR (SELLER)')}${boxes(['NAME', 'ADDRESS'], trade ? buyer : dealer, [40, 60])}
     ${boxes(['DATE OF TRANSFER'], [D.date(x)], [1])}${sigs("Transferor's signature", 'Date signed', 'Printed name', '')}
     ${bar('TRANSFEREE (BUYER)')}${boxes(['NAME', 'ADDRESS'], trade ? dealer : buyer, [40, 60])}
@@ -349,8 +349,9 @@ F.odometer_trade = x => F.odometer(x, true);
 
 F.we_owe = x => {
   const w = [6, 54, 20, 20];
-  let rows = boxes(['#', 'WHAT IS OWED', 'COST PAID BY', 'PROMISED BY (DATE)'], ['1', '', '', ''], w);
-  for (let i = 2; i <= 7; i++) rows += boxes(['', '', '', ''], [String(i), '', '', ''], w);
+  const owed = String(x.d?.we_owe || '').split('\n').map(s => s.trim()).filter(Boolean);
+  let rows = boxes(['#', 'WHAT IS OWED', 'COST PAID BY', 'PROMISED BY (DATE)'], ['1', owed[0], '', ''], w);
+  for (let i = 2; i <= Math.max(7, owed.length); i++) rows += boxes(['', '', '', ''], [String(i), owed[i - 1], '', ''], w);
   return form(`${header(x, 'WE OWE')}${boxes(['BUYER NAME', 'PHONE'], [D.buyer(x), x.c.phone], [65, 35])}${vehicleBoxes(x)}
     ${p('List everything the dealer agreed to do or provide after the sale, such as repairs, a second key or detailing. If nothing is owed, write NONE on the first line.')}
     ${bar('ITEMS OWED')}${rows}${gap()}${check(false, 'Nothing is owed on this sale.', 10)}
@@ -363,10 +364,10 @@ F.insurance = x => {
   return form(`${header(x, 'AGREEMENT TO PROVIDE INSURANCE')}${boxes(['BUYER NAME', 'ADDRESS'], [D.buyer(x), D.buyerAddress(x)], [40, 60])}${vehicleBoxes(x)}
     ${p('**Liability insurance.** Texas law requires liability insurance of at least $30,000 for injury to one person, $60,000 for injury to all people in one accident and $25,000 for property damage (30/60/25). I agree to keep at least that coverage on this vehicle from the day I take it.')}
     ${p('**Physical damage insurance (financed vehicles).** If this vehicle is financed, I agree to keep comprehensive and collision coverage, with the lienholder named as loss payee, for as long as I owe money on the contract, and to show proof of it when asked.')}
-    ${boxes(['LIENHOLDER / LOSS PAYEE', 'MAXIMUM DEDUCTIBLE'], [fin ? lien : (d?.type ? 'None (cash deal)' : ''), ''], [70, 30])}
+    ${boxes(['LIENHOLDER / LOSS PAYEE', 'MAXIMUM DEDUCTIBLE'], [fin ? lien : (d?.type ? 'None (cash deal)' : ''), +d?.ins_deductible > 0 ? money(d.ins_deductible) : ''], [70, 30])}
     ${gap()}${bar('MY INSURANCE')}
-    ${boxes(['INSURANCE COMPANY', 'POLICY #', 'EFFECTIVE DATE'], ['', '', ''], [45, 30, 25])}
-    ${boxes(['AGENT', 'AGENT PHONE', 'VERIFIED BY (DEALER)'], ['', '', ''], [45, 25, 30])}
+    ${boxes(['INSURANCE COMPANY', 'POLICY #', 'EFFECTIVE DATE'], [d?.ins_company, d?.ins_policy, nice(d?.ins_date)], [45, 30, 25])}
+    ${boxes(['AGENT', 'AGENT PHONE', 'VERIFIED BY (DEALER)'], [d?.ins_agent, d?.ins_phone, ''], [45, 25, 30])}
     ${sigs('Buyer', 'Date', 'Co-buyer', 'Date')}`, footFor(x, 'Agreement to provide insurance'));
 };
 
@@ -491,7 +492,7 @@ F.title_worksheet = x => {
     ${bar('VEHICLE')}${kv('VIN', x.v.vin)}${kv('Year / make / model', [D.car(x), x.v.trim].filter(Boolean).join(' '))}${kv('Body style', x.v.body)}
     ${kv('Major color', x.v.color)}${kv('Odometer reading', D.miles(x))}${kv('Title brand', brandName(x.v.brand) || 'None')}${kv('Stock #', x.v.stock)}
     ${bar('APPLICANT (BUYER)')}${kv('Name', D.buyer(x))}${kv('ID / driver license', D.dl(x))}${kv('License expires', nice(x.c.dl_expiry))}
-    ${kv('Date of birth', nice(x.c.dob))}${kv('Mailing address', D.buyerAddress(x))}${kv('Phone / email', [x.c.phone, x.c.email].filter(Boolean).join('  '))}
+    ${kv('Date of birth', nice(x.c.dob))}${kv('Mailing address', D.buyerAddress(x))}${x.c.county ? kv('County', x.c.county) : ''}${kv('Phone / email', [x.c.phone, x.c.email].filter(Boolean).join('  '))}
     ${bar('SALE AND TAX')}${kv('Date of sale', D.date(x))}${kv('Sales price', money(d.price))}
     ${kv('Trade-in allowance', +d.trade_allowance > 0 ? money(d.trade_allowance) + '  (' + D.trade(x) + ')' : 'None')}
     ${kv('Taxable amount', money(Math.max(0, (+d.price || 0) - (+d.trade_allowance || 0))))}${kv('Tax rate', num(d.tax_rate) + ' %')}
@@ -504,7 +505,7 @@ F.recap = x => {
   const d = x.d, r = x.r, fin = L.isFinanced(d.type);
   const days = x.v.acquired ? L.daysInStock(x.v) : 0;
   return form(`${header(x, 'DEAL RECAP')}
-    ${kv('Buyer', D.buyer(x) + (x.c.phone ? '  ·  ' + x.c.phone : ''))}${kv('Vehicle', ('#' + (x.v.stock || '') + '  ' + D.car(x)).trim())}
+    ${kv('Buyer', D.buyer(x) + (x.c.phone ? '  ·  ' + x.c.phone : ''))}${x.co ? kv('Co-buyer', D.cobuyer(x)) : ''}${d.salesperson ? kv('Salesperson', d.salesperson) : ''}${kv('Vehicle', ('#' + (x.v.stock || '') + '  ' + D.car(x)).trim())}
     ${kv('Deal type', (L.DEAL_TYPE[d.type] || '') + (d.lender ? ' (' + d.lender + ')' : ''))}${kv('Stage', L.STAGE[d.stage] || '')}${kv('Days in stock', String(days))}
     ${bar('FRONT END')}${line('Sale price', money(d.price))}${line('Vehicle cost', money(-(+x.v.cost || 0)))}${line('Recon / repairs', money(-(+x.v.recon || 0)))}
     ${line('Front gross', money(L.gross(d, x.v).front), true)}
@@ -572,7 +573,7 @@ F.purchase_order = x => {
     ${boxes(['ADDRESS', 'ID / DRIVER LICENSE # AND STATE'], [x.v.seller_address, ''], [60, 40])}
     ${bar('VEHICLE')}${vehicleBoxes(x)}${boxes(['TITLE # / STATE', 'TITLE BRAND', 'KEYS'], ['', brandName(x.v.brand), ''], [45, 35, 20])}
     ${bar('PRICE AND PAYMENT')}
-    ${boxes(['PURCHASE PRICE', 'DATE OF PURCHASE', 'PAID BY (CHECK # / CASH / OTHER)'], [cost, x.blank ? '' : nice(x.v.acquired), ''], [30, 30, 40])}
+    ${boxes(['PURCHASE PRICE', 'DATE OF PURCHASE', 'PAID BY (CHECK # / CASH / OTHER)'], [cost, x.blank ? '' : nice(x.v.acquired), x.v.pay_method], [30, 30, 40])}
     ${boxes(['LIENHOLDER TO BE PAID OFF (IF ANY)', 'PAYOFF AMOUNT', 'NET PAID TO SELLER'], ['', '', ''], [50, 25, 25])}
     ${p("**Seller's statements.** The Seller states that the Seller owns the vehicle and has the right to sell it; that the title is or will be signed over to the Buyer free of liens except any lien listed above, which will be paid from the purchase price; and that the Seller knows of no title brand (salvage, rebuilt, flood) or odometer problem except as written here: ____________________________________________.", 9)}
     ${p("The Seller also signs an odometer disclosure statement. The Buyer keeps a copy of the Seller's photo ID and of the title, front and back, with this order.", 9)}
@@ -610,8 +611,8 @@ F.trade_payoff = x => {
   return form(`${header(x, 'TRADE-IN PAYOFF AUTHORIZATION')}
     ${boxes(['OWNER OF THE TRADE-IN', 'PHONE'], [D.buyer(x), x.c.phone], [65, 35])}${boxes(['ADDRESS'], [D.buyerAddress(x)], [1])}
     ${bar('TRADE-IN')}${boxes(['YEAR, MAKE, MODEL', 'VIN'], [D.trade(x), x.d?.trade_vin || ''], [50, 50])}
-    ${bar('LOAN TO BE PAID OFF')}${boxes(['LIENHOLDER', 'PHONE'], ['', ''], [65, 35])}${boxes(['LIENHOLDER ADDRESS', 'LOAN / ACCOUNT #'], ['', ''], [60, 40])}
-    ${boxes(['ESTIMATED PAYOFF', 'GOOD THROUGH', 'VERIFIED WITH (NAME, DATE)'], [est > 0 ? money(est) : '', '', ''], [30, 25, 45])}
+    ${bar('LOAN TO BE PAID OFF')}${boxes(['LIENHOLDER', 'PHONE'], [x.d?.payoff_lender, x.d?.payoff_phone], [65, 35])}${boxes(['LIENHOLDER ADDRESS', 'LOAN / ACCOUNT #'], [x.d?.payoff_address, ''], [60, 40])}
+    ${boxes(['ESTIMATED PAYOFF', 'GOOD THROUGH', 'VERIFIED WITH (NAME, DATE)'], [est > 0 ? money(est) : '', nice(x.d?.payoff_good), ''], [30, 25, 45])}
     ${p(`I authorize ${D.name(x)} to get the payoff amount from the lienholder above and to pay off that loan as part of this sale. I authorize the lienholder to release the payoff amount and the title to the dealer.`)}
     ${p("The estimated payoff is part of this deal. If the lienholder's actual payoff is higher, I will pay the difference to the dealer within ____ days after the dealer tells me. If it is lower, the dealer will refund the difference to me, unless the lienholder refunds it to me directly.")}
     ${p('Until the payoff is received by the lienholder, I remain responsible for my payments on that loan.')}
@@ -643,22 +644,22 @@ F.privacy = x => {
 };
 
 F.credit_app = x => {
-  const rw = [35, 25, 40];
+  const rw = [35, 25, 40], c = x.c.ctype === 'business' ? {} : x.c, co = x.co || {}, cash = v => +v > 0 ? money(v) : '', per = q => L.PAY_PERIOD[q.pay_period] || '';
   return form(`${header(x, 'CREDIT APPLICATION')}${bar('APPLICANT')}
     ${boxes(['FULL NAME', 'DATE OF BIRTH', 'SOCIAL SECURITY #'], [D.buyer(x), nice(x.c.dob), ''], [50, 20, 30])}
     ${boxes(['DRIVER LICENSE # / STATE', 'PHONE', 'EMAIL'], [D.dl(x), x.c.phone, x.c.email], [35, 25, 40])}
-    ${boxes(['HOME ADDRESS', 'TIME THERE'], [D.buyerAddress(x), ''], [75, 25])}
-    ${boxes(['OWN / RENT / OTHER', 'MONTHLY RENT OR MORTGAGE', 'LANDLORD OR MORTGAGE CO. / PHONE'], ['', '', ''], [20, 25, 55])}
-    ${boxes(['PREVIOUS ADDRESS (IF LESS THAN 2 YEARS)', 'TIME THERE'], ['', ''], [75, 25])}
+    ${boxes(['HOME ADDRESS', 'TIME THERE'], [D.buyerAddress(x), c.res_time], [75, 25])}
+    ${boxes(['OWN / RENT / OTHER', 'MONTHLY RENT OR MORTGAGE', 'LANDLORD OR MORTGAGE CO. / PHONE'], [L.RES_TYPE[c.res_type], cash(c.res_payment), c.landlord], [20, 25, 55])}
+    ${boxes(['PREVIOUS ADDRESS (IF LESS THAN 2 YEARS)', 'TIME THERE'], [c.prev_address, c.prev_res_time], [75, 25])}
     ${bar('EMPLOYMENT AND INCOME')}
-    ${boxes(['EMPLOYER', 'POSITION', 'TIME THERE'], ['', '', ''], [45, 30, 25])}${boxes(['EMPLOYER ADDRESS', 'EMPLOYER PHONE'], ['', ''], [65, 35])}
-    ${boxes(['GROSS INCOME', 'PAID (WEEKLY / BI-WEEKLY / MONTHLY)', 'NEXT PAYDAY'], ['', '', ''], [30, 40, 30])}
-    ${boxes(['PREVIOUS EMPLOYER (IF LESS THAN 2 YEARS)', 'TIME THERE'], ['', ''], [75, 25])}
-    ${boxes(['OTHER INCOME AND SOURCE (optional)', 'AMOUNT'], ['', ''], [70, 30])}
+    ${boxes(['EMPLOYER', 'POSITION', 'TIME THERE'], [c.employer, c.job_title, c.job_time], [45, 30, 25])}${boxes(['EMPLOYER ADDRESS', 'EMPLOYER PHONE'], [c.employer_address, c.employer_phone], [65, 35])}
+    ${boxes(['GROSS INCOME', 'PAID (WEEKLY / BI-WEEKLY / MONTHLY)', 'NEXT PAYDAY'], [cash(c.income), per(c), nice(c.next_payday)], [30, 40, 30])}
+    ${boxes(['PREVIOUS EMPLOYER (IF LESS THAN 2 YEARS)', 'TIME THERE'], [c.prev_employer, c.prev_job_time], [75, 25])}
+    ${boxes(['OTHER INCOME AND SOURCE (optional)', 'AMOUNT'], [c.other_income, cash(c.other_income_amount)], [70, 30])}
     ${p("You don't have to list alimony, child support or separate maintenance income unless you want it counted.", 8)}
     ${bar('REFERENCES (NOT LIVING WITH YOU)')}
-    ${boxes(['NAME', 'PHONE', 'RELATIONSHIP / CITY'], ['1.', '', ''], rw)}${[2, 3, 4].map(i => boxes(['', '', ''], [i + '.', '', ''], rw)).join('')}
-    ${bar('CO-APPLICANT (IF ANY)')}${boxes(['FULL NAME', 'DATE OF BIRTH', 'PHONE'], x.co ? [D.cobuyer(x), nice(x.co.dob), x.co.phone] : ['', '', ''], [50, 20, 30])}${boxes(['EMPLOYER', 'GROSS INCOME'], ['', ''], [70, 30])}
+    ${[1, 2, 3, 4].map(i => boxes(i > 1 ? ['', '', ''] : ['NAME', 'PHONE', 'RELATIONSHIP / CITY'], [[i + '.', c[`ref${i}_name`]].filter(Boolean).join(' '), c[`ref${i}_phone`], c[`ref${i}_rel`]], rw)).join('')}
+    ${bar('CO-APPLICANT (IF ANY)')}${boxes(['FULL NAME', 'DATE OF BIRTH', 'PHONE'], x.co ? [D.cobuyer(x), nice(x.co.dob), x.co.phone] : ['', '', ''], [50, 20, 30])}${boxes(['EMPLOYER', 'GROSS INCOME'], [[co.employer, co.job_title].filter(Boolean).join(', '), [cash(co.income), per(co).toLowerCase()].filter(Boolean).join(' ')], [70, 30])}
     ${p(`I certify that the information in this application is true and complete. I authorize ${D.name(x)} to check my credit, employment and references, and to share this application with companies that may finance or buy my contract. If my application is denied, I may ask for the reasons.`, 8.5)}
     ${notice("**Equal Credit Opportunity Act notice:** The federal Equal Credit Opportunity Act prohibits creditors from discriminating against credit applicants on the basis of race, color, religion, national origin, sex, marital status, age (provided the applicant has the capacity to enter into a binding contract); because all or part of the applicant's income derives from any public assistance program; or because the applicant has in good faith exercised any right under the Consumer Credit Protection Act. The federal agency that administers compliance with this law concerning this creditor is the Federal Trade Commission, Consumer Response Center, 600 Pennsylvania Avenue NW, Washington, DC 20580.")}
     ${sigs('Applicant', 'Date', 'Co-applicant', 'Date')}`, footFor(x, 'Credit application'));
@@ -696,7 +697,7 @@ function values(x) {
     lien_date: fin ? MONTH_DAY(d.date) : '',
     // A car this dealership took back on its own contract: the dealership is the lienholder.
     ...(x.v.repo_deal ? { repo_name: D.name(x), repo_phone: pdl.phone, repo_email: pdl.email, repo_address: D.address(x), repo_date: MONTH_DAY(x.v.acquired) } : {}),
-    trade_vin: d.trade_vin, trade_year: d.trade_year ? String(d.trade_year) : '', trade_make: d.trade_make, trade_model: d.trade_model,
+    trade_vin: d.trade_vin, trade_year: d.trade_year ? String(d.trade_year) : '', trade_make: d.trade_make, trade_model: d.trade_model, trade_body: d.trade_body,
     trade_line: hasTrade(d) ? [d.trade_year || '', d.trade_make, d.trade_vin].filter(Boolean).join('   ') || d.trade_desc : '',
     price: d.type === 'wholesale' ? '' : plain(price), trade_allowance: trade ? plain(trade) : '', taxable: d.type === 'wholesale' ? '' : plain(taxable),
     tax_625: d.type === 'wholesale' || L.TAX_EXEMPT.includes(d.tax_status) ? '' : plain(Math.round(taxable * 6.25) / 100),

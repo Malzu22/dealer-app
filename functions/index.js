@@ -32,7 +32,7 @@ async function whoIs(key) {
 const text = obj => ({ content: [{ type: 'text', text: typeof obj === 'string' ? obj : JSON.stringify(obj, null, 1) }] });
 const fail = msg => ({ content: [{ type: 'text', text: msg }], isError: true });
 
-const COLS = { vehicles: L.VEHICLE_FIELDS, customers: L.CUSTOMER_FIELDS, deals: L.DEAL_FIELDS };
+const COLS = { vehicles: L.VEHICLE_FIELDS, customers: L.CUSTOMER_FIELDS.filter(k => !L.CREDIT_FIELDS.includes(k)), deals: L.DEAL_FIELDS };
 
 export function buildServer(who) {
   const base = getDb().doc('dealers/' + who.dealer.id);
@@ -42,7 +42,8 @@ export function buildServer(who) {
   const log = (tool, detail) => col('activity').add({ at: Date.now(), who: who.name, kind: 'assistant', tool, detail: String(detail || '').slice(0, 500) })
     .catch(() => {});
   // Deleted records stay in the database so the dealership can bring them back; assistants never see them.
-  const rows = s => s.docs.map(d => { const { rev, ...x } = d.data(); return { id: d.id, ...x }; });
+  // Nor do they see a customer's job, income or references.
+  const rows = s => s.docs.map(d => { const { rev, ...x } = d.data(); for (const k of L.CREDIT_FIELDS) delete x[k]; return { id: d.id, ...x }; });
   const all = async name => L.live(rows(await col(name).get()));
   const one = async (name, id) => {
     const s = await col(name).doc(String(id)).get();
@@ -172,7 +173,7 @@ export function buildServer(who) {
   }
 
   tool('save_vehicle', 'Add a car or change one. Fields: ' + L.VEHICLE_FIELDS.join(', ') + '. Changes to ' + [...L.VEHICLE_NEEDS_OK].join(', ') + ' go to the owner for approval.', changeSchema, a => save('vehicles', a));
-  tool('save_customer', 'Add a customer or lead, or change one. Fields: ' + L.CUSTOMER_FIELDS.join(', ') + '. Dates are YYYY-MM-DD.', changeSchema, a => save('customers', a));
+  tool('save_customer', 'Add a customer or lead, or change one. Fields: ' + COLS.customers.join(', ') + '. Dates are YYYY-MM-DD.', changeSchema, a => save('customers', a));
   tool('save_deal', 'Propose a new deal or a change to one. Always goes to the owner for approval. Fields: ' + L.DEAL_FIELDS.join(', ') + '. customer_id and vehicle_id are ids from the search tools.', changeSchema, a => save('deals', a));
 
   tool('add_note', 'Add a note to a customer\'s file (a call, a visit, what they want).', { customer_id: z.string(), text: z.string() }, async ({ customer_id, text: t }) => {

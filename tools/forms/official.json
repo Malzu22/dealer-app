@@ -162,7 +162,7 @@
   "fields": {
    "Vehicle Identification Number": "{trade_vin}",
    "Year": "{trade_year}",
-   "Make": "{trade_make}",
+   "Make": "{trade_make}", "Body Style": "{trade_body}",
    "Model": "{trade_model}",
    "First Name or Entity Name Middle Name Last Name Suffix if any": "{buyer_name}",
    "Address": "{buyer_street}",
@@ -214,7 +214,7 @@
   "fields": {
    "Vehicle Identification Number": "{trade_vin}",
    "Year": "{trade_year}",
-   "Make": "{trade_make}",
+   "Make": "{trade_make}", "Body Style": "{trade_body}",
    "Model": "{trade_model}",
    "Date of Transfer month day and year": "{date}",
    "First Name or Entity Name as shown on the Texas title Middle Name if any Last Name Suffix if any": "{buyer_name}",

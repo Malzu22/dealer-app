@@ -577,6 +577,17 @@ final class Docs {
             return "0".equals(Fmt.nz(d.tradeDesc).trim()) ? "" : Fmt.nz(d.tradeDesc).trim();
         }
 
+        /** A deal detail the phone has no column for; empty on a blank form. */
+        String deal(String key) {
+            return d == null ? "" : d.get(key);
+        }
+
+        /** An amount as money, or nothing when there's none. */
+        String cash(Db.Rec r, String key) {
+            double n = r == null ? 0 : r.num(key);
+            return n > 0 ? Fmt.money(n) : "";
+        }
+
         String tradeName() {
             return d == null ? "" : tradeName(d);
         }
@@ -898,8 +909,8 @@ final class Docs {
         p.gap(8);
         p.bar(trade ? "VEHICLE TRADED IN" : "VEHICLE");
         if (trade) {
-            p.boxes(new String[]{"YEAR, MAKE, MODEL", "BODY", "COLOR"}, new String[]{x.tradeName(), "", ""}, new float[]{0.6f, 0.2f, 0.2f});
-            p.boxes(new String[]{"VEHICLE IDENTIFICATION NUMBER (VIN)", "TITLE #", "PLATE"}, new String[]{x.d == null ? "" : x.d.get("trade_vin"), "", ""}, new float[]{0.5f, 0.25f, 0.25f});
+            p.boxes(new String[]{"YEAR, MAKE, MODEL", "BODY", "COLOR"}, new String[]{x.tradeName(), x.deal("trade_body"), x.deal("trade_color")}, new float[]{0.6f, 0.2f, 0.2f});
+            p.boxes(new String[]{"VEHICLE IDENTIFICATION NUMBER (VIN)", "TITLE #", "PLATE"}, new String[]{x.deal("trade_vin"), x.deal("trade_title"), x.deal("trade_plate")}, new float[]{0.5f, 0.25f, 0.25f});
         } else {
             vehicleBoxes(p, x);
         }
@@ -955,8 +966,12 @@ final class Docs {
         p.flow(P.L, P.CW, 9.5f, "List everything the dealer agreed to do or provide after the sale, such as repairs, a second key or detailing. If nothing is owed, write NONE on the first line.");
         p.gap(4);
         p.bar("ITEMS OWED");
-        p.boxes(new String[]{"#", "WHAT IS OWED", "COST PAID BY", "PROMISED BY (DATE)"}, new String[]{"1", "", "", ""}, new float[]{0.06f, 0.54f, 0.2f, 0.2f});
-        for (int i = 2; i <= 7; i++) p.boxes(new String[]{"", "", "", ""}, new String[]{String.valueOf(i), "", "", ""}, new float[]{0.06f, 0.54f, 0.2f, 0.2f});
+        List<String> owed = new ArrayList<>();
+        for (String s : x.deal("we_owe").split("\n")) if (!s.trim().isEmpty()) owed.add(s.trim());
+        for (int i = 1; i <= Math.max(7, owed.size()); i++) {
+            p.boxes(i == 1 ? new String[]{"#", "WHAT IS OWED", "COST PAID BY", "PROMISED BY (DATE)"} : new String[]{"", "", "", ""},
+                    new String[]{String.valueOf(i), i <= owed.size() ? owed.get(i - 1) : "", "", ""}, new float[]{0.06f, 0.54f, 0.2f, 0.2f});
+        }
         p.gap(8);
         p.check(false, 10, "Nothing is owed on this sale.");
         p.gap(4);
@@ -979,11 +994,11 @@ final class Docs {
         String lien = x.d == null ? "" : "bhph".equals(x.d.type) ? x.p.dealerName() : Fmt.nz(x.d.lender);
         p.flow(P.L, P.CW, 9.5f, "**Physical damage insurance (financed vehicles).** If this vehicle is financed, I agree to keep comprehensive and collision coverage, with the lienholder named as loss payee, for as long as I owe money on the contract, and to show proof of it when asked.");
         p.gap(5);
-        p.boxes(new String[]{"LIENHOLDER / LOSS PAYEE", "MAXIMUM DEDUCTIBLE"}, new String[]{financed ? lien : (x.d == null || Fmt.empty(x.d.type) ? "" : "None (cash deal)"), ""}, new float[]{0.7f, 0.3f});
+        p.boxes(new String[]{"LIENHOLDER / LOSS PAYEE", "MAXIMUM DEDUCTIBLE"}, new String[]{financed ? lien : (x.d == null || Fmt.empty(x.d.type) ? "" : "None (cash deal)"), x.cash(x.d, "ins_deductible")}, new float[]{0.7f, 0.3f});
         p.gap(6);
         p.bar("MY INSURANCE");
-        p.boxes(new String[]{"INSURANCE COMPANY", "POLICY #", "EFFECTIVE DATE"}, new String[]{"", "", ""}, new float[]{0.45f, 0.3f, 0.25f});
-        p.boxes(new String[]{"AGENT", "AGENT PHONE", "VERIFIED BY (DEALER)"}, new String[]{"", "", ""}, new float[]{0.45f, 0.25f, 0.3f});
+        p.boxes(new String[]{"INSURANCE COMPANY", "POLICY #", "EFFECTIVE DATE"}, new String[]{x.deal("ins_company"), x.deal("ins_policy"), Fmt.nice(x.deal("ins_date"))}, new float[]{0.45f, 0.3f, 0.25f});
+        p.boxes(new String[]{"AGENT", "AGENT PHONE", "VERIFIED BY (DEALER)"}, new String[]{x.deal("ins_agent"), x.deal("ins_phone"), ""}, new float[]{0.45f, 0.25f, 0.3f});
         p.gap(8);
         p.signatures("Buyer", "Date", "Co-buyer", "Date");
     }
@@ -1157,7 +1172,7 @@ final class Docs {
         p.bar("PRICE AND PAYMENT");
         boolean blank = p.blank || x.v.cost <= 0;
         p.boxes(new String[]{"PURCHASE PRICE", "DATE OF PURCHASE", "PAID BY (CHECK # / CASH / OTHER)"},
-                new String[]{blank ? "" : Fmt.money(x.v.cost), Fmt.empty(x.v.acquired) ? "" : Fmt.nice(x.v.acquired), ""}, new float[]{0.3f, 0.3f, 0.4f});
+                new String[]{blank ? "" : Fmt.money(x.v.cost), Fmt.empty(x.v.acquired) ? "" : Fmt.nice(x.v.acquired), x.v.get("pay_method")}, new float[]{0.3f, 0.3f, 0.4f});
         p.boxes(new String[]{"LIENHOLDER TO BE PAID OFF (IF ANY)", "PAYOFF AMOUNT", "NET PAID TO SELLER"}, new String[]{"", "", ""}, new float[]{0.5f, 0.25f, 0.25f});
         p.gap(6);
         p.flow(P.L, P.CW, 9, "**Seller's statements.** The Seller states that the Seller owns the vehicle and has the right to sell it; that the title is or will be signed over to the Buyer free of liens except any lien listed above, which will be paid from the purchase price; and that the Seller knows of no title brand (salvage, rebuilt, flood) or odometer problem except as written here: ____________________________________________.");
@@ -1250,10 +1265,10 @@ final class Docs {
         p.boxes(new String[]{"YEAR, MAKE, MODEL", "VIN"}, new String[]{x.tradeName(), x.d == null ? "" : x.d.get("trade_vin")}, new float[]{0.5f, 0.5f});
         p.gap(6);
         p.bar("LOAN TO BE PAID OFF");
-        p.boxes(new String[]{"LIENHOLDER", "PHONE"}, new String[]{"", ""}, new float[]{0.65f, 0.35f});
-        p.boxes(new String[]{"LIENHOLDER ADDRESS", "LOAN / ACCOUNT #"}, new String[]{"", ""}, new float[]{0.6f, 0.4f});
+        p.boxes(new String[]{"LIENHOLDER", "PHONE"}, new String[]{x.deal("payoff_lender"), x.deal("payoff_phone")}, new float[]{0.65f, 0.35f});
+        p.boxes(new String[]{"LIENHOLDER ADDRESS", "LOAN / ACCOUNT #"}, new String[]{x.deal("payoff_address"), ""}, new float[]{0.6f, 0.4f});
         double est = x.d == null || p.blank ? 0 : x.d.tradePayoff;
-        p.boxes(new String[]{"ESTIMATED PAYOFF", "GOOD THROUGH", "VERIFIED WITH (NAME, DATE)"}, new String[]{est > 0 ? Fmt.money(est) : "", "", ""}, new float[]{0.3f, 0.25f, 0.45f});
+        p.boxes(new String[]{"ESTIMATED PAYOFF", "GOOD THROUGH", "VERIFIED WITH (NAME, DATE)"}, new String[]{est > 0 ? Fmt.money(est) : "", Fmt.nice(x.deal("payoff_good")), ""}, new float[]{0.3f, 0.25f, 0.45f});
         p.gap(6);
         p.flow(P.L, P.CW, 9.5f, "I authorize " + x.dealer() + " to get the payoff amount from the lienholder above and to pay off that loan as part of this sale. I authorize the lienholder to release the payoff amount and the title to the dealer.");
         p.gap(4);
@@ -1312,32 +1327,36 @@ final class Docs {
     static void creditApp(P p, Data x) {
         p.footer = x.footer("Credit application");
         p.newPage();
+        Db.Customer c = x.c.business() ? new Db.Customer() : x.c;
         dealerHeader(p, x, "CREDIT APPLICATION");
         p.bar("APPLICANT");
         p.boxes(new String[]{"FULL NAME", "DATE OF BIRTH", "SOCIAL SECURITY #"}, new String[]{x.buyerName(), Fmt.empty(x.c.dob) ? "" : Fmt.nice(x.c.dob), ""}, new float[]{0.5f, 0.2f, 0.3f});
         p.boxes(new String[]{"DRIVER LICENSE # / STATE", "PHONE", "EMAIL"},
                 new String[]{(Fmt.nz(x.c.dlNumber) + (Fmt.empty(x.c.dlState) ? "" : " / " + x.c.dlState)).trim(), x.c.phone, x.c.email}, new float[]{0.35f, 0.25f, 0.4f});
-        p.boxes(new String[]{"HOME ADDRESS", "TIME THERE"}, new String[]{x.buyerAddress(), ""}, new float[]{0.75f, 0.25f});
-        p.boxes(new String[]{"OWN / RENT / OTHER", "MONTHLY RENT OR MORTGAGE", "LANDLORD OR MORTGAGE CO. / PHONE"}, new String[]{"", "", ""}, new float[]{0.2f, 0.25f, 0.55f});
-        p.boxes(new String[]{"PREVIOUS ADDRESS (IF LESS THAN 2 YEARS)", "TIME THERE"}, new String[]{"", ""}, new float[]{0.75f, 0.25f});
+        p.boxes(new String[]{"HOME ADDRESS", "TIME THERE"}, new String[]{x.buyerAddress(), c.get("res_time")}, new float[]{0.75f, 0.25f});
+        p.boxes(new String[]{"OWN / RENT / OTHER", "MONTHLY RENT OR MORTGAGE", "LANDLORD OR MORTGAGE CO. / PHONE"}, new String[]{Ui.label(Ui.RES_TYPE, Ui.RES_PRINT, c.get("res_type")), x.cash(c, "res_payment"), c.get("landlord")}, new float[]{0.2f, 0.25f, 0.55f});
+        p.boxes(new String[]{"PREVIOUS ADDRESS (IF LESS THAN 2 YEARS)", "TIME THERE"}, new String[]{c.get("prev_address"), c.get("prev_res_time")}, new float[]{0.75f, 0.25f});
         p.gap(6);
         p.bar("EMPLOYMENT AND INCOME");
-        p.boxes(new String[]{"EMPLOYER", "POSITION", "TIME THERE"}, new String[]{"", "", ""}, new float[]{0.45f, 0.3f, 0.25f});
-        p.boxes(new String[]{"EMPLOYER ADDRESS", "EMPLOYER PHONE"}, new String[]{"", ""}, new float[]{0.65f, 0.35f});
-        p.boxes(new String[]{"GROSS INCOME", "PAID (WEEKLY / BI-WEEKLY / MONTHLY)", "NEXT PAYDAY"}, new String[]{"", "", ""}, new float[]{0.3f, 0.4f, 0.3f});
-        p.boxes(new String[]{"PREVIOUS EMPLOYER (IF LESS THAN 2 YEARS)", "TIME THERE"}, new String[]{"", ""}, new float[]{0.75f, 0.25f});
-        p.boxes(new String[]{"OTHER INCOME AND SOURCE (optional)", "AMOUNT"}, new String[]{"", ""}, new float[]{0.7f, 0.3f});
+        p.boxes(new String[]{"EMPLOYER", "POSITION", "TIME THERE"}, new String[]{c.get("employer"), c.get("job_title"), c.get("job_time")}, new float[]{0.45f, 0.3f, 0.25f});
+        p.boxes(new String[]{"EMPLOYER ADDRESS", "EMPLOYER PHONE"}, new String[]{c.get("employer_address"), c.get("employer_phone")}, new float[]{0.65f, 0.35f});
+        p.boxes(new String[]{"GROSS INCOME", "PAID (WEEKLY / BI-WEEKLY / MONTHLY)", "NEXT PAYDAY"}, new String[]{x.cash(c, "income"), Ui.label(Ui.PAY_PERIOD, Ui.PAY_PRINT, c.get("pay_period")), Fmt.nice(c.get("next_payday"))}, new float[]{0.3f, 0.4f, 0.3f});
+        p.boxes(new String[]{"PREVIOUS EMPLOYER (IF LESS THAN 2 YEARS)", "TIME THERE"}, new String[]{c.get("prev_employer"), c.get("prev_job_time")}, new float[]{0.75f, 0.25f});
+        p.boxes(new String[]{"OTHER INCOME AND SOURCE (optional)", "AMOUNT"}, new String[]{c.get("other_income"), x.cash(c, "other_income_amount")}, new float[]{0.7f, 0.3f});
         p.flow(P.L, P.CW, 8, "You don't have to list alimony, child support or separate maintenance income unless you want it counted.");
         p.gap(6);
         p.bar("REFERENCES (NOT LIVING WITH YOU)");
         float[] rw = {0.35f, 0.25f, 0.4f};
-        p.boxes(new String[]{"NAME", "PHONE", "RELATIONSHIP / CITY"}, new String[]{"1.", "", ""}, rw);
-        for (int i = 2; i <= 4; i++) p.boxes(new String[]{"", "", ""}, new String[]{i + ".", "", ""}, rw);
+        for (int i = 1; i <= 4; i++) {
+            p.boxes(i == 1 ? new String[]{"NAME", "PHONE", "RELATIONSHIP / CITY"} : new String[]{"", "", ""},
+                    new String[]{(i + ". " + c.get("ref" + i + "_name")).trim(), c.get("ref" + i + "_phone"), c.get("ref" + i + "_rel")}, rw);
+        }
         p.gap(6);
         p.bar("CO-APPLICANT (IF ANY)");
         p.boxes(new String[]{"FULL NAME", "DATE OF BIRTH", "PHONE"},
                 new String[]{x.cobuyerName(), x.co == null ? "" : Fmt.nice(x.co.dob), x.co == null ? "" : x.co.phone}, new float[]{0.5f, 0.2f, 0.3f});
-        p.boxes(new String[]{"EMPLOYER", "GROSS INCOME"}, new String[]{"", ""}, new float[]{0.7f, 0.3f});
+        p.boxes(new String[]{"EMPLOYER", "GROSS INCOME"}, x.co == null ? new String[]{"", ""} : new String[]{OfficialForms.join(", ", x.co.get("employer"), x.co.get("job_title")),
+                        (x.cash(x.co, "income") + " " + Ui.label(Ui.PAY_PERIOD, Ui.PAY_PRINT, x.co.get("pay_period")).toLowerCase(Locale.US)).trim()}, new float[]{0.7f, 0.3f});
         p.gap(6);
         p.flow(P.L, P.CW, 8.5f, "I certify that the information in this application is true and complete. I authorize " + x.dealer() + " to check my credit, employment and references, and to share this application with companies that may finance or buy my contract. If my application is denied, I may ask for the reasons.");
         p.gap(2);

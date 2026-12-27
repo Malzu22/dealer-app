@@ -1001,6 +1001,19 @@ function customerForm(c = null, after) {
       ${field('status', 'Status', x.status, { options: L.CUST_STATUS })}${field('source', 'Lead source', x.source)}${field('lead_type', 'Lead type', x.lead_type || '', { options: { '': '—', walk_in: 'Walk-in', phone: 'Phone', internet: 'Internet', referral: 'Referral', repeat: 'Repeat customer' } })}
       ${field('sales_rep', 'Sales rep', x.sales_rep || me())}
       ${addon('crm') ? field('follow_up', 'Follow up on', x.follow_up, { type: 'date' }) + field('follow_up_note', 'Follow-up note', x.follow_up_note) : ''}
+      <details class="f wide fees" id="creditbox" data-person><summary>Credit application: home, job, income and references</summary><div class="form">
+        ${field('res_type', 'Home', x.res_type || '', { options: { '': 'Not set', ...L.RES_TYPE } })}${field('res_time', 'Time at this address', x.res_time, { attrs: 'placeholder="2 years 3 months"' })}${field('res_payment', 'Monthly rent or mortgage', x.res_payment, { type: 'number' })}
+        ${field('landlord', 'Landlord or mortgage company, and phone', x.landlord, { wide: true })}
+        ${field('prev_address', 'Previous address, if here less than 2 years', x.prev_address, { wide: true })}${field('prev_res_time', 'Time at previous address', x.prev_res_time)}
+        <div class="f wide sec">Job and income</div>
+        ${field('employer', 'Employer', x.employer)}${field('job_title', 'Position', x.job_title)}${field('job_time', 'Time at this job', x.job_time)}
+        ${field('employer_address', 'Employer address', x.employer_address, { wide: true })}${field('employer_phone', 'Employer phone', x.employer_phone, { type: 'tel' })}
+        ${field('income', 'Gross income (before taxes)', x.income, { type: 'number' })}${field('pay_period', 'Paid', x.pay_period || '', { options: { '': 'Not set', ...L.PAY_PERIOD } })}${field('next_payday', 'Next payday', x.next_payday, { type: 'date' })}
+        ${field('prev_employer', 'Previous employer, if here less than 2 years', x.prev_employer)}${field('prev_job_time', 'Time at previous job', x.prev_job_time)}
+        ${field('other_income', 'Other income and its source (optional)', x.other_income)}${field('other_income_amount', 'Other income amount', x.other_income_amount, { type: 'number' })}
+        <p class="muted wide" style="margin:0">Nobody has to list alimony, child support or separate maintenance unless they want it counted. Write the Social Security number on the printed form. Dealer Desk doesn't keep it.</p>
+        <div class="f wide sec">References, not living with them</div>
+        ${[1, 2, 3, 4].map(i => field(`ref${i}_name`, `Reference ${i}`, x[`ref${i}_name`]) + field(`ref${i}_phone`, 'Phone', x[`ref${i}_phone`], { type: 'tel' }) + field(`ref${i}_rel`, 'Relationship and city', x[`ref${i}_rel`])).join('')}</div></details>
       ${field('notes', 'Notes', x.notes, { type: 'textarea', wide: true })}
     </form>
     ${c && addon('crm') ? `<h3>Activity</h3><div style="display:flex;gap:8px"><input id="nt" class="btn" style="flex:1;font-weight:400" placeholder="Add a note: call, visit, what they want…"><button class="btn" id="addnote">Add note</button></div><ul class="notes" id="notes"><li class="muted">Loading…</li></ul>` : ''}
@@ -1009,7 +1022,7 @@ function customerForm(c = null, after) {
       <button class="btn" data-close>Cancel</button><button class="btn primary" id="save">Save</button></div>`, async (el, close, leave) => {
     $('#prequal', el)?.addEventListener('click', () => sendPrequal(c));
     const f = $('#cf', el);
-    const biz = () => $$('[data-biz]', el).forEach(i => { i.closest('label').style.display = f.ctype.value === 'business' ? '' : 'none'; });
+    const biz = () => $$('[data-biz]', el).forEach(i => { i.closest('label').style.display = f.ctype.value === 'business' ? '' : 'none'; }); $('#creditbox', el).style.display = f.ctype.value === 'business' ? 'none' : '';
     f.ctype.onchange = biz; biz();
     busy($('#save', el), async () => {
       const data = L.clean(L.CUSTOMER_FIELDS, readForm(f));
@@ -1099,6 +1112,8 @@ function dealForm(d = null, preset = {}) {
         ${field('trade_vin', 'Trade VIN', x.trade_vin, { attrs: 'maxlength="17" style="text-transform:uppercase"' })}${field('trade_year', 'Year', x.trade_year, { type: 'number' })}
         ${field('trade_make', 'Make', x.trade_make)}${field('trade_model', 'Model', x.trade_model)}${field('trade_miles', 'Miles', x.trade_miles, { type: 'number' })}
         ${field('trade_allowance', 'Allowance', x.trade_allowance, { type: 'number' })}${field('trade_payoff', 'Payoff', x.trade_payoff, { type: 'number' })}
+        ${field('trade_body', 'Body', x.trade_body)}${field('trade_color', 'Color', x.trade_color)}${field('trade_title', 'Title #', x.trade_title)}${field('trade_plate', 'Plate', x.trade_plate)}
+        ${field('payoff_lender', 'Payoff goes to (lienholder)', x.payoff_lender)}${field('payoff_phone', 'Lienholder phone', x.payoff_phone, { type: 'tel' })}${field('payoff_address', 'Lienholder address', x.payoff_address, { wide: true })}${field('payoff_good', 'Payoff good through', x.payoff_good, { type: 'date' })}
         <input type="hidden" name="trade_desc" value="${esc(x.trade_desc || '')}">
         <div style="display:flex;align-items:flex-end"><button type="button" class="btn small" id="tdecode">Decode trade VIN</button></div></div></details>
       <div class="f wide sec fin">Financing</div>
@@ -1106,6 +1121,10 @@ function dealForm(d = null, preset = {}) {
       ${field('apr', 'APR %', x.apr, { type: 'number' })}${field('term', 'Payments', x.term, { type: 'number' })}
       ${field('frequency', 'Pay schedule', x.frequency, { options: L.FREQ })}${field('target_payment', 'Or pick a payment', x.target_payment, { type: 'number' })}
       ${field('first_due', 'First payment due', x.first_due, { type: 'date' })}${field('back_gross', 'Back-end gross (reserve, products)', x.back_gross, { type: 'number' })}</div>
+      <details class="f wide fees"><summary>Buyer's insurance and We Owe</summary><div class="form">
+        ${field('ins_company', 'Insurance company', x.ins_company)}${field('ins_policy', 'Policy #', x.ins_policy)}${field('ins_date', 'Effective date', x.ins_date, { type: 'date' })}
+        ${field('ins_agent', 'Agent', x.ins_agent)}${field('ins_phone', 'Agent phone', x.ins_phone, { type: 'tel' })}${field('ins_deductible', 'Maximum deductible you allow', x.ins_deductible, { type: 'number' })}
+        ${field('we_owe', 'We Owe: what you still owe the buyer, one per line', x.we_owe, { type: 'textarea', wide: true })}</div></details>
       <details class="f wide fees" ${x.title_work ? 'open' : ''}><summary>After the sale: title</summary><div class="form">
         ${field('title_work', 'Title status', x.title_work || '', { options: L.TITLE_WORK })}${field('title_number', 'Title #', x.title_number)}${field('title_state', 'Title state', x.title_state || 'TX')}${field('title_county', 'County it is filed in', x.title_county)}
         ${field('title_due', 'File title by', x.title_due, { type: 'date' })}${field('title_filed', 'Filed with the county on', x.title_filed, { type: 'date' })}${field('title_done', 'Title issued on', x.title_done, { type: 'date' })}${field('note_sold', 'In-house contract sold on', x.note_sold, { type: 'date' })}</div></details>
@@ -1252,7 +1271,7 @@ async function tradeToStock(d, was = null) {
     && ask(`The trade-in allowance changed. Change the cost of ${L.vehicleName(had)} in inventory to ${money(d.trade_allowance)} too?`)) await store.save('vehicles', had.id, { cost: +d.trade_allowance || 0 }, { base: had });
   if (S.all.vehicles.some(v => v.from_deal === d.id || (vin && v.vin === vin && L.isLive(v) && v.status !== 'sold'))) return;
   if (!ask(`Add the trade-in to inventory?\n\n${FM.tradeName(d)}, at a cost of ${money(d.trade_allowance)}. Change the cost on the car if it was worth less than the allowance.`)) return;
-  await store.save('vehicles', null, { ...L.clean(L.VEHICLE_FIELDS, { stock: nextStock(), vin, year: d.trade_year, make: d.trade_make || (d.trade_year ? '' : d.trade_desc), model: d.trade_model, miles: d.trade_miles, cost: d.trade_allowance, status: 'available', title: +d.trade_payoff > 0 ? 'missing' : 'in_hand', source: 'trade', acquired: d.date, warranty: 'as_is', seller_name: L.customerName(byId('customers', d.customer_id) || {}) }), from_deal: d.id }, { isNew: true });
+  await store.save('vehicles', null, { ...L.clean(L.VEHICLE_FIELDS, { stock: nextStock(), vin, year: d.trade_year, make: d.trade_make || (d.trade_year ? '' : d.trade_desc), model: d.trade_model, body: d.trade_body, color: d.trade_color, miles: d.trade_miles, cost: d.trade_allowance, status: 'available', title: +d.trade_payoff > 0 ? 'missing' : 'in_hand', source: 'trade', acquired: d.date, warranty: 'as_is', seller_name: L.customerName(byId('customers', d.customer_id) || {}) }), from_deal: d.id }, { isNew: true });
   toast('Trade-in added to inventory');
 }
 function nextDealNo() {
@@ -1400,6 +1419,7 @@ function creditApp(d) {
       routeone_id: S.dealer.lenders?.routeone_id || '', dealertrack_id: S.dealer.lenders?.dealertrack_id || '' },
     applicant: { first: c.first, middle: c.middle, last: c.last, dob: c.dob, phone: c.phone, email: c.email, street: c.street, city: c.city, state: c.state, zip: c.zip,
       dl_number: c.dl_number, dl_state: c.dl_state, dl_expiry: c.dl_expiry },
+    home_job_and_income: Object.fromEntries(L.CREDIT_FIELDS.map(k => [k, k === 'res_type' ? L.RES_TYPE[c[k]] || '' : k === 'pay_period' ? L.PAY_PERIOD[c[k]] || '' : c[k] ?? ''])),
     vehicle: { vin: v.vin, year: v.year, make: v.make, model: v.model, trim: v.trim, miles: v.miles, stock: v.stock, condition: 'Used' },
     structure: { cash_price: +d.price || 0, doc_fee: +d.doc_fee || 0, sales_tax: r.salesTax, title_fees: r.govFees, service_contract: +d.service_contract || 0,
       gap: +d.gap || 0, trade_allowance: +d.trade_allowance || 0, trade_payoff: +d.trade_payoff || 0, cash_down: +d.cash_down || 0,
@@ -1408,8 +1428,8 @@ function creditApp(d) {
   const rows = (t, o) => `<h3>${t}</h3><table>${Object.entries(o).map(([k, val]) => `<tr><td class="muted">${esc(k.replace(/_/g, ' '))}</td><td><b>${esc(typeof val === 'number' && !['term', 'apr', 'year', 'miles'].includes(k) ? money(val) : val ?? '')}</b></td></tr>`).join('')}</table>`;
   const missing = ['first', 'last', 'dob', 'phone', 'street', 'city', 'state', 'zip'].filter(k => !c[k]);
   modal(`<h2>Credit application · deal ${esc(d.deal_no || '')}</h2>
-    ${missing.length ? `<p class="warn-text">Missing for the lender: ${missing.join(', ')}. Add them on the customer. Income, employment and SSN are entered in your lender portal, not stored here.</p>` : '<p class="muted">Income, employment and SSN are entered in your lender portal; Dealer Desk doesn\'t store them.</p>'}
-    <div class="grid2"><div>${rows('Applicant', app.applicant)}</div><div>${rows('Vehicle', app.vehicle)}${rows('Deal structure', app.structure)}</div></div>
+    ${missing.length ? `<p class="warn-text">Missing for the lender: ${missing.join(', ')}. Add them on the customer. The Social Security number is typed in your lender's site, not here.</p>` : '<p class="muted">The Social Security number is typed in your lender\'s site. Dealer Desk doesn\'t keep it.</p>'}
+    <div class="grid2"><div>${rows('Applicant', app.applicant)}${rows('Home, job and income', Object.fromEntries(Object.entries(app.home_job_and_income).filter(([, val]) => val !== '')))}</div><div>${rows('Vehicle', app.vehicle)}${rows('Deal structure', app.structure)}</div></div>
     <div class="actions"><button class="btn" id="copy">Copy all</button><button class="btn" id="json">Download file</button><button class="btn" onclick="window.print()">Print</button><button class="btn primary" data-close>Done</button></div>`, el => {
     const txt = Object.entries(app).map(([s, o]) => s.toUpperCase() + '\n' + Object.entries(o).map(([k, val]) => `${k.replace(/_/g, ' ')}: ${val ?? ''}`).join('\n')).join('\n\n');
     $('#copy', el).onclick = () => navigator.clipboard.writeText(txt).then(() => toast('Copied'));
@@ -1652,7 +1672,7 @@ async function importBackup(file) {
 }
 
 function downloadCsv(name) {
-  const fields = { vehicles: L.VEHICLE_FIELDS, customers: L.CUSTOMER_FIELDS, deals: L.DEAL_FIELDS }[name];
+  const fields = { vehicles: L.VEHICLE_FIELDS, customers: L.CUSTOMER_FIELDS.filter(k => !L.CREDIT_FIELDS.includes(k)), deals: L.DEAL_FIELDS }[name]; // job and income stay out of spreadsheets
   // A cell that starts like a formula gets a ' so a spreadsheet shows it instead of running it.
   const q = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v) && !/^-?\d+(\.\d+)?$/.test(v)) v = "'" + v; return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   const csv = [fields.join(','), ...S.data[name].map(r => fields.map(f => q(r[f])).join(','))].join('\n');

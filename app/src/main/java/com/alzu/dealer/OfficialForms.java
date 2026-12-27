@@ -178,7 +178,7 @@ final class OfficialForms {
         return d == 0 ? "" : amount(d);
     }
 
-    private static String join(String between, String... parts) {
+    static String join(String between, String... parts) {
         StringBuilder b = new StringBuilder();
         for (String s : parts) if (!Fmt.empty(s)) b.append(b.length() > 0 ? between : "").append(s);
         return b.toString();
@@ -198,7 +198,7 @@ final class OfficialForms {
         m.put("vin", Fmt.nz(v.vin));
         m.put("year", x.yearStr());
         m.put("make", Fmt.nz(v.make));
-        m.put("model", (Fmt.nz(v.model) + " " + Fmt.nz(v.trim)).trim());
+        m.put("model", Fmt.nz(v.model));
         m.put("body", Fmt.nz(v.body));
         m.put("color", Fmt.nz(v.color));
         m.put("miles_plain", v.miles > 0 ? String.valueOf(v.miles) : "");
@@ -254,6 +254,7 @@ final class OfficialForms {
         m.put("trade_year", x.tradeYear() > 0 ? String.valueOf(x.tradeYear()) : "");
         m.put("trade_make", d.get("trade_make"));
         m.put("trade_model", d.get("trade_model"));
+        m.put("trade_body", d.get("trade_body"));
         String trade = join("   ", m.get("trade_year"), d.get("trade_make"), d.get("trade_vin"));
         m.put("trade_desc", !x.trade() ? "" : trade.isEmpty() ? x.tradeName() : trade);
         m.put("lien_date", d.financed() ? usDate(d.date) : "");

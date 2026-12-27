@@ -242,6 +242,33 @@ public class DealActivity extends Activity {
         tradeModel = extra.field(x3, "trade_model", "Trade model", Ui.TEXT);
         extra.field(x3, "trade_miles", "Trade miles", More.WHOLE);
         md.addView(x3);
+        LinearLayout x4 = Ui.row(this);
+        extra.field(x4, "trade_body", "Trade body", Ui.TEXT);
+        extra.field(x4, "trade_color", "Trade color", Ui.TEXT);
+        md.addView(x4);
+        LinearLayout x5 = Ui.row(this);
+        extra.field(x5, "trade_title", "Trade title #", Ui.CAPS);
+        extra.field(x5, "trade_plate", "Trade plate", Ui.CAPS);
+        md.addView(x5);
+        extra.field(md, "payoff_lender", "Payoff goes to (lienholder)", Ui.TEXT);
+        extra.field(md, "payoff_address", "Lienholder address", Ui.TEXT);
+        LinearLayout x6 = Ui.row(this);
+        extra.field(x6, "payoff_phone", "Lienholder phone", Ui.PHONE);
+        extra.date(x6, "payoff_good", "Payoff good through");
+        md.addView(x6);
+
+        LinearLayout in = More.fold(this, page, "Buyer's insurance and We Owe", "Prints on the insurance and We Owe forms", false);
+        extra.field(in, "ins_company", "Insurance company", Ui.TEXT);
+        LinearLayout n1 = Ui.row(this);
+        extra.field(n1, "ins_policy", "Policy #", Ui.CAPS);
+        extra.date(n1, "ins_date", "Effective date");
+        in.addView(n1);
+        LinearLayout n2 = Ui.row(this);
+        extra.field(n2, "ins_agent", "Agent", Ui.TEXT);
+        extra.field(n2, "ins_phone", "Agent phone", Ui.PHONE);
+        in.addView(n2);
+        extra.field(in, "ins_deductible", "Maximum deductible you allow", More.AMOUNT);
+        extra.field(in, "we_owe", "What you still owe the buyer, one per line", Ui.MULTI);
 
         titleWork = new More(d);
         LinearLayout tw = More.fold(this, page, "After the sale: title", "Where the title is and when it's due", !Fmt.empty(d.get("title_work")));
