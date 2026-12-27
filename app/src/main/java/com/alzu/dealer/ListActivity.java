@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 /** Lists for inventory, deals and customers, with the dashboard's filters. Also used to pick one. */
-public class ListActivity extends Activity {
+public class ListActivity extends Activity implements Sync.Listener {
 
     private Db db;
     private Prefs prefs;
@@ -173,6 +173,18 @@ public class ListActivity extends Activity {
                 : "deals".equals(mode) ? "Deals" : (pick ? "a customer" : "Customers")));
         buildChips();
         refresh();
+        Sync.listen(this);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        Sync.unlisten(this);
+    }
+
+    @Override
+    public void synced(boolean records) {
+        if (records && !isFinishing()) refresh();
     }
 
     private String defaultFilter() {
@@ -198,8 +210,8 @@ public class ListActivity extends Activity {
                 {"active", "In stock"}, {"available", "Available"}, {"attention", "Need attention"},
                 {"missing_title", "Missing titles"}, {"sold", "Sold"}, {"all", "All"}};
         if ("deals".equals(mode)) return new String[][]{
-                {"open", "Open"}, {"pending", "Pending"}, {"in_transit", "In transit"},
-                {"sold_month", "Sold this month"}, {"sold", "Sold"}, {"cancelled", "Cancelled"}, {"all", "All"}};
+                {"open", "Open"}, {"pending", "Pending"}, {"needs_financing", "Needs financing"}, {"in_transit", "In transit"},
+                {"sold_month", "Sold this month"}, {"sold", "Sold"}, {"cancelled", "Dead"}, {"all", "All"}};
         return new String[][]{
                 {"all", "All"}, {"due", "Follow-ups due"}, {"overdue", "Overdue"}, {"leads", "Leads"},
                 {"working", "Working"}, {"sold", "Sold"}};
@@ -414,7 +426,8 @@ public class ListActivity extends Activity {
         for (Db.Deal d : db.allDeals()) {
             boolean keep;
             switch (filter) {
-                case "open": keep = "pending".equals(d.stage) || "in_transit".equals(d.stage); break;
+                case "open": keep = "pending".equals(d.stage) || "needs_financing".equals(d.stage) || "in_transit".equals(d.stage); break;
+                case "needs_financing": keep = "needs_financing".equals(d.stage); break;
                 case "pending": keep = "pending".equals(d.stage); break;
                 case "in_transit": keep = "in_transit".equals(d.stage); break;
                 case "sold_month": keep = "sold".equals(d.stage) && d.date.compareTo(month) >= 0; break;
@@ -630,8 +643,20 @@ public class ListActivity extends Activity {
             return b;
         }
 
+        /** Big cards show the full photo, so fetch it when this phone only has the small copy. */
+        private void bring(final ListActivity c, String photo) {
+            if (Fmt.empty(photo) || Photos.here(c, photo)) return;
+            Sync.photo(photo, new Runnable() {
+                @Override
+                public void run() {
+                    if (!c.isFinishing()) notifyDataSetChanged();
+                }
+            });
+        }
+
         private View picture(ListActivity c, Item it, int widthPx, int hPx, float radius) {
             android.widget.FrameLayout pic = new android.widget.FrameLayout(c);
+            bring(c, it.photo);
             android.graphics.Bitmap bm = Fmt.empty(it.photo) ? null : Photos.wide(c, it.photo, widthPx);
             if (bm != null) {
                 android.widget.ImageView img = new android.widget.ImageView(c);
@@ -739,6 +764,7 @@ public class ListActivity extends Activity {
             android.widget.FrameLayout pic = new android.widget.FrameLayout(c);
             int photoH = Ui.dp(c, 190);
             int widthPx = c.getResources().getDisplayMetrics().widthPixels - Ui.dp(c, 52);
+            bring(c, it.photo);
             android.graphics.Bitmap bm = Fmt.empty(it.photo) ? null : Photos.wide(c, it.photo, widthPx);
             if (bm != null) {
                 android.widget.ImageView img = new android.widget.ImageView(c);

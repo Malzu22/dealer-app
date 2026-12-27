@@ -2,6 +2,7 @@ package com.alzu.dealer;
 
 import android.app.ActionBar;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.content.Context;
 import android.content.Intent;
@@ -59,6 +60,8 @@ final class Ui {
     static final int REQ_CAMERA_PERMISSION = 50;
     static final int REQ_NEW_BUYER = 51;
     static final int REQ_EDIT_BUYER = 52;
+    static final int REQ_PICK_COBUYER = 53;
+    static final int REQ_SAVE_COPY = 54;
 
     private Ui() {}
 
@@ -790,6 +793,19 @@ final class Ui {
         return 0;
     }
 
+    /** The picked value, or the record's own value when the choice wasn't changed (it may be one this app doesn't list). */
+    static String picked(Spinner s, String[] keys, String was) {
+        int i = s.getSelectedItemPosition();
+        return was != null && i == indexOf(keys, was) ? was : keys[i];
+    }
+
+    /** False, with a message, when a connected dealership leaves this to managers. */
+    static boolean managerOnly(Activity a, String what) {
+        if (Sync.manager()) return true;
+        new AlertDialog.Builder(a).setMessage(what + " Ask the owner or a manager.").setPositiveButton("OK", null).show();
+        return false;
+    }
+
     static String str(EditText e) {
         return e.getText().toString().trim();
     }
@@ -819,12 +835,29 @@ final class Ui {
     static final String[] TITLE_L = {"Title in hand", "Title missing", "Title at DMV / in process"};
     static final String[] CUST_STATUS = {"lead", "active", "sold", "lost"};
     static final String[] CUST_STATUS_L = {"Lead", "Working", "Sold", "Lost"};
-    static final String[] DEAL_TYPE = {"cash", "bhph", "finance"};
-    static final String[] DEAL_TYPE_L = {"Cash", "BHPH (in-house)", "Outside finance"};
-    static final String[] STAGE = {"pending", "in_transit", "sold", "cancelled"};
-    static final String[] STAGE_L = {"Pending", "Contract in transit", "Sold / funded", "Cancelled"};
+    static final String[] DEAL_TYPE = {"cash", "bhph", "finance", "wholesale"};
+    static final String[] DEAL_TYPE_L = {"Cash", "BHPH (in-house)", "Outside finance", "Wholesale"};
+    static final String[] STAGE = {"pending", "needs_financing", "in_transit", "sold", "cancelled"};
+    static final String[] STAGE_L = {"Pending", "Sold, needs financing", "Contract in transit", "Sold / funded", "Dead deal"};
     static final String[] WARRANTY = {"as_is", "implied"};
     static final String[] WARRANTY_L = {"As is, no dealer warranty", "Implied warranties only"};
+    // The same lists as web/js/logic.js
+    static final String[] SALE_TYPE = {"", "retail", "wholesale", "both"};
+    static final String[] SALE_TYPE_L = {"Not set", "Retail", "Wholesale", "Retail or wholesale"};
+    static final String[] CONDITION = {"", "excellent", "good", "fair", "rough"};
+    static final String[] CONDITION_L = {"Not set", "Excellent", "Good", "Fair", "Rough"};
+    static final String[] INSPECTION = {"", "passed", "needed", "na"};
+    static final String[] INSPECTION_L = {"Not checked", "Passed", "Needs inspection", "Not required"};
+    static final String[] SOURCE = {"", "auction", "trade", "street", "dealer", "other"};
+    static final String[] SOURCE_L = {"Not set", "Auction", "Trade-in", "Bought from a person", "From a dealer", "Other"};
+    static final String[] CUST_TYPE = {"", "individual", "business"};
+    static final String[] CUST_TYPE_L = {"Not set", "Individual", "Business"};
+    static final String[] ID_TYPE = {"", "dl", "passport", "military", "other"};
+    static final String[] ID_TYPE_L = {"Not set", "Driver license / state ID", "Passport", "U.S. military ID", "Other ID"};
+    static final String[] LEAD_TYPE = {"", "walk_in", "phone", "internet", "referral", "repeat"};
+    static final String[] LEAD_TYPE_L = {"Not set", "Walk-in", "Phone", "Internet", "Referral", "Repeat customer"};
+    static final String[] TITLE_WORK = {"", "waiting", "sent", "done"};
+    static final String[] TITLE_WORK_L = {"Not started", "Waiting on title", "Sent to county", "Title issued"};
     static final String[] BRAND = {"", "rebuilt", "salvage", "flood"};
     static final String[] BRAND_L = {"Clean (no brand)", "Rebuilt salvage", "Salvage", "Flood damage"};
 
@@ -835,6 +868,7 @@ final class Ui {
     static int stageColor(String stage) {
         if ("sold".equals(stage)) return GREEN;
         if ("in_transit".equals(stage)) return PURPLE;
+        if ("needs_financing".equals(stage)) return ORANGE;
         if ("cancelled".equals(stage)) return GRAY;
         return BLUE;
     }

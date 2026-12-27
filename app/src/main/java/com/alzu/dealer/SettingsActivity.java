@@ -10,6 +10,7 @@ import android.view.View;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.BufferedReader;
@@ -21,7 +22,7 @@ import java.util.Date;
 import java.util.Locale;
 
 /** Dealer settings, backup and restore, spreadsheet export. */
-public class SettingsActivity extends Activity {
+public class SettingsActivity extends Activity implements Sync.Listener {
 
     private Db db;
     private Prefs prefs;
@@ -30,6 +31,8 @@ public class SettingsActivity extends Activity {
     private CheckBox vinOnline, serviceContracts;
     private android.widget.Spinner warranty;
     private String pendingCsv;
+    private java.io.File copy;
+    private TextView accountStatus;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -38,18 +41,40 @@ public class SettingsActivity extends Activity {
         db = Db.get(this);
         prefs = new Prefs(this);
         setTitle("Settings and backup");
+        linkedThen = Sync.linked();
         LinearLayout page = Ui.page(this);
+
+        final boolean shared = Sync.linked();
+        LinearLayout ac = Ui.card(this);
+        ac.addView(Ui.cardHead(this, "Website account", null, null));
+        if (shared) {
+            TextView st = Ui.text(this, Sync.status(), 15, true);
+            st.setTextColor(Sync.trouble() ? Ui.RED : Ui.GREEN);
+            ac.addView(st);
+            ac.addView(Ui.muted(this, "Shared with " + Sync.acc.dealerName() + " as " + Sync.who() + "."));
+            accountStatus = st;
+        } else {
+            ac.addView(Ui.muted(this, "Not connected. Everything stays on this phone. Connect to share cars, customers, deals and photos with your dealership's website and your team."));
+        }
+        ac.addView(Ui.button(this, shared ? "Account and sharing" : "Connect to the website", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                AccountActivity.open(SettingsActivity.this);
+            }
+        }));
+        page.addView(ac);
 
         LinearLayout s = Ui.card(this);
         s.addView(Ui.cardHead(this, "Dealership", null, null));
+        if (shared) s.addView(Ui.muted(this, "The dealership's details come from the website. A manager can change them there, under Settings."));
         name = Ui.field(s, "Dealership name", prefs.dealerName(), Ui.TEXT);
         LinearLayout r1 = Ui.row(this);
-        tax = Ui.field(r1, "Sales tax %", Fmt.num(prefs.taxRate()), Ui.MONEY);
+        tax = Ui.field(r1, "Sales tax %", Fmt.rate(prefs.taxRate()), Ui.MONEY);
         doc = Ui.field(r1, "Doc fee", Fmt.num(prefs.docFee()), Ui.MONEY);
         s.addView(r1);
         LinearLayout r2 = Ui.row(this);
         title = Ui.field(r2, "Title and license", Fmt.num(prefs.titleFees()), Ui.MONEY);
-        apr = Ui.field(r2, "Usual APR %", Fmt.num(prefs.defaultApr()), Ui.MONEY);
+        apr = Ui.field(r2, "Usual APR %", Fmt.rate(prefs.defaultApr()), Ui.MONEY);
         s.addView(r2);
         days = Ui.field(s, "A car needs attention after this many days in stock", String.valueOf(prefs.attentionDays()), Ui.NUMBER);
         vinOnline = new CheckBox(this);
@@ -103,10 +128,16 @@ public class SettingsActivity extends Activity {
             }
         }));
         page.addView(dd);
+        if (shared) {
+            for (EditText e : new EditText[]{name, tax, doc, title, days, street, city, state, zip, phone, email, license, complaints, lateFee, lateDays}) e.setEnabled(false);
+            serviceContracts.setEnabled(false);
+        }
 
         LinearLayout bk = Ui.card(this);
         bk.addView(Ui.cardHead(this, "Backup", null, null));
-        bk.addView(Ui.muted(this, "Your cars, customers, deals and photos live only on this phone. Save a backup file to your Drive, a computer or a USB stick, and restore it on a new phone."));
+        bk.addView(Ui.muted(this, shared
+                ? "Your records are on the website too, so a new phone only needs you to sign in. You can still save a copy of what's on this phone."
+                : "Your cars, customers, deals and photos live only on this phone. Save a backup file to your Drive, a computer or a USB stick, and restore it on a new phone."));
         bk.addView(Ui.button(this, "Save backup file", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -121,7 +152,9 @@ public class SettingsActivity extends Activity {
             @Override
             public void onClick(View v) {
                 new AlertDialog.Builder(SettingsActivity.this)
-                        .setMessage("Restoring replaces everything on this phone with the backup. Go ahead?")
+                        .setMessage((shared ? "This phone stops sharing with " + Sync.acc.dealerName() + " first, so nothing on the website changes. "
+                                + (Sync.waitingToSend() ? "Changes that haven't reached the website yet stay only in the backup kept on this phone. " : "") : "")
+                                + "Restoring replaces everything on this phone with the backup. Go ahead?")
                         .setPositiveButton("Pick backup file", new DialogInterface.OnClickListener() {
                             @Override
                             public void onClick(DialogInterface d, int w) {
@@ -135,6 +168,23 @@ public class SettingsActivity extends Activity {
                         .show();
             }
         }));
+        final java.io.File[] copies = Sync.saved(this);
+        if (copies.length > 0) {
+            bk.addView(Ui.muted(this, "Backups the app made by itself before a big change:"));
+            for (final java.io.File f : copies) {
+                bk.addView(Ui.button(this, "Save " + f.getName().replace("auto-", "").replace(".zip", "") + " as a file", new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        copy = f;
+                        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                        i.addCategory(Intent.CATEGORY_OPENABLE);
+                        i.setType("application/zip");
+                        i.putExtra(Intent.EXTRA_TITLE, "dealer-desk-" + f.getName());
+                        startActivityForResult(i, Ui.REQ_SAVE_COPY);
+                    }
+                }));
+            }
+        }
         page.addView(bk);
 
         LinearLayout ex = Ui.card(this);
@@ -156,6 +206,10 @@ public class SettingsActivity extends Activity {
                     Toast.makeText(SettingsActivity.this, "The app already has data, so no sample was added.", Toast.LENGTH_LONG).show();
                     return;
                 }
+                if (Sync.linked()) {
+                    Toast.makeText(SettingsActivity.this, "The sample lot is only for a phone that isn't connected, so it never lands on your website.", Toast.LENGTH_LONG).show();
+                    return;
+                }
                 Sample.load(SettingsActivity.this, db, prefs);
                 Toast.makeText(SettingsActivity.this, "Sample lot added. Erase everything when you're done trying it.", Toast.LENGTH_LONG).show();
             }
@@ -164,12 +218,26 @@ public class SettingsActivity extends Activity {
             @Override
             public void onClick(View v) {
                 new AlertDialog.Builder(SettingsActivity.this)
-                        .setMessage("Erase every car, customer and deal on this phone? This can't be undone without a backup file.")
+                        .setMessage((shared ? "This phone stops sharing with " + Sync.acc.dealerName() + " and its records are erased here. The website keeps everything. "
+                                + (Sync.waitingToSend() ? "Changes that haven't reached the website yet would be lost. " : "") : "")
+                                + "Erase every car, customer and deal on this phone? This can't be undone without a backup file.")
                         .setPositiveButton("Erase", new DialogInterface.OnClickListener() {
                             @Override
                             public void onClick(DialogInterface d, int w) {
-                                db.wipe();
-                                Toast.makeText(SettingsActivity.this, "Everything erased.", Toast.LENGTH_SHORT).show();
+                                Sync.job(new Sync.Job() {
+                                    @Override
+                                    public void run() {
+                                        Sync.unlink();
+                                        db.wipe();
+                                        Photos.wipe(SettingsActivity.this);
+                                    }
+                                }, new Sync.Done() {
+                                    @Override
+                                    public void done(Exception problem) {
+                                        Toast.makeText(SettingsActivity.this, problem == null ? "Everything erased." : "That didn't work: " + problem.getMessage(), Toast.LENGTH_SHORT).show();
+                                        if (shared && !isFinishing()) recreate();
+                                    }
+                                });
                             }
                         })
                         .setNegativeButton("Keep", null)
@@ -178,8 +246,32 @@ public class SettingsActivity extends Activity {
         }));
         page.addView(tryIt);
 
-        page.addView(Ui.muted(this, "Dealer Desk 3.4 · Scanning by Google ML Kit, on the phone · VIN data from NHTSA vPIC"));
+        page.addView(Ui.muted(this, "Dealer Desk 4.0 · Scanning by Google ML Kit, on the phone · VIN data from NHTSA vPIC"));
         setContentView(Ui.withTabs(this, Ui.scroll(this, page), Ui.TAB_SETTINGS));
+    }
+
+    private boolean linkedThen;
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        Sync.listen(this);
+        // Coming back from the account screen after connecting or signing out.
+        if (linkedThen != Sync.linked()) recreate();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        Sync.unlisten(this);
+    }
+
+    @Override
+    public void synced(boolean records) {
+        if (accountStatus != null && Sync.linked()) {
+            accountStatus.setText(Sync.status());
+            accountStatus.setTextColor(Sync.trouble() ? Ui.RED : Ui.GREEN);
+        }
     }
 
     private View csvButton(String label, final String which) {
@@ -213,8 +305,41 @@ public class SettingsActivity extends Activity {
                 prefs.setLastBackup(new SimpleDateFormat("MMM d, yyyy h:mm a", Locale.US).format(new Date()));
                 Toast.makeText(this, "Backup saved", Toast.LENGTH_SHORT).show();
             } else if (req == Ui.REQ_RESTORE) {
-                String msg = Backup.restoreAny(this, db, readBytes(uri));
-                Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+                final byte[] bytes = readBytes(uri);
+                final String[] msg = {""};
+                final boolean was = Sync.linked();
+                Sync.job(new Sync.Job() {
+                    @Override
+                    public void run() throws Exception {
+                        Backup.check(bytes); // before anything changes
+                        if (was) Sync.keepCopy("before restoring a backup");
+                        Sync.unlink();
+                        msg[0] = Backup.restoreAny(SettingsActivity.this, db, bytes);
+                    }
+                }, new Sync.Done() {
+                    @Override
+                    public void done(Exception problem) {
+                        if (problem != null) {
+                            if (!isFinishing()) new AlertDialog.Builder(SettingsActivity.this).setMessage("That didn't work: " + problem.getMessage()).setPositiveButton("OK", null).show();
+                            return;
+                        }
+                        Toast.makeText(SettingsActivity.this, msg[0], Toast.LENGTH_LONG).show();
+                        if (was && !isFinishing()) recreate();
+                    }
+                });
+            } else if (req == Ui.REQ_SAVE_COPY && copy != null) {
+                OutputStream out = getContentResolver().openOutputStream(uri, "wt");
+                if (out == null) throw new Exception("couldn't open the file");
+                java.io.FileInputStream in = new java.io.FileInputStream(copy);
+                try {
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                } finally {
+                    in.close();
+                    out.close();
+                }
+                Toast.makeText(this, "Backup saved", Toast.LENGTH_SHORT).show();
             } else if (req == Ui.REQ_CSV) {
                 String csv = "customers".equals(pendingCsv) ? Backup.csvCustomers(db)
                         : "deals".equals(pendingCsv) ? Backup.csvDeals(db) : Backup.csvVehicles(db, prefs.attentionDays());

@@ -45,6 +45,14 @@ public class DealActivity extends Activity {
     private Finance.Result last;
     private String originalStage;
     private long originalVehicle;
+    private Db.Customer cobuyer;
+    private More extra, titleWork;
+    private LinearLayout coRow;
+    private Unsaved unsaved;
+    private EditText invTax, salesperson, backGross, tradeYear, tradeMake, tradeModel, tradeVin;
+    /** The state fee lines and the lender's fee, by field name. */
+    private final java.util.Map<String, Double> fees = new java.util.LinkedHashMap<>();
+    private String firstNo = "", typeBefore, quote = "";
 
     @Override
     protected void onCreate(Bundle b) {
@@ -66,12 +74,25 @@ public class DealActivity extends Activity {
             d.firstDue = Fmt.addDays(Fmt.today(), 30);
             d.customerId = getIntent().getLongExtra("customer_id", 0);
             d.vehicleId = getIntent().getLongExtra("vehicle_id", 0);
+            d.dealNo = "";
+            if (Sync.linked()) {
+                // New deals start like on the website: the dealership's fee lines, inventory tax and this salesperson.
+                d.titleFees = 0;
+                org.json.JSONObject f = prefs.fees();
+                for (String[] l : Finance.FEE_LINES) if (f.optDouble(l[0], 0) > 0) d.set(l[0], f.optDouble(l[0]));
+                d.titleFees = Finance.govFees(d);
+                d.set("inv_tax_rate", prefs.invTaxRate());
+                d.set("salesperson", Sync.who());
+            }
         }
+        for (String[] l : Finance.FEE_LINES) fees.put(l[0], d.num(l[0]));
+        cobuyer = d.cobuyerId > 0 ? db.customer(d.cobuyerId) : null;
+        typeBefore = d.type;
         originalStage = isNew ? "" : d.stage;
         originalVehicle = d.vehicleId;
         customer = d.customerId > 0 ? db.customer(d.customerId) : null;
         vehicle = d.vehicleId > 0 ? db.vehicle(d.vehicleId) : null;
-        if (isNew && vehicle != null) d.price = vehicle.price;
+        if (isNew && vehicle != null) d.price = asking(vehicle);
         setTitle(isNew ? "New deal" : "Deal #" + d.dealNo);
 
         LinearLayout page = Ui.page(this);
@@ -113,6 +134,10 @@ public class DealActivity extends Activity {
         buyerActions.setOrientation(LinearLayout.HORIZONTAL);
         buyerActions.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 10));
         who.addView(buyerActions);
+        // On its own line, since a name can be long.
+        coRow = new LinearLayout(this);
+        coRow.setPadding(0, 0, 0, Ui.dp(this, 10));
+        who.addView(coRow);
         carTile = pickTile(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -126,6 +151,7 @@ public class DealActivity extends Activity {
         showPicks();
         LinearLayout r1 = Ui.row(this);
         dealNo = Ui.field(r1, "Deal #", Fmt.empty(d.dealNo) ? db.nextDealNo() : d.dealNo, Ui.PLAIN);
+        firstNo = isNew ? Ui.str(dealNo) : "";
         date = Ui.dateField(r1, "Deal date", d.date);
         who.addView(r1);
         LinearLayout r2 = Ui.row(this);
@@ -142,9 +168,15 @@ public class DealActivity extends Activity {
         docFee = Ui.field(p1, "Doc fee", Ui.money(d.docFee), Ui.MONEY);
         desk.addView(p1);
         LinearLayout p2 = Ui.row(this);
-        taxRate = Ui.field(p2, "Sales tax %", Fmt.num(d.taxRate), Ui.MONEY);
+        taxRate = Ui.field(p2, "Sales tax %", Fmt.rate(d.taxRate), Ui.MONEY);
         titleFees = Ui.field(p2, "Title and license", Ui.money(d.titleFees), Ui.MONEY);
         desk.addView(p2);
+        desk.addView(Ui.button(this, "State and lender fees, line by line", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                feeLines();
+            }
+        }));
         LinearLayout p3 = Ui.row(this);
         service = Ui.field(p3, "Service contract", Ui.money(d.serviceContract), Ui.MONEY);
         gap = Ui.field(p3, "GAP", Ui.money(d.gap), Ui.MONEY);
@@ -155,12 +187,13 @@ public class DealActivity extends Activity {
         tradeAllow = Ui.field(p4, "Trade allowance", Ui.money(d.tradeAllowance), Ui.MONEY);
         tradePayoff = Ui.field(p4, "Trade payoff", Ui.money(d.tradePayoff), Ui.MONEY);
         desk.addView(p4);
+        extra = new More(d);
         down = Ui.field(desk, "Cash down", Ui.money(d.cashDown), Ui.MONEY);
 
         financeBox = new LinearLayout(this);
         financeBox.setOrientation(LinearLayout.VERTICAL);
         LinearLayout f1 = Ui.row(this);
-        apr = Ui.field(f1, "APR %", Fmt.num(d.apr), Ui.MONEY);
+        apr = Ui.field(f1, "APR %", Fmt.rate(d.apr), Ui.MONEY);
         term = Ui.field(f1, "Number of payments", d.term > 0 ? String.valueOf(d.term) : "", Ui.NUMBER);
         financeBox.addView(f1);
         LinearLayout f2 = Ui.row(this);
@@ -181,6 +214,34 @@ public class DealActivity extends Activity {
             }
         }));
         page.addView(desk);
+
+        LinearLayout md = More.fold(this, page, "More deal details", "Inventory tax, salesperson, trade-in VIN", false);
+        LinearLayout x1 = Ui.row(this);
+        invTax = extra.field(x1, "inv_tax_rate", "Inventory tax %", More.AMOUNT);
+        backGross = extra.field(x1, "back_gross", "Back-end gross", More.AMOUNT);
+        md.addView(x1);
+        salesperson = extra.field(md, "salesperson", "Salesperson", Ui.TEXT);
+        tradeVin = extra.field(md, "trade_vin", "Trade-in VIN", Ui.CAPS);
+        LinearLayout x2 = Ui.row(this);
+        tradeYear = extra.field(x2, "trade_year", "Trade year", More.YEAR);
+        tradeMake = extra.field(x2, "trade_make", "Trade make", Ui.TEXT);
+        md.addView(x2);
+        LinearLayout x3 = Ui.row(this);
+        tradeModel = extra.field(x3, "trade_model", "Trade model", Ui.TEXT);
+        extra.field(x3, "trade_miles", "Trade miles", More.WHOLE);
+        md.addView(x3);
+
+        titleWork = new More(d);
+        LinearLayout tw = More.fold(this, page, "After the sale: title", "Where the title is and when it's due", !Fmt.empty(d.get("title_work")));
+        titleWork.choice(tw, "title_work", "Title status", Ui.TITLE_WORK, Ui.TITLE_WORK_L);
+        LinearLayout t1 = Ui.row(this);
+        titleWork.field(t1, "title_number", "Title #", Ui.CAPS);
+        titleWork.field(t1, "title_state", "Title state", Ui.CAPS);
+        tw.addView(t1);
+        LinearLayout t2 = Ui.row(this);
+        titleWork.date(t2, "title_due", "File title by");
+        titleWork.date(t2, "title_done", "Title issued on");
+        tw.addView(t2);
 
         LinearLayout noteCard = Ui.card(this);
         noteCard.addView(Ui.cardHead(this, "Notes", null, null));
@@ -253,12 +314,13 @@ public class DealActivity extends Activity {
                 recalc();
             }
         };
-        for (EditText e : new EditText[]{price, docFee, taxRate, titleFees, service, gap, other, tradeAllow, tradePayoff, down, apr, term, fixedPay}) {
+        for (EditText e : new EditText[]{price, docFee, taxRate, titleFees, service, gap, other, tradeAllow, tradePayoff, down, apr, term, fixedPay, invTax}) {
             e.addTextChangedListener(w);
         }
         AdapterView.OnItemSelectedListener sel = new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (parent == type) typeChanged();
                 recalc();
             }
 
@@ -267,7 +329,88 @@ public class DealActivity extends Activity {
         };
         type.setOnItemSelectedListener(sel);
         freq.setOnItemSelectedListener(sel);
+        showFees();
         recalc();
+        unsaved = new Unsaved(this);
+        unsaved.extra = unsaved.extraStart = picks();
+    }
+
+    /** What's chosen rather than typed, so leaving asks about it too. */
+    private String picks() {
+        return (customer == null ? 0 : customer.id) + "/" + (cobuyer == null ? 0 : cobuyer.id) + "/" + (vehicle == null ? 0 : vehicle.id) + "/" + fees;
+    }
+
+    @Override
+    public void onBackPressed() {
+        unsaved.extra = picks();
+        unsaved.ask(new Runnable() {
+            @Override
+            public void run() {
+                finish();
+            }
+        });
+    }
+
+    private static double asking(Db.Vehicle v) {
+        return v.num("special_price") > 0 ? v.num("special_price") : v.price;
+    }
+
+    /** A sale to another dealer has no doc fee or state fees, like on the website. */
+    private void typeChanged() {
+        String now = Ui.DEAL_TYPE[type.getSelectedItemPosition()];
+        if (now.equals(typeBefore)) return;
+        boolean was = "wholesale".equals(typeBefore), is = "wholesale".equals(now);
+        typeBefore = now;
+        if (d.id > 0 || was == is) return;
+        docFee.setText(is ? "" : Ui.money(prefs.docFee()));
+        titleFees.setText(is ? "" : Ui.money(prefs.titleFees()));
+        org.json.JSONObject f = prefs.fees();
+        for (String[] l : Finance.FEE_LINES) fees.put(l[0], is || !Sync.linked() ? 0 : f.optDouble(l[0], 0));
+        showFees();
+    }
+
+    private double govLines() {
+        double s = 0;
+        for (String[] l : Finance.FEE_LINES) if (!l[2].isEmpty()) s += fees.get(l[0]);
+        return Finance.r2(s);
+    }
+
+    /** With fee lines filled in, Title and license shows their sum and is changed through the lines. */
+    private void showFees() {
+        double s = govLines();
+        titleFees.setEnabled(s <= 0);
+        if (s > 0) titleFees.setText(Ui.money(s));
+    }
+
+    private void feeLines() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(this, 18);
+        box.setPadding(p, 0, p, p);
+        final java.util.Map<String, EditText> in = new java.util.LinkedHashMap<>();
+        LinearLayout r = null;
+        for (int i = 0; i < Finance.FEE_LINES.length; i++) {
+            if (i % 2 == 0) {
+                r = Ui.row(this);
+                box.addView(r);
+            }
+            String[] l = Finance.FEE_LINES[i];
+            in.put(l[0], Ui.field(r, l[1], Ui.money(fees.get(l[0])), Ui.MONEY));
+        }
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(box);
+        new AlertDialog.Builder(this).setTitle("State and lender fees").setView(sv)
+                .setPositiveButton("Use these", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        double before = govLines();
+                        for (String k : in.keySet()) fees.put(k, Ui.num(in.get(k)));
+                        if (before > 0 && govLines() <= 0) titleFees.setText("");
+                        showFees();
+                        recalc();
+                    }
+                })
+                .setNegativeButton("Cancel", null).show();
     }
 
     /** A tappable row for the buyer or the car. */
@@ -357,6 +500,28 @@ public class DealActivity extends Activity {
                 }
             }), lp);
         }
+        coRow.removeAllViews();
+        coRow.setVisibility(customer == null ? View.GONE : View.VISIBLE);
+        if (customer != null) {
+            coRow.addView(pill(cobuyer == null ? "Add co-buyer" : "Co-buyer: " + cobuyer.name(), R.drawable.ic_person, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (cobuyer == null) pickCobuyer();
+                    else new AlertDialog.Builder(DealActivity.this).setTitle("Co-buyer: " + cobuyer.name())
+                            .setItems(new String[]{"Choose someone else", "Remove from this deal"}, new DialogInterface.OnClickListener() {
+                                @Override
+                                public void onClick(DialogInterface dialog, int which) {
+                                    if (which == 0) {
+                                        pickCobuyer();
+                                    } else {
+                                        cobuyer = null;
+                                        showPicks();
+                                    }
+                                }
+                            }).show();
+                }
+            }));
+        }
         if (vehicle == null) {
             fillTile(carTile, Ui.iconCircle(this, R.drawable.ic_car, Ui.accent(this), 44), "Car", "Choose a car", "From your inventory", true);
         } else {
@@ -369,12 +534,18 @@ public class DealActivity extends Activity {
         }
     }
 
+    private void pickCobuyer() {
+        startActivityForResult(new Intent(this, ListActivity.class).putExtra("mode", "customers").putExtra("pick", true), Ui.REQ_PICK_COBUYER);
+    }
+
     private Finance.Input input() {
         Finance.Input in = new Finance.Input();
         in.cashPrice = Ui.num(price);
         in.docFee = Ui.num(docFee);
         in.taxRate = Ui.num(taxRate);
-        in.titleFees = Ui.num(titleFees);
+        in.titleFees = govLines() > 0 ? govLines() : Finance.r2(Ui.num(titleFees));
+        in.lenderFee = fees.get("lender_fee");
+        in.invTaxRate = Ui.num(invTax);
         in.serviceContract = Ui.num(service);
         in.gap = Ui.num(gap);
         in.otherFees = Ui.num(other);
@@ -385,7 +556,9 @@ public class DealActivity extends Activity {
         in.term = (int) Ui.num(term);
         in.frequency = Finance.FREQ_KEYS[freq.getSelectedItemPosition()];
         in.targetPayment = Ui.num(fixedPay);
-        in.financed = !"cash".equals(Ui.DEAL_TYPE[type.getSelectedItemPosition()]);
+        String t = Ui.DEAL_TYPE[type.getSelectedItemPosition()];
+        in.financed = Finance.financed(t);
+        in.wholesale = "wholesale".equals(t);
         return in;
     }
 
@@ -398,6 +571,9 @@ public class DealActivity extends Activity {
         last = r;
         StringBuilder s = new StringBuilder();
         s.append("Sales tax: ").append(Fmt.money(r.salesTax)).append('\n');
+        if (r.inventoryTax > 0) s.append("Inventory tax: ").append(Fmt.money(r.inventoryTax)).append('\n');
+        if (in.titleFees > 0) s.append("Title and state fees: ").append(Fmt.money(in.titleFees)).append('\n');
+        if (in.lenderFee > 0) s.append("Lender fee: ").append(Fmt.money(in.lenderFee)).append('\n');
         s.append("Total cash price: ").append(Fmt.money(r.totalCashPrice)).append('\n');
         if (r.negativeEquity > 0) s.append("Negative equity rolled in: ").append(Fmt.money(r.negativeEquity)).append('\n');
         s.append("Total down: ").append(Fmt.money(r.totalDown)).append('\n');
@@ -414,8 +590,9 @@ public class DealActivity extends Activity {
         } else {
             s.append("Balance due at signing: ").append(Fmt.money(Math.max(0, r.amountFinanced))).append('\n');
         }
+        quote = s.toString().trim();
         if (vehicle != null) {
-            double gross = in.cashPrice - vehicle.cost - vehicle.recon;
+            double gross = Finance.front(in.cashPrice, in.docFee, vehicle);
             s.append("Front gross on the car: ").append(Fmt.money0(gross));
         }
         result.setText(s.toString().trim());
@@ -424,13 +601,13 @@ public class DealActivity extends Activity {
         if (in.financed && r.amountFinanced > 0) {
             sumLabel.setText("Payment  \u00B7  " + Ui.label(Ui.DEAL_TYPE, Ui.DEAL_TYPE_L, t));
             sumBig.setText(Fmt.money(r.payment));
-            sumLine.setText(Finance.freqLabel(in.frequency) + " \u00D7 " + r.term + "  \u00B7  " + Fmt.num(in.apr) + "% APR  \u00B7  financed " + Fmt.money0(r.amountFinanced));
+            sumLine.setText(Finance.freqLabel(in.frequency) + " \u00D7 " + r.term + "  \u00B7  " + Fmt.rate(in.apr) + "% APR  \u00B7  financed " + Fmt.money0(r.amountFinanced));
         } else {
             sumLabel.setText("Due at signing  \u00B7  " + Ui.label(Ui.DEAL_TYPE, Ui.DEAL_TYPE_L, t));
             sumBig.setText(Fmt.money(Math.max(0, r.amountFinanced)));
             sumLine.setText("Total cash price " + Fmt.money0(r.totalCashPrice) + "  \u00B7  down " + Fmt.money0(r.totalDown));
         }
-        if (vehicle != null) sumLine.append("\nFront gross " + Fmt.money0(in.cashPrice - vehicle.cost - vehicle.recon) + " on #" + vehicle.stock + " " + vehicle.name());
+        if (vehicle != null) sumLine.append("\nFront gross " + Fmt.money0(Finance.front(in.cashPrice, in.docFee, vehicle)) + " on #" + vehicle.stock + " " + vehicle.name());
         if (!t.equals(docsType)) renderDocs(t);
     }
 
@@ -551,18 +728,27 @@ public class DealActivity extends Activity {
             Toast.makeText(this, "Choose the buyer and the car first.", Toast.LENGTH_LONG).show();
             return false;
         }
-        String newStage = Ui.STAGE[stage.getSelectedItemPosition()];
+        if (d.id > 0 && !Sync.manager() && "sold".equals(originalStage)) return saveAfterSale();
+        String newStage = Ui.picked(stage, Ui.STAGE, d.stage);
         if (!"cancelled".equals(newStage) && "sold".equals(vehicle.status) && vehicle.id != originalVehicle) {
             Toast.makeText(this, "That car is already sold. Pick another car.", Toast.LENGTH_LONG).show();
             return false;
         }
         Finance.Input in = input();
         Finance.Result r = Finance.desk(in);
+        Db.Deal before = d.id > 0 ? db.deal(d.id) : null;
         d.customerId = customer.id;
+        d.cobuyerId = cobuyer == null || cobuyer.id == customer.id ? 0 : cobuyer.id;
         d.vehicleId = vehicle.id;
         d.dealNo = Ui.str(dealNo);
+        // Someone else may have taken the suggested number while this form was open.
+        if (d.id == 0 && d.dealNo.equals(firstNo) && !db.deals("deal_no=?", new String[]{d.dealNo}).isEmpty()) d.dealNo = db.nextDealNo();
+        dealNo.setText(d.dealNo);
+        extra.save();
+        titleWork.save();
+        for (String k : fees.keySet()) if (d.num(k) != fees.get(k)) d.set(k, fees.get(k));
         d.date = Fmt.empty(Ui.str(date)) ? Fmt.today() : Ui.str(date);
-        d.type = Ui.DEAL_TYPE[type.getSelectedItemPosition()];
+        d.type = Ui.picked(type, Ui.DEAL_TYPE, d.type);
         d.stage = newStage;
         d.lender = Ui.str(lender);
         d.price = in.cashPrice;
@@ -572,6 +758,8 @@ public class DealActivity extends Activity {
         d.serviceContract = in.serviceContract;
         d.gap = in.gap;
         d.otherFees = in.otherFees;
+        String trade = (Ui.str(tradeYear) + " " + Ui.str(tradeMake) + " " + Ui.str(tradeModel)).trim().replaceAll("\\s+", " ");
+        if (!trade.isEmpty() && Ui.str(tradeDesc).equals(d.tradeDesc)) tradeDesc.setText(trade);
         d.tradeDesc = Ui.str(tradeDesc);
         d.tradeAllowance = in.tradeAllowance;
         d.tradePayoff = in.tradePayoff;
@@ -579,14 +767,22 @@ public class DealActivity extends Activity {
         d.apr = in.apr;
         d.targetPayment = in.targetPayment;
         d.term = in.financed ? r.term : 0;
-        d.frequency = in.frequency;
+        d.frequency = Ui.picked(freq, Finance.FREQ_KEYS, d.frequency);
         d.firstDue = Ui.str(firstDue);
-        d.amountFinanced = in.financed ? r.amountFinanced : 0;
+        d.amountFinanced = r.amountFinanced;
         d.payment = in.financed ? r.payment : 0;
-        d.totalSalePrice = in.financed && r.amountFinanced > 0 ? r.totalSalePrice : r.totalCashPrice + r.negativeEquity;
+        d.totalSalePrice = r.totalSalePrice;
         d.notes = Ui.str(notes);
+        if (d.get("title_due").isEmpty() && !d.stage.equals(originalStage) && ("sold".equals(d.stage) || "needs_financing".equals(d.stage) || "in_transit".equals(d.stage))) {
+            // Same reminder as the website: 30 days to file the title.
+            d.set("title_due", Fmt.addDays(d.date, 30));
+        }
         db.save(d);
-        syncStatuses();
+        db.afterDeal(before, d);
+        vehicle = db.vehicle(vehicle.id);
+        customer = db.customer(customer.id);
+        unsaved.extra = picks();
+        unsaved.saved();
         originalStage = d.stage;
         originalVehicle = vehicle.id;
         setTitle("Deal #" + d.dealNo);
@@ -594,39 +790,17 @@ public class DealActivity extends Activity {
         return true;
     }
 
-    /** Keep the car and buyer in step with the deal's stage. */
-    private void syncStatuses() {
-        // If the car was swapped, free the old one.
-        if (originalVehicle > 0 && originalVehicle != vehicle.id) {
-            Db.Vehicle old = db.vehicle(originalVehicle);
-            if (old != null && !"sold".equals(old.status)) {
-                old.status = "available";
-                db.save(old);
-            }
-        }
-        if ("sold".equals(d.stage)) {
-            vehicle.status = "sold";
-            if (Fmt.empty(vehicle.soldDate)) vehicle.soldDate = d.date;
-            customer.status = "sold";
-        } else if ("cancelled".equals(d.stage)) {
-            if (!"cancelled".equals(originalStage) && !otherOpenDeal(vehicle.id)) {
-                vehicle.status = "available";
-                vehicle.soldDate = "";
-            }
-        } else {
-            vehicle.status = "pending";
-            vehicle.soldDate = "";
-            if ("lead".equals(customer.status)) customer.status = "active";
-        }
-        db.save(vehicle);
-        db.save(customer);
-    }
-
-    private boolean otherOpenDeal(long vehicleId) {
-        for (Db.Deal o : db.deals("vehicle_id=? AND id<>?", new String[]{String.valueOf(vehicleId), String.valueOf(d.id)})) {
-            if (!"cancelled".equals(o.stage)) return true;
-        }
-        return false;
+    /** A sold deal is the manager's to change at a connected dealership; staff can still follow the title and add notes. */
+    private boolean saveAfterSale() {
+        unsaved.extra = picks();
+        boolean typed = unsaved.any();
+        titleWork.save();
+        d.notes = Ui.str(notes);
+        db.save(d);
+        unsaved.extraStart = unsaved.extra;
+        unsaved.saved();
+        if (typed) Toast.makeText(this, "This deal is sold, so only its notes and title details were saved. A manager can change the rest.", Toast.LENGTH_LONG).show();
+        return true;
     }
 
     @Override
@@ -642,9 +816,12 @@ public class DealActivity extends Activity {
         long id = data.getLongExtra("id", 0);
         if (req == Ui.REQ_PICK_CUSTOMER || req == Ui.REQ_NEW_BUYER) {
             customer = db.customer(id);
+        } else if (req == Ui.REQ_PICK_COBUYER) {
+            cobuyer = customer != null && id == customer.id ? null : db.customer(id);
+            if (cobuyer == null) Toast.makeText(this, "The co-buyer has to be a different person.", Toast.LENGTH_LONG).show();
         } else if (req == Ui.REQ_PICK_VEHICLE) {
             vehicle = db.vehicle(id);
-            if (vehicle != null && vehicle.price > 0) price.setText(Fmt.num(vehicle.price));
+            if (vehicle != null && asking(vehicle) > 0) price.setText(Fmt.num(asking(vehicle)));
         }
         showPicks();
         recalc();
@@ -654,7 +831,7 @@ public class DealActivity extends Activity {
         StringBuilder s = new StringBuilder();
         s.append(prefs.dealerName()).append(" · Deal #").append(Ui.str(dealNo)).append('\n');
         if (vehicle != null) s.append(vehicle.name()).append(Fmt.empty(vehicle.vin) ? "" : " · VIN " + vehicle.vin).append('\n');
-        s.append(result.getText());
+        s.append(quote); // never the dealer's gross
         return s.toString();
     }
 
@@ -675,17 +852,15 @@ public class DealActivity extends Activity {
             return true;
         }
         if (item.getItemId() == 2) {
+            if (!Ui.managerOnly(this, "Only a manager can delete a deal.")) return true;
             new AlertDialog.Builder(this)
-                    .setMessage("Delete deal #" + d.dealNo + "? The car goes back to available if it isn't sold.")
+                    .setMessage("Delete deal #" + d.dealNo + "? The car goes back to available.")
                     .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
                         @Override
                         public void onClick(DialogInterface di, int w) {
-                            Db.Vehicle v = db.vehicle(d.vehicleId);
+                            Db.Deal before = db.deal(d.id);
                             db.deleteDeal(d.id);
-                            if (v != null && "pending".equals(v.status) && !otherOpenDeal(v.id)) {
-                                v.status = "available";
-                                db.save(v);
-                            }
+                            db.afterDeal(before, null);
                             finish();
                         }
                     })

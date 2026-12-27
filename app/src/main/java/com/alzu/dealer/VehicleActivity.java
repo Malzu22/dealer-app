@@ -43,6 +43,9 @@ public class VehicleActivity extends Activity {
     private LinearLayout photoStrip;
     private TextView photoCount;
     private TextView vinNote, numbers;
+    private More more;
+    private Unsaved unsaved;
+    private String firstStock = "";
     private final Handler main = new Handler(Looper.getMainLooper());
 
     @Override
@@ -142,6 +145,36 @@ public class VehicleActivity extends Activity {
         brand = Ui.choice(stockCard, "Title brand", Ui.BRAND_L, Math.max(0, Ui.indexOf(Ui.BRAND, v.brand)));
         notes = Ui.field(stockCard, "Notes", v.notes, Ui.MULTI);
         page.addView(stockCard);
+        firstStock = isNew ? Ui.str(stock) : "";
+
+        more = new More(v);
+        LinearLayout mb = More.fold(this, page, "More car details", "Special price, pack, location, key code and more", false);
+        LinearLayout m1 = Ui.row(this);
+        more.field(m1, "special_price", "Special price", More.AMOUNT);
+        more.field(m1, "min_down", "Minimum down", More.AMOUNT);
+        mb.addView(m1);
+        LinearLayout m2 = Ui.row(this);
+        EditText pack = more.field(m2, "pack", "Lot pack", More.AMOUNT);
+        EditText writeDown = more.field(m2, "write_down", "Write-down", More.AMOUNT);
+        more.field(m2, "msrp", "MSRP", More.AMOUNT);
+        mb.addView(m2);
+        LinearLayout m3 = Ui.row(this);
+        more.field(m3, "int_color", "Interior color", Ui.TEXT);
+        more.choice(m3, "condition", "Condition", Ui.CONDITION, Ui.CONDITION_L);
+        mb.addView(m3);
+        LinearLayout m4 = Ui.row(this);
+        more.field(m4, "location", "Location on the lot", Ui.TEXT);
+        more.field(m4, "key_code", "Key code", Ui.PLAIN);
+        mb.addView(m4);
+        LinearLayout m5 = Ui.row(this);
+        more.choice(m5, "inspection", "State inspection", Ui.INSPECTION, Ui.INSPECTION_L);
+        more.choice(m5, "sale_type", "Sell as", Ui.SALE_TYPE, Ui.SALE_TYPE_L);
+        mb.addView(m5);
+        more.field(mb, "public_description", "Description for your public website", Ui.MULTI);
+        if (!isNew && !Sync.manager()) {
+            for (EditText e : new EditText[]{cost, recon, pack, writeDown}) e.setEnabled(false);
+            stockCard.addView(Ui.muted(this, "Only a manager can change what a car cost."));
+        }
 
         LinearLayout boughtCard = Ui.card(this);
         boughtCard.addView(Ui.cardHead(this, "Bought from", null, null));
@@ -149,6 +182,10 @@ public class VehicleActivity extends Activity {
         sellerName = Ui.field(boughtCard, "Seller name", v.sellerName, Ui.TEXT);
         sellerAddress = Ui.field(boughtCard, "Seller address", v.sellerAddress, Ui.TEXT);
         sellerPhone = Ui.field(boughtCard, "Seller phone", v.sellerPhone, Ui.PHONE);
+        LinearLayout b1 = Ui.row(this);
+        more.choice(b1, "source", "Where it came from", Ui.SOURCE, Ui.SOURCE_L);
+        more.field(b1, "pay_method", "Paid by (check #, wire)", Ui.PLAIN);
+        boughtCard.addView(b1);
         page.addView(boughtCard);
 
         LinearLayout actions = Ui.row(this);
@@ -207,6 +244,19 @@ public class VehicleActivity extends Activity {
             }
         });
         showNumbers();
+        unsaved = new Unsaved(this);
+    }
+
+    @Override
+    public void onBackPressed() {
+        // Photos on a car that was never saved would be lost with it.
+        unsaved.extra = v.id > 0 ? "" : Photos.join(photos);
+        unsaved.ask(new Runnable() {
+            @Override
+            public void run() {
+                finish();
+            }
+        });
     }
 
     private void showNumbers() {
@@ -311,22 +361,25 @@ public class VehicleActivity extends Activity {
         v.color = Ui.str(color);
         v.miles = (int) Ui.num(miles);
         v.stock = Ui.str(stock);
+        // Someone else may have taken the suggested number while this form was open.
+        if (v.id == 0 && v.stock.equals(firstStock) && !db.vehicles("stock=?", new String[]{v.stock}, null).isEmpty()) v.stock = db.nextStock();
         v.acquired = Fmt.empty(Ui.str(acquired)) ? Fmt.today() : Ui.str(acquired);
         v.cost = Ui.num(cost);
         v.recon = Ui.num(recon);
         v.price = Ui.num(price);
-        String newStatus = Ui.VEHICLE_STATUS[status.getSelectedItemPosition()];
+        String newStatus = Ui.picked(status, Ui.VEHICLE_STATUS, v.status);
         if ("sold".equals(newStatus) && !"sold".equals(v.status) && Fmt.empty(v.soldDate)) v.soldDate = Fmt.today();
         if (!"sold".equals(newStatus)) v.soldDate = "";
         v.status = newStatus;
-        v.title = Ui.TITLE[title.getSelectedItemPosition()];
+        v.title = Ui.picked(title, Ui.TITLE, v.title);
         v.notes = Ui.str(notes);
-        v.warranty = Ui.WARRANTY[warranty.getSelectedItemPosition()];
-        v.brand = Ui.BRAND[brand.getSelectedItemPosition()];
+        v.warranty = Ui.picked(warranty, Ui.WARRANTY, v.warranty);
+        v.brand = Ui.picked(brand, Ui.BRAND, v.brand);
         v.sellerName = Ui.str(sellerName);
         v.sellerAddress = Ui.str(sellerAddress);
         v.sellerPhone = Ui.str(sellerPhone);
         v.photos = Photos.join(photos);
+        more.save();
         db.save(v);
         Toast.makeText(this, "Saved " + v.name(), Toast.LENGTH_SHORT).show();
         if (getIntent().getBooleanExtra("return_id", false)) setResult(RESULT_OK, new Intent().putExtra("id", v.id));
@@ -342,6 +395,12 @@ public class VehicleActivity extends Activity {
             final String name = photos.get(i);
             final int index = i;
             FrameLayout f = new FrameLayout(this);
+            if (!Photos.here(this, name)) Sync.photo(name, new Runnable() {
+                @Override
+                public void run() {
+                    if (!isFinishing()) renderPhotos();
+                }
+            });
             f.addView(Ui.photo(this, name, 120, 90));
             if (i == 0 && photos.size() > 1) {
                 TextView m = Ui.badge(this, "Main", Ui.BLUE);
@@ -506,6 +565,11 @@ public class VehicleActivity extends Activity {
                     public void run() {
                         if (isFinishing()) return;
                         photos.addAll(added);
+                        if (Sync.linked() && photos.size() > 20) {
+                            // The website keeps up to 20 photos of a car.
+                            while (photos.size() > 20) Photos.delete(VehicleActivity.this, photos.remove(photos.size() - 1));
+                            Toast.makeText(VehicleActivity.this, "A car can have 20 photos, so the extra ones were left out.", Toast.LENGTH_LONG).show();
+                        }
                         photosChanged();
                         if (bad > 0) Toast.makeText(VehicleActivity.this, bad + " photo(s) couldn't be read", Toast.LENGTH_LONG).show();
                     }
@@ -579,6 +643,7 @@ public class VehicleActivity extends Activity {
             return true;
         }
         if (item.getItemId() == 2) {
+            if (!Ui.managerOnly(this, "Only a manager can delete a car.")) return true;
             final boolean hasDeals = !db.deals("vehicle_id=?", new String[]{String.valueOf(v.id)}).isEmpty();
             new AlertDialog.Builder(this)
                     .setMessage(hasDeals ? "This car has deals. Delete the car anyway? The deals stay but lose the car." : "Delete " + v.name() + "?")

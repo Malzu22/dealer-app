@@ -26,6 +26,8 @@ public class CustomerActivity extends Activity {
     private Spinner status;
     private TextView dlNote;
     private LinearLayout logBox;
+    private More more;
+    private Unsaved unsaved;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -42,7 +44,7 @@ public class CustomerActivity extends Activity {
 
         LinearLayout scan = Ui.card(this);
         scan.addView(Ui.cardHead(this, "Driver license", null, null));
-        scan.addView(Ui.muted(this, "Scan the barcode on the back of the license to fill in the name, address, birth date and license details. It's read on this phone and sent nowhere."));
+        scan.addView(Ui.muted(this, "Scan the barcode on the back of the license to fill in the name, address, birth date and license details. It's read on this phone, with nothing sent to a scanning service."));
         scan.addView(Ui.button(this, "Scan driver license", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -98,6 +100,26 @@ public class CustomerActivity extends Activity {
         zip.setInputType(Ui.PLAIN);
         who.addView(a1);
         page.addView(who);
+
+        more = new More(c);
+        LinearLayout mb = More.fold(this, page, "More customer details", "Business name, county, other phones, ID type", c.business());
+        LinearLayout m1 = Ui.row(this);
+        more.choice(m1, "ctype", "Customer type", Ui.CUST_TYPE, Ui.CUST_TYPE_L);
+        more.field(m1, "company", "Business name", Ui.TEXT);
+        mb.addView(m1);
+        LinearLayout m2 = Ui.row(this);
+        more.field(m2, "home_phone", "Home phone", Ui.PHONE);
+        more.field(m2, "work_phone", "Work phone", Ui.PHONE);
+        mb.addView(m2);
+        LinearLayout m3 = Ui.row(this);
+        more.field(m3, "county", "County", Ui.TEXT);
+        more.choice(m3, "id_type", "ID type", Ui.ID_TYPE, Ui.ID_TYPE_L);
+        mb.addView(m3);
+        LinearLayout m4 = Ui.row(this);
+        more.date(m4, "dl_issued", "ID issued");
+        more.choice(m4, "lead_type", "Lead type", Ui.LEAD_TYPE, Ui.LEAD_TYPE_L);
+        mb.addView(m4);
+        more.field(mb, "sales_rep", "Sales rep", Ui.TEXT);
 
         LinearLayout lic = Ui.card(this);
         lic.addView(Ui.cardHead(this, "License details", null, null));
@@ -197,6 +219,17 @@ public class CustomerActivity extends Activity {
         }
 
         setContentView(Ui.scroll(this, page));
+        unsaved = new Unsaved(this);
+    }
+
+    @Override
+    public void onBackPressed() {
+        unsaved.ask(new Runnable() {
+            @Override
+            public void run() {
+                finish();
+            }
+        });
     }
 
     private View snooze(String label, final int days) {
@@ -220,7 +253,8 @@ public class CustomerActivity extends Activity {
     }
 
     private boolean save(boolean toast) {
-        if (Ui.str(first).isEmpty() && Ui.str(last).isEmpty() && Ui.str(phone).isEmpty()) {
+        more.save();
+        if (Ui.str(first).isEmpty() && Ui.str(last).isEmpty() && Ui.str(phone).isEmpty() && c.get("company").isEmpty()) {
             Toast.makeText(this, "Add a name or a phone number first.", Toast.LENGTH_LONG).show();
             return false;
         }
@@ -238,7 +272,7 @@ public class CustomerActivity extends Activity {
         c.dlState = Ui.str(dlState).toUpperCase(java.util.Locale.US);
         c.dlExpiry = Ui.str(dlExpiry);
         c.source = Ui.str(source);
-        c.status = Ui.CUST_STATUS[status.getSelectedItemPosition()];
+        c.status = Ui.picked(status, Ui.CUST_STATUS, c.status);
         c.followUp = Ui.str(followUp);
         c.followUpNote = Ui.str(followUpNote);
         c.notes = Ui.str(notes);
@@ -311,6 +345,7 @@ public class CustomerActivity extends Activity {
             return true;
         }
         if (item.getItemId() == 2) {
+            if (!Ui.managerOnly(this, "Only a manager can delete a customer.")) return true;
             new AlertDialog.Builder(this)
                     .setMessage("Delete " + c.name() + " and their contact log? Their deals stay.")
                     .setPositiveButton("Delete", new DialogInterface.OnClickListener() {

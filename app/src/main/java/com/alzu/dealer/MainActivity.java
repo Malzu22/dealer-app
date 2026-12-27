@@ -20,12 +20,13 @@ import java.util.List;
 import java.util.Locale;
 
 /** Home: this month's numbers, quick actions and the same counts DealerCenter shows on its dashboard. */
-public class MainActivity extends Activity {
+public class MainActivity extends Activity implements Sync.Listener {
 
     private Db db;
     private Prefs prefs;
     private LinearLayout page;
     private ScrollView scroll;
+    private TextView syncLine;
     /** Which list the dashboard switcher shows: 0 deals, 1 inventory, 2 customers. */
     private int section;
 
@@ -64,7 +65,27 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         setTitle(prefs.dealerName());
+        Sync.listen(this);
         render();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        Sync.unlisten(this);
+    }
+
+    @Override
+    public void synced(boolean records) {
+        if (isFinishing()) return;
+        if (records || (syncLine != null) != Sync.linked()) render();
+        else showSync();
+    }
+
+    private void showSync() {
+        if (syncLine == null) return;
+        syncLine.setText(Sync.status());
+        syncLine.setTextColor(Sync.trouble() ? Ui.RED : Ui.sub(this));
     }
 
     private void render() {
@@ -80,8 +101,21 @@ public class MainActivity extends Activity {
         date.setPadding(Ui.dp(this, 4), Ui.dp(this, 8), 0, 0);
         page.addView(date);
         TextView name = Ui.largeTitle(this, prefs.dealerName());
-        name.setPadding(Ui.dp(this, 4), 0, 0, Ui.dp(this, 14));
+        name.setPadding(Ui.dp(this, 4), 0, 0, Ui.dp(this, Sync.linked() ? 2 : 14));
         page.addView(name);
+        syncLine = null;
+        if (Sync.linked()) {
+            syncLine = Ui.text(this, "", 13, true);
+            syncLine.setPadding(Ui.dp(this, 4), Ui.dp(this, 2), 0, Ui.dp(this, 14));
+            syncLine.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    AccountActivity.open(MainActivity.this);
+                }
+            });
+            page.addView(syncLine);
+            showSync();
+        }
 
         // This month, on one glass card
         LinearLayout hero = Ui.card(this);
@@ -116,7 +150,7 @@ public class MainActivity extends Activity {
             tx.setOrientation(LinearLayout.VERTICAL);
             tx.setPadding(Ui.dp(this, 12), 0, 0, 0);
             tx.addView(Ui.text(this, "Start by adding a car", 16, true));
-            tx.addView(Ui.muted(this, "Scan or type a VIN and the car's details fill in. Everything you add stays on this phone. Settings has backup and a sample lot to try the app."));
+            tx.addView(Ui.muted(this, "Scan or type a VIN and the car's details fill in. " + (Sync.linked() ? "It shows up on the website and your team's phones too." : "Everything you add stays on this phone unless you connect to your website. Settings has backup and a sample lot to try the app.")));
             r.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             e.addView(r);
             page.addView(e);
@@ -135,11 +169,15 @@ public class MainActivity extends Activity {
         if (section == 0) {
             list.addView(Ui.statRow(this, "Pending deals", k.pendingDeals, Ui.BLUE, R.drawable.ic_deal, open("deals", "pending")));
             list.addView(Ui.hairline(this, 52));
+            if (k.needsFinancing > 0) {
+                list.addView(Ui.statRow(this, "Sold, needs financing", k.needsFinancing, Ui.ORANGE, R.drawable.ic_money, open("deals", "needs_financing")));
+                list.addView(Ui.hairline(this, 52));
+            }
             list.addView(Ui.statRow(this, "Contracts in transit", k.inTransit, Ui.PURPLE, R.drawable.ic_truck, open("deals", "in_transit")));
             list.addView(Ui.hairline(this, 52));
             list.addView(Ui.statRow(this, "Sold this month", k.soldThisMonth, Ui.GREEN, R.drawable.ic_check, open("deals", "sold_month")));
             list.addView(Ui.hairline(this, 52));
-            list.addView(Ui.statRow(this, "Open deals", k.pendingDeals + k.inTransit, Ui.GRAY, R.drawable.ic_trend, open("deals", "open")));
+            list.addView(Ui.statRow(this, "Open deals", k.pendingDeals + k.needsFinancing + k.inTransit, Ui.GRAY, R.drawable.ic_trend, open("deals", "open")));
         } else if (section == 1) {
             list.addView(Ui.statRow(this, "Active cars", k.active, Ui.BLUE, R.drawable.ic_car, open("vehicles", "active")));
             list.addView(Ui.hairline(this, 52));
@@ -191,7 +229,7 @@ public class MainActivity extends Activity {
         }
 
         String last = prefs.lastBackup();
-        TextView lb = Ui.muted(this, Fmt.empty(last) ? "No backup saved yet. Settings > Save backup." : "Last backup: " + last);
+        TextView lb = Ui.muted(this, Sync.linked() ? "Shared with " + Sync.acc.dealerName() : Fmt.empty(last) ? "No backup saved yet. Settings > Save backup." : "Last backup: " + last);
         lb.setGravity(Gravity.CENTER);
         lb.setPadding(0, Ui.dp(this, 4), 0, 0);
         page.addView(lb);

@@ -11,8 +11,10 @@ import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.media.ExifInterface;
 import android.net.Uri;
+import android.util.Base64;
 import android.util.LruCache;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -66,7 +68,7 @@ final class Photos {
         return l.isEmpty() ? "" : l.get(0);
     }
 
-    /** File names we make look like p_1733900000000_1.jpg. Anything else is ignored. */
+    /** File names look like p_1733900000000_1.jpg, or c_<website id>.jpg for photos from the website. Anything else is ignored. */
     static boolean safeName(String s) {
         return s != null && s.matches("[A-Za-z0-9_.-]{1,80}") && !s.startsWith(".");
     }
@@ -82,7 +84,11 @@ final class Photos {
         Bitmap b = CACHE.get(key);
         if (b != null) return b;
         File f = file(c, name);
-        if (!f.exists()) return null;
+        if (!f.exists()) {
+            b = small(c, name);
+            if (b != null) CACHE.put(key, b);
+            return b;
+        }
         b = decode(f, sizePx);
         if (b != null) CACHE.put(key, b);
         return b;
@@ -95,7 +101,7 @@ final class Photos {
         Bitmap b = CACHE.get(key);
         if (b != null) return b;
         File f = file(c, name);
-        if (!f.exists()) return null;
+        if (!f.exists()) return small(c, name);
         b = decode(f, widthPx);
         if (b == null) return null;
         if (b.getWidth() > widthPx) {
@@ -104,6 +110,110 @@ final class Photos {
         }
         CACHE.put(key, b);
         return b;
+    }
+
+    static boolean here(Context c, String name) {
+        return safeName(name) && file(c, name).exists();
+    }
+
+    /** The website's small copy of a photo this phone hasn't downloaded yet. */
+    private static Bitmap small(Context c, String name) {
+        String line = Db.text(Db.get(c).getReadableDatabase(), "SELECT entry FROM photo_map WHERE name=?", name);
+        if (line.isEmpty()) return null;
+        byte[] b = bytes(Db.json(line).optString("thumb"));
+        return b == null ? null : BitmapFactory.decodeByteArray(b, 0, b.length);
+    }
+
+    /** The picture inside a "data:image/jpeg;base64,…" address. */
+    private static byte[] bytes(String dataUrl) {
+        int i = dataUrl.indexOf("base64,");
+        if (!dataUrl.startsWith("data:image/") || i < 0) return null;
+        try {
+            return Base64.decode(dataUrl.substring(i + 7), Base64.DEFAULT);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private static String dataUrl(Bitmap b, int side, int quality) {
+        float k = Math.min(1f, side / (float) Math.max(b.getWidth(), b.getHeight()));
+        Bitmap s = k < 1f ? Bitmap.createScaledBitmap(b, Math.max(1, Math.round(b.getWidth() * k)), Math.max(1, Math.round(b.getHeight() * k)), true) : b;
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        s.compress(Bitmap.CompressFormat.JPEG, quality, o);
+        if (s != b) s.recycle();
+        return "data:image/jpeg;base64," + Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP);
+    }
+
+    /** The phone's photo files as the sync engine sees them. Same sizes as the website makes. */
+    static final class Files implements SyncEngine.PhotoFiles {
+        private static final int[][] SIZES = {{1400, 80}, {1200, 72}, {1000, 66}, {800, 60}, {640, 55}};
+        static final int MAX = 900000;
+        private final Context c;
+
+        Files(Context c) {
+            this.c = c;
+        }
+
+        @Override
+        public boolean has(String name) {
+            return here(c, name);
+        }
+
+        @Override
+        public String full(String name) {
+            Bitmap b = decode(file(c, name), MAX_SIDE);
+            if (b == null) return null;
+            try {
+                for (int[] s : SIZES) {
+                    String u = dataUrl(b, s[0], s[1]);
+                    if (u.length() <= MAX) return u;
+                }
+                return null;
+            } finally {
+                b.recycle();
+            }
+        }
+
+        private String copy(String name, int side, int quality) {
+            Bitmap b = decode(file(c, name), side);
+            if (b == null) return "";
+            String u = dataUrl(b, side, quality);
+            b.recycle();
+            return u;
+        }
+
+        @Override
+        public String thumb(String name) {
+            return copy(name, 280, 70);
+        }
+
+        @Override
+        public String cover(String name, String small) {
+            String u = has(name) ? copy(name, 720, 72) : "";
+            return u.isEmpty() ? small : u;
+        }
+
+        @Override
+        public void store(String name, String dataUrl) throws Exception {
+            byte[] b = bytes(dataUrl);
+            if (b == null || !safeName(name)) throw new Exception("not a picture");
+            File tmp = new File(dir(c), name + ".part");
+            OutputStream out = new FileOutputStream(tmp);
+            try {
+                out.write(b);
+            } finally {
+                out.close();
+            }
+            if (!tmp.renameTo(file(c, name))) throw new Exception("couldn't save the picture");
+            CACHE.evictAll();
+        }
+    }
+
+    /** Removes every photo file from the phone. */
+    static void wipe(Context c) {
+        File[] all = dir(c).listFiles();
+        if (all != null) for (File f : all) f.delete();
+        CACHE.evictAll();
     }
 
     static Bitmap decode(File f, int maxSide) {

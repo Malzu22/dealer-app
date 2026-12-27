@@ -6,11 +6,25 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
-/** The phone's own database. Nothing here is sent anywhere. */
+/**
+ * The phone's own database. Works by itself; when the phone is connected to a dealership on the Dealer Desk
+ * website, SyncEngine keeps it in step. Each record then also has:
+ *  cloud_id    the record's id on the website
+ *  base        the website's copy as this phone last saw it, to tell what changed on which side
+ *  cloud_time  the server's time stamp of that copy
+ *  dirty       1 when this phone has changes to send
+ *  deleted     when it was deleted (0 = not deleted); deleted records stay hidden so the delete can be sent
+ *  more        website fields this app has no column for, kept as they are
+ */
 final class Db extends SQLiteOpenHelper {
     private static Db instance;
 
@@ -20,13 +34,45 @@ final class Db extends SQLiteOpenHelper {
     }
 
     private Db(Context c) {
-        super(c, "dealer.db", null, 3);
+        this(c, "dealer.db");
+    }
+
+    /** Tests open a second phone's database under another name. */
+    Db(Context c, String file) {
+        super(c, file, null, 4);
     }
 
     // ---------- Records ----------
 
-    static final class Vehicle {
-        long id;
+    /** What every record has in common. */
+    static class Rec {
+        long id, updated;
+        /** Website fields without a column here (special_price, county, fee lines and so on). */
+        JSONObject more = new JSONObject();
+        /** The values as they were read, so saving a form only writes what was changed in it. */
+        private ContentValues loaded;
+        private String moreLoaded = "{}";
+
+        String get(String key) {
+            Object v = more.opt(key);
+            return v == null || v == JSONObject.NULL ? "" : v instanceof Double ? Fmt.rate((Double) v) : String.valueOf(v);
+        }
+
+        double num(String key) {
+            Object v = more.opt(key);
+            return v instanceof Number ? ((Number) v).doubleValue() : Fmt.parse(v == null ? "" : String.valueOf(v));
+        }
+
+        void set(String key, Object value) {
+            try {
+                if (!more.has(key) && (value == null || "".equals(value) || (value instanceof Number && ((Number) value).doubleValue() == 0))) return;
+                more.put(key, value == null ? "" : value);
+            } catch (JSONException ignored) {
+            }
+        }
+    }
+
+    static final class Vehicle extends Rec {
         String stock = "", vin = "", make = "", model = "", trim = "", body = "", engine = "", color = "";
         int year, miles;
         double cost, recon, price;
@@ -71,23 +117,26 @@ final class Db extends SQLiteOpenHelper {
         }
     }
 
-    static final class Customer {
-        long id;
+    static final class Customer extends Rec {
         String first = "", middle = "", last = "", phone = "", email = "";
         String street = "", city = "", state = "", zip = "";
         String dob = "", dlNumber = "", dlState = "", dlExpiry = "";
         String source = "", status = "lead", followUp = "", followUpNote = "", notes = "";
 
         String name() {
+            if (business() && !Fmt.empty(get("company"))) return get("company");
             String s = (Fmt.nz(first) + " " + Fmt.nz(last)).trim();
-            return s.isEmpty() ? "(no name)" : s;
+            return s.isEmpty() ? (Fmt.empty(get("company")) ? "(no name)" : get("company")) : s;
+        }
+
+        boolean business() {
+            return "business".equals(get("ctype"));
         }
     }
 
-    static final class Deal {
-        long id;
+    static final class Deal extends Rec {
         String dealNo = "";
-        long customerId, vehicleId;
+        long customerId, vehicleId, cobuyerId;
         String type = "cash", stage = "pending", date = "", lender = "";
         double price, docFee, taxRate, titleFees, serviceContract, gap, otherFees;
         double tradeAllowance, tradePayoff, cashDown, apr, targetPayment;
@@ -98,26 +147,38 @@ final class Db extends SQLiteOpenHelper {
         String notes = "";
 
         boolean financed() {
-            return !"cash".equals(type);
+            return "finance".equals(type) || "bhph".equals(type);
         }
     }
 
-    static final class Note {
-        long id, customerId;
+    static final class Note extends Rec {
+        long customerId;
         String date = "", text = "";
     }
 
     // ---------- Schema ----------
 
+    private static final String SYNC_COLS = ", more TEXT, cloud_id TEXT, base TEXT, cloud_time TEXT, dirty INTEGER DEFAULT 0, deleted INTEGER DEFAULT 0, problem TEXT";
+    static final String[] TABLES = {"customers", "vehicles", "deals", "notes"};
+
     @Override
     public void onCreate(SQLiteDatabase db) {
-        db.execSQL("CREATE TABLE vehicles (id INTEGER PRIMARY KEY AUTOINCREMENT, stock TEXT, vin TEXT, year INTEGER, make TEXT, model TEXT, trim TEXT, body TEXT, engine TEXT, color TEXT, miles INTEGER, cost REAL, recon REAL, price REAL, acquired TEXT, status TEXT, title TEXT, sold_date TEXT, notes TEXT, updated INTEGER, photos TEXT, warranty TEXT, brand TEXT, seller_name TEXT, seller_address TEXT, seller_phone TEXT)");
-        db.execSQL("CREATE TABLE customers (id INTEGER PRIMARY KEY AUTOINCREMENT, first TEXT, middle TEXT, last TEXT, phone TEXT, email TEXT, street TEXT, city TEXT, state TEXT, zip TEXT, dob TEXT, dl_number TEXT, dl_state TEXT, dl_expiry TEXT, source TEXT, status TEXT, follow_up TEXT, follow_up_note TEXT, notes TEXT, updated INTEGER)");
-        db.execSQL("CREATE TABLE deals (id INTEGER PRIMARY KEY AUTOINCREMENT, deal_no TEXT, customer_id INTEGER, vehicle_id INTEGER, type TEXT, stage TEXT, date TEXT, lender TEXT, price REAL, doc_fee REAL, tax_rate REAL, title_fees REAL, service_contract REAL, gap REAL, other_fees REAL, trade_allowance REAL, trade_payoff REAL, trade_desc TEXT, cash_down REAL, apr REAL, target_payment REAL, term INTEGER, frequency TEXT, first_due TEXT, amount_financed REAL, payment REAL, total_sale_price REAL, notes TEXT, updated INTEGER)");
-        db.execSQL("CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER, date TEXT, text TEXT)");
+        db.execSQL("CREATE TABLE vehicles (id INTEGER PRIMARY KEY AUTOINCREMENT, stock TEXT, vin TEXT, year INTEGER, make TEXT, model TEXT, trim TEXT, body TEXT, engine TEXT, color TEXT, miles INTEGER, cost REAL, recon REAL, price REAL, acquired TEXT, status TEXT, title TEXT, sold_date TEXT, notes TEXT, updated INTEGER, photos TEXT, warranty TEXT, brand TEXT, seller_name TEXT, seller_address TEXT, seller_phone TEXT" + SYNC_COLS + ")");
+        db.execSQL("CREATE TABLE customers (id INTEGER PRIMARY KEY AUTOINCREMENT, first TEXT, middle TEXT, last TEXT, phone TEXT, email TEXT, street TEXT, city TEXT, state TEXT, zip TEXT, dob TEXT, dl_number TEXT, dl_state TEXT, dl_expiry TEXT, source TEXT, status TEXT, follow_up TEXT, follow_up_note TEXT, notes TEXT, updated INTEGER" + SYNC_COLS + ")");
+        db.execSQL("CREATE TABLE deals (id INTEGER PRIMARY KEY AUTOINCREMENT, deal_no TEXT, customer_id INTEGER, vehicle_id INTEGER, type TEXT, stage TEXT, date TEXT, lender TEXT, price REAL, doc_fee REAL, tax_rate REAL, title_fees REAL, service_contract REAL, gap REAL, other_fees REAL, trade_allowance REAL, trade_payoff REAL, trade_desc TEXT, cash_down REAL, apr REAL, target_payment REAL, term INTEGER, frequency TEXT, first_due TEXT, amount_financed REAL, payment REAL, total_sale_price REAL, notes TEXT, updated INTEGER, cobuyer_id INTEGER DEFAULT 0" + SYNC_COLS + ")");
+        db.execSQL("CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER, date TEXT, text TEXT, updated INTEGER" + SYNC_COLS + ")");
         db.execSQL("CREATE INDEX deals_customer ON deals(customer_id)");
         db.execSQL("CREATE INDEX deals_vehicle ON deals(vehicle_id)");
         db.execSQL("CREATE INDEX notes_customer ON notes(customer_id)");
+        syncTables(db);
+    }
+
+    private static void syncTables(SQLiteDatabase db) {
+        for (String t : TABLES) db.execSQL("CREATE UNIQUE INDEX " + t + "_cloud ON " + t + "(cloud_id)");
+        // Which photo file is which photo on the website. entry is the website's own line for it (id and small picture).
+        db.execSQL("CREATE TABLE photo_map (name TEXT PRIMARY KEY, cloud_id TEXT, entry TEXT, sent INTEGER DEFAULT 0)");
+        // Plain-words log: what was combined, what couldn't be sent.
+        db.execSQL("CREATE TABLE sync_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, text TEXT)");
     }
 
     @Override
@@ -133,6 +194,147 @@ final class Db extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE vehicles ADD COLUMN seller_address TEXT");
             db.execSQL("ALTER TABLE vehicles ADD COLUMN seller_phone TEXT");
         }
+        if (oldV < 4) {
+            db.execSQL("ALTER TABLE deals ADD COLUMN cobuyer_id INTEGER DEFAULT 0");
+            db.execSQL("ALTER TABLE notes ADD COLUMN updated INTEGER");
+            for (String t : TABLES) for (String col : SYNC_COLS.substring(2).split(", ")) db.execSQL("ALTER TABLE " + t + " ADD COLUMN " + col);
+            syncTables(db);
+        }
+    }
+
+    /** Never throw away data if someone installs an older app over a newer one. */
+    @Override
+    public void onDowngrade(SQLiteDatabase db, int oldV, int newV) {
+    }
+
+    // ---------- Reading and saving any record ----------
+
+    /** Not deleted. */
+    private static final String LIVE = "IFNULL(deleted,0)=0";
+
+    private static String live(String where) {
+        return where == null ? LIVE : LIVE + " AND (" + where + ")";
+    }
+
+    /** Everything but the sync bookkeeping, which can be large. */
+    private static String[] cols(Cursor info) {
+        List<String> out = new ArrayList<>();
+        while (info.moveToNext()) {
+            String n = info.getString(1);
+            if (!"base".equals(n)) out.add(n);
+        }
+        info.close();
+        return out.toArray(new String[0]);
+    }
+
+    private final java.util.Map<String, String[]> colCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private String[] cols(String table) {
+        String[] c = colCache.get(table);
+        if (c == null) {
+            c = cols(getReadableDatabase().rawQuery("PRAGMA table_info(" + table + ")", null));
+            colCache.put(table, c);
+        }
+        return c;
+    }
+
+    private static void opened(Rec r, Cursor c, ContentValues values) {
+        r.moreLoaded = s(c, "more");
+        r.more = json(r.moreLoaded);
+        r.updated = c.getLong(c.getColumnIndexOrThrow("updated"));
+        r.loaded = values;
+    }
+
+    static JSONObject json(String s) {
+        try {
+            return Fmt.empty(s) ? new JSONObject() : new JSONObject(s);
+        } catch (JSONException e) {
+            return new JSONObject();
+        }
+    }
+
+    /**
+     * Saves a record. For one that was already here, only the values changed since it was read are written, so a
+     * form left open doesn't undo something that came in from the website meanwhile.
+     */
+    private long write(String table, Rec r, ContentValues now) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            String id = String.valueOf(r.id);
+            if (r.id > 0) {
+                ContentValues c = new ContentValues();
+                for (String k : now.keySet()) if (r.loaded == null || !Objects.equals(now.get(k), r.loaded.get(k))) copy(now, c, k);
+                JSONObject before = json(r.moreLoaded), current = null;
+                Iterator<String> it = r.more.keys();
+                while (it.hasNext()) {
+                    String k = it.next();
+                    if (r.loaded != null && String.valueOf(r.more.opt(k)).equals(String.valueOf(before.opt(k)))) continue;
+                    if (current == null) current = json(text(db, "SELECT more FROM " + table + " WHERE id=?", id));
+                    current.put(k, r.more.opt(k));
+                }
+                if (current != null) c.put("more", current.toString());
+                if (c.size() > 0) {
+                    c.put("updated", System.currentTimeMillis());
+                    c.put("deleted", 0);
+                    c.putNull("problem");
+                    db.update(table, c, "id=?", new String[]{id});
+                }
+            } else {
+                ContentValues c = new ContentValues(now);
+                c.put("more", r.more.toString());
+                c.put("updated", System.currentTimeMillis());
+                r.id = db.insertOrThrow(table, null, c);
+            }
+            SyncStore.mark(db, table, r.id);
+            db.setTransactionSuccessful();
+        } catch (JSONException e) {
+            throw new RuntimeException(e);
+        } finally {
+            db.endTransaction();
+        }
+        r.loaded = now;
+        r.moreLoaded = r.more.toString();
+        Sync.kick();
+        return r.id;
+    }
+
+    static void copy(ContentValues from, ContentValues to, String k) {
+        Object v = from.get(k);
+        if (v == null) to.putNull(k);
+        else if (v instanceof Integer) to.put(k, (Integer) v);
+        else if (v instanceof Long) to.put(k, (Long) v);
+        else if (v instanceof Double) to.put(k, (Double) v);
+        else to.put(k, String.valueOf(v));
+    }
+
+    static String text(SQLiteDatabase db, String sql, String... args) {
+        Cursor c = db.rawQuery(sql, args);
+        try {
+            return c.moveToFirst() && !c.isNull(0) ? c.getString(0) : "";
+        } finally {
+            c.close();
+        }
+    }
+
+    /** Deletes a record. One the website knows is only hidden here until the website has the delete too. */
+    private void remove(String table, long id) {
+        SQLiteDatabase db = getWritableDatabase();
+        String[] a = {String.valueOf(id)};
+        db.beginTransaction();
+        try {
+            if (Fmt.empty(text(db, "SELECT cloud_id FROM " + table + " WHERE id=?", a))) {
+                db.delete(table, "id=?", a);
+            } else {
+                long now = System.currentTimeMillis();
+                db.execSQL("UPDATE " + table + " SET deleted=?, updated=?, problem=NULL WHERE id=?", new Object[]{now, now, id});
+                SyncStore.mark(db, table, id);
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        Sync.kick();
     }
 
     // ---------- Vehicles ----------
@@ -163,7 +365,6 @@ final class Db extends SQLiteOpenHelper {
         c.put("seller_name", v.sellerName);
         c.put("seller_address", v.sellerAddress);
         c.put("seller_phone", v.sellerPhone);
-        c.put("updated", System.currentTimeMillis());
         return c;
     }
 
@@ -194,18 +395,13 @@ final class Db extends SQLiteOpenHelper {
         v.sellerName = s(c, "seller_name");
         v.sellerAddress = s(c, "seller_address");
         v.sellerPhone = s(c, "seller_phone");
+        opened(v, c, cv(v));
         return v;
     }
 
     long save(Vehicle v) {
-        SQLiteDatabase db = getWritableDatabase();
         if (Fmt.empty(v.stock)) v.stock = nextStock();
-        if (v.id > 0) {
-            db.update("vehicles", cv(v), "id=?", new String[]{String.valueOf(v.id)});
-        } else {
-            v.id = db.insert("vehicles", null, cv(v));
-        }
-        return v.id;
+        return write("vehicles", v, cv(v));
     }
 
     Vehicle vehicle(long id) {
@@ -215,7 +411,7 @@ final class Db extends SQLiteOpenHelper {
 
     List<Vehicle> vehicles(String where, String[] args, String order) {
         List<Vehicle> out = new ArrayList<>();
-        Cursor c = getReadableDatabase().query("vehicles", null, where, args, null, null,
+        Cursor c = getReadableDatabase().query("vehicles", cols("vehicles"), live(where), args, null, null,
                 order == null ? "CASE status WHEN 'sold' THEN 1 ELSE 0 END, acquired, id" : order);
         try {
             while (c.moveToNext()) out.add(vehicle(c));
@@ -230,7 +426,7 @@ final class Db extends SQLiteOpenHelper {
     }
 
     void deleteVehicle(long id) {
-        getWritableDatabase().delete("vehicles", "id=?", new String[]{String.valueOf(id)});
+        remove("vehicles", id);
     }
 
     Vehicle vehicleByVin(String vin, long notId) {
@@ -239,6 +435,7 @@ final class Db extends SQLiteOpenHelper {
     }
 
     String nextStock() {
+        if (Sync.linked()) return String.valueOf(highest("SELECT stock FROM vehicles", 1000) + 1);
         long max = 1000;
         Cursor c = getReadableDatabase().rawQuery("SELECT stock FROM vehicles", null);
         try {
@@ -274,7 +471,6 @@ final class Db extends SQLiteOpenHelper {
         c.put("follow_up", x.followUp);
         c.put("follow_up_note", x.followUpNote);
         c.put("notes", x.notes);
-        c.put("updated", System.currentTimeMillis());
         return c;
     }
 
@@ -299,14 +495,12 @@ final class Db extends SQLiteOpenHelper {
         x.followUp = s(c, "follow_up");
         x.followUpNote = s(c, "follow_up_note");
         x.notes = s(c, "notes");
+        opened(x, c, cv(x));
         return x;
     }
 
     long save(Customer x) {
-        SQLiteDatabase db = getWritableDatabase();
-        if (x.id > 0) db.update("customers", cv(x), "id=?", new String[]{String.valueOf(x.id)});
-        else x.id = db.insert("customers", null, cv(x));
-        return x.id;
+        return write("customers", x, cv(x));
     }
 
     Customer customer(long id) {
@@ -316,7 +510,7 @@ final class Db extends SQLiteOpenHelper {
 
     List<Customer> customers(String where, String[] args, String order) {
         List<Customer> out = new ArrayList<>();
-        Cursor c = getReadableDatabase().query("customers", null, where, args, null, null,
+        Cursor c = getReadableDatabase().query("customers", cols("customers"), live(where), args, null, null,
                 order == null ? "last COLLATE NOCASE, first COLLATE NOCASE" : order);
         try {
             while (c.moveToNext()) out.add(customer(c));
@@ -331,25 +525,29 @@ final class Db extends SQLiteOpenHelper {
     }
 
     void deleteCustomer(long id) {
-        SQLiteDatabase db = getWritableDatabase();
-        db.delete("notes", "customer_id=?", new String[]{String.valueOf(id)});
-        db.delete("customers", "id=?", new String[]{String.valueOf(id)});
+        boolean shared = !Fmt.empty(text(getReadableDatabase(), "SELECT cloud_id FROM customers WHERE id=?", String.valueOf(id)));
+        // On the website a deleted customer can be brought back, so the contact log stays with it.
+        if (!shared) getWritableDatabase().delete("notes", "customer_id=?", new String[]{String.valueOf(id)});
+        remove("customers", id);
     }
 
     // ---------- Notes (contact log) ----------
 
     void addNote(long customerId, String text) {
+        Note n = new Note();
+        n.set("at", System.currentTimeMillis());
+        n.set("by", Sync.who());
         ContentValues c = new ContentValues();
         c.put("customer_id", customerId);
         c.put("date", Fmt.today());
         c.put("text", text);
-        getWritableDatabase().insert("notes", null, c);
+        write("notes", n, c);
     }
 
     List<Note> notes(long customerId) {
         List<Note> out = new ArrayList<>();
-        Cursor c = getReadableDatabase().query("notes", null, customerId > 0 ? "customer_id=?" : null,
-                customerId > 0 ? new String[]{String.valueOf(customerId)} : null, null, null, "id DESC");
+        Cursor c = getReadableDatabase().query("notes", cols("notes"), live(customerId > 0 ? "customer_id=?" : null),
+                customerId > 0 ? new String[]{String.valueOf(customerId)} : null, null, null, "date DESC, id DESC");
         try {
             while (c.moveToNext()) {
                 Note n = new Note();
@@ -357,21 +555,14 @@ final class Db extends SQLiteOpenHelper {
                 n.customerId = c.getLong(c.getColumnIndexOrThrow("customer_id"));
                 n.date = s(c, "date");
                 n.text = s(c, "text");
+                n.more = json(s(c, "more"));
+                n.updated = c.getLong(c.getColumnIndexOrThrow("updated"));
                 out.add(n);
             }
         } finally {
             c.close();
         }
         return out;
-    }
-
-    void insertNote(Note n) {
-        ContentValues c = new ContentValues();
-        if (n.id > 0) c.put("id", n.id);
-        c.put("customer_id", n.customerId);
-        c.put("date", n.date);
-        c.put("text", n.text);
-        getWritableDatabase().insert("notes", null, c);
     }
 
     // ---------- Deals ----------
@@ -405,7 +596,7 @@ final class Db extends SQLiteOpenHelper {
         c.put("payment", d.payment);
         c.put("total_sale_price", d.totalSalePrice);
         c.put("notes", d.notes);
-        c.put("updated", System.currentTimeMillis());
+        c.put("cobuyer_id", d.cobuyerId);
         return c;
     }
 
@@ -439,15 +630,14 @@ final class Db extends SQLiteOpenHelper {
         d.payment = dbl(c, "payment");
         d.totalSalePrice = dbl(c, "total_sale_price");
         d.notes = s(c, "notes");
+        d.cobuyerId = c.getLong(c.getColumnIndexOrThrow("cobuyer_id"));
+        opened(d, c, cv(d));
         return d;
     }
 
     long save(Deal d) {
-        SQLiteDatabase db = getWritableDatabase();
         if (Fmt.empty(d.dealNo)) d.dealNo = nextDealNo();
-        if (d.id > 0) db.update("deals", cv(d), "id=?", new String[]{String.valueOf(d.id)});
-        else d.id = db.insert("deals", null, cv(d));
-        return d.id;
+        return write("deals", d, cv(d));
     }
 
     Deal deal(long id) {
@@ -457,7 +647,7 @@ final class Db extends SQLiteOpenHelper {
 
     List<Deal> deals(String where, String[] args) {
         List<Deal> out = new ArrayList<>();
-        Cursor c = getReadableDatabase().query("deals", null, where, args, null, null, "date DESC, id DESC");
+        Cursor c = getReadableDatabase().query("deals", cols("deals"), live(where), args, null, null, "date DESC, id DESC");
         try {
             while (c.moveToNext()) out.add(deal(c));
         } finally {
@@ -470,11 +660,71 @@ final class Db extends SQLiteOpenHelper {
         return deals(null, null);
     }
 
+    private static boolean counts(Deal d) {
+        return d != null && !"cancelled".equals(d.stage);
+    }
+
+    /**
+     * Keeps the car and the buyer in step with a deal that was saved or deleted (after is null). Same rules as
+     * dealEffects() in web/js/records.js, so the phone and the website never argue about a car's status.
+     */
+    void afterDeal(Deal before, Deal after) {
+        Deal b = counts(before) ? before : null, a = counts(after) ? after : null;
+        long self = after != null ? after.id : before != null ? before.id : 0;
+        java.util.Set<Long> cars = new java.util.LinkedHashSet<>(), people = new java.util.LinkedHashSet<>();
+        for (Deal d : new Deal[]{b, a}) {
+            if (d == null) continue;
+            if (d.vehicleId > 0) cars.add(d.vehicleId);
+            if (d.customerId > 0) people.add(d.customerId);
+        }
+        for (long id : cars) {
+            Vehicle v = vehicle(id);
+            if (v == null) continue;
+            List<Deal> on = deals("vehicle_id=? AND id<>? AND stage<>'cancelled'", new String[]{String.valueOf(id), String.valueOf(self)});
+            boolean mine = a != null && a.vehicleId == id, held = b != null && b.vehicleId == id;
+            if (mine) on.add(a);
+            Deal sold = null;
+            for (Deal d : on) if (sold == null && "sold".equals(d.stage)) sold = d;
+            if (sold != null) {
+                if (!"sold".equals(v.status)) {
+                    v.status = "sold";
+                    v.soldDate = Fmt.empty(sold.date) ? Fmt.today() : sold.date;
+                } else if (sold == a && b != null && "sold".equals(b.stage) && !b.date.equals(a.date) && v.soldDate.equals(b.date)) {
+                    v.soldDate = Fmt.empty(a.date) ? Fmt.today() : a.date;
+                }
+            } else if (!on.isEmpty()) {
+                if ("available".equals(v.status)) {
+                    v.status = "pending";
+                } else if ("sold".equals(v.status) && held && "sold".equals(b.stage)) {
+                    v.status = "pending";
+                    v.soldDate = "";
+                }
+            } else if (held && ("pending".equals(v.status) || ("sold".equals(v.status) && "sold".equals(b.stage)))) {
+                v.status = "available";
+                v.soldDate = "";
+            }
+            save(v);
+        }
+        for (long id : people) {
+            Customer c = customer(id);
+            if (c == null) continue;
+            List<Deal> on = deals("customer_id=? AND id<>? AND stage<>'cancelled'", new String[]{String.valueOf(id), String.valueOf(self)});
+            if (a != null && a.customerId == id) on.add(a);
+            boolean sold = false;
+            for (Deal d : on) sold |= "sold".equals(d.stage);
+            if (sold) c.status = "sold";
+            else if ("sold".equals(c.status) && b != null && b.customerId == id && "sold".equals(b.stage)) c.status = on.isEmpty() ? "lead" : "active";
+            else if ("lead".equals(c.status) && !on.isEmpty()) c.status = "active";
+            save(c);
+        }
+    }
+
     void deleteDeal(long id) {
-        getWritableDatabase().delete("deals", "id=?", new String[]{String.valueOf(id)});
+        remove("deals", id);
     }
 
     String nextDealNo() {
+        if (Sync.linked()) return String.valueOf(highest("SELECT deal_no FROM deals", 100) + 1);
         long max = 0;
         Cursor c = getReadableDatabase().rawQuery("SELECT deal_no FROM deals", null);
         try {
@@ -488,10 +738,25 @@ final class Db extends SQLiteOpenHelper {
         return String.valueOf(max == 0 ? 1001 : max + 1);
     }
 
+    /** Highest number in use, counted the way the website does (A1005 counts as 1005). */
+    private long highest(String sql, long none) {
+        long max = 0;
+        Cursor c = getReadableDatabase().rawQuery(sql, null);
+        try {
+            while (c.moveToNext()) {
+                String s = Fmt.nz(c.getString(0)).replaceAll("\\D", "");
+                if (!s.isEmpty() && s.length() < 15) max = Math.max(max, Long.parseLong(s));
+            }
+        } finally {
+            c.close();
+        }
+        return max == 0 ? none : max;
+    }
+
     // ---------- Dashboard ----------
 
     static final class Counts {
-        int pendingDeals, inTransit, soldThisMonth;
+        int pendingDeals, needsFinancing, inTransit, soldThisMonth;
         int active, attention, missingTitles;
         int followUpsDue, overdue, leads;
     }
@@ -499,10 +764,11 @@ final class Db extends SQLiteOpenHelper {
     Counts counts(int attentionDays) {
         Counts k = new Counts();
         String today = Fmt.today();
-        k.pendingDeals = count("SELECT COUNT(*) FROM deals WHERE stage='pending'", null);
-        k.inTransit = count("SELECT COUNT(*) FROM deals WHERE stage='in_transit'", null);
-        k.soldThisMonth = count("SELECT COUNT(*) FROM deals WHERE stage='sold' AND date>=?", new String[]{Fmt.monthStart()});
-        k.missingTitles = count("SELECT COUNT(*) FROM vehicles WHERE title='missing'", null);
+        k.pendingDeals = count("SELECT COUNT(*) FROM deals WHERE " + LIVE + " AND stage='pending'", null);
+        k.needsFinancing = count("SELECT COUNT(*) FROM deals WHERE " + LIVE + " AND stage='needs_financing'", null);
+        k.inTransit = count("SELECT COUNT(*) FROM deals WHERE " + LIVE + " AND stage='in_transit'", null);
+        k.soldThisMonth = count("SELECT COUNT(*) FROM deals WHERE " + LIVE + " AND stage='sold' AND date>=?", new String[]{Fmt.monthStart()});
+        k.missingTitles = count("SELECT COUNT(*) FROM vehicles WHERE " + LIVE + " AND title='missing'", null);
         int active = 0, attention = 0;
         for (Vehicle v : vehicles("status<>'sold'", null, null)) {
             active++;
@@ -510,16 +776,16 @@ final class Db extends SQLiteOpenHelper {
         }
         k.active = active;
         k.attention = attention;
-        k.followUpsDue = count("SELECT COUNT(*) FROM customers WHERE follow_up<>'' AND follow_up IS NOT NULL AND follow_up<=?", new String[]{today});
-        k.overdue = count("SELECT COUNT(*) FROM customers WHERE follow_up<>'' AND follow_up IS NOT NULL AND follow_up<?", new String[]{today});
-        k.leads = count("SELECT COUNT(*) FROM customers WHERE status='lead'", null);
+        k.followUpsDue = count("SELECT COUNT(*) FROM customers WHERE " + LIVE + " AND follow_up<>'' AND follow_up IS NOT NULL AND follow_up<=?", new String[]{today});
+        k.overdue = count("SELECT COUNT(*) FROM customers WHERE " + LIVE + " AND follow_up<>'' AND follow_up IS NOT NULL AND follow_up<?", new String[]{today});
+        k.leads = count("SELECT COUNT(*) FROM customers WHERE " + LIVE + " AND status='lead'", null);
         return k;
     }
 
     /** Sale price minus cost and recon, for deals sold on or after the date. */
     double frontGrossSince(String date) {
         Cursor c = getReadableDatabase().rawQuery(
-                "SELECT SUM(d.price - IFNULL(v.cost,0) - IFNULL(v.recon,0)) FROM deals d LEFT JOIN vehicles v ON v.id=d.vehicle_id WHERE d.stage='sold' AND d.date>=?",
+                "SELECT SUM(d.price - IFNULL(v.cost,0) - IFNULL(v.recon,0)) FROM deals d LEFT JOIN vehicles v ON v.id=d.vehicle_id WHERE IFNULL(d.deleted,0)=0 AND d.stage='sold' AND d.date>=?",
                 new String[]{date});
         try {
             return c.moveToFirst() ? c.getDouble(0) : 0;
@@ -532,7 +798,17 @@ final class Db extends SQLiteOpenHelper {
     void setPhotos(long vehicleId, String photos) {
         ContentValues c = new ContentValues();
         c.put("photos", photos);
-        getWritableDatabase().update("vehicles", c, "id=?", new String[]{String.valueOf(vehicleId)});
+        c.put("updated", System.currentTimeMillis());
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            db.update("vehicles", c, "id=?", new String[]{String.valueOf(vehicleId)});
+            SyncStore.mark(db, "vehicles", vehicleId);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        Sync.kick();
     }
 
     /** Why a car needs attention, or "" when it doesn't. */
@@ -572,6 +848,8 @@ final class Db extends SQLiteOpenHelper {
             db.delete("notes", null, null);
             db.delete("customers", null, null);
             db.delete("vehicles", null, null);
+            db.delete("photo_map", null, null);
+            db.delete("sync_log", null, null);
             db.delete("sqlite_sequence", null, null);
             db.setTransactionSuccessful();
         } finally {
@@ -583,6 +861,17 @@ final class Db extends SQLiteOpenHelper {
     void insertWithId(String table, long id, ContentValues c) {
         c.put("id", id);
         getWritableDatabase().insertOrThrow(table, null, c);
+    }
+
+    static boolean syncCol(String k) {
+        return ("," + SYNC_COLS.replaceAll("(TEXT|INTEGER DEFAULT 0| )", "") + ",").contains("," + k + ",");
+    }
+
+    /** The columns a backup may fill. */
+    java.util.Set<String> backupCols(String table) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        for (String c : cols(table)) if (!"id".equals(c) && !syncCol(c)) out.add(c);
+        return out;
     }
 
     static ContentValues values(Vehicle v) { return cv(v); }

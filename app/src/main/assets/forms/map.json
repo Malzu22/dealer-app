@@ -29,7 +29,11 @@
    "Seller  Name": "{dealer_name}",
    "Date": "{date}",
    "Applicant Owner": "{buyer_name}",
-   "Date_2": "{date}"
+   "Date_2": "{date}",
+   "17 Additional Applicant First Name if applicable Middle Name Last Name Suffix if any": "{cobuyer_name}",
+   "19 Applicant County of Residence": "{buyer_county}",
+   "Additional Applicant": "{cobuyer_name}",
+   "Date_3": "{cobuyer_date}"
   },
   "checks": {
    "Title  Registration": [
@@ -37,7 +41,7 @@
     "/On"
    ],
    "Individual": [
-    "always",
+    "individual",
     "/On"
    ],
    "U.S. Driver License/ID Card": [
@@ -50,6 +54,18 @@
    ],
    "Trade-in (if any)": [
     "trade",
+    "/On"
+   ],
+   "Business": [
+    "business",
+    "/On"
+   ],
+   "Passport": [
+    "passport",
+    "/On"
+   ],
+   "US Military ID": [
+    "military",
     "/On"
    ]
   },
