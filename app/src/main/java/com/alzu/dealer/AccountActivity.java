@@ -90,7 +90,9 @@ public class AccountActivity extends Activity implements Sync.Listener {
                 reset();
             }
         }));
-        c.addView(Ui.muted(this, "Use Google on the website? The app needs a password, so set one there under your account, or with the link above. New to Dealer Desk? Create your dealership on the website first."));
+        TextView help = Ui.muted(this, "Use Google on the website? The app needs a password, so set one there under your account, or with the link above. New to Dealer Desk? Create your dealership on the website first.");
+        help.setPadding(Ui.dp(this, 4), Ui.dp(this, 10), Ui.dp(this, 4), 0);
+        c.addView(help);
         page.addView(c);
     }
 

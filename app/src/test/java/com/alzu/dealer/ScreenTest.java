@@ -1,0 +1,544 @@
+package com.alzu.dealer;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Looper;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.Spinner;
+import android.widget.TextView;
+
+import org.json.JSONObject;
+import org.junit.After;
+import org.junit.Assume;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
+import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowAlertDialog;
+
+import java.io.File;
+import java.util.List;
+
+/** The real screens, tapped and typed into the way a person would. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34, manifest = Config.NONE, application = android.app.Application.class, qualifiers = "w411dp-h891dp-xhdpi")
+public class ScreenTest {
+    private Context c;
+    private Db db;
+
+    @Before
+    public void setUp() {
+        c = RuntimeEnvironment.getApplication();
+        db = Db.get(c);
+        Cloud nowhere = new Cloud();
+        nowhere.authBase = nowhere.tokenBase = nowhere.dataBase = "http://127.0.0.1:9"; // nothing listens there
+        Sync.start(c, new SyncTest.TestSecret(), nowhere);
+        Sync.acc.forget();
+        db.wipe();
+    }
+
+    @After
+    public void tearDown() throws Exception {
+        settle();
+        Sync.acc.forget();
+    }
+
+    // ---------- Finding things on screen ----------
+
+    static <T extends Activity> T open(Class<T> k, Intent i) {
+        return Robolectric.buildActivity(k, i).setup().get();
+    }
+
+    /** A field, button or line by its label. Fields win over the words printed above them. */
+    static View find(View v, String label) {
+        View f = find(v, label, true);
+        return f != null ? f : find(v, label, false);
+    }
+
+    private static View find(View v, String label, boolean described) {
+        if (v.getVisibility() != View.VISIBLE) return null;
+        if (described ? label.contentEquals(v.getContentDescription() == null ? "" : v.getContentDescription())
+                : v instanceof TextView && !(v instanceof EditText) && label.contentEquals(((TextView) v).getText())) return v;
+        if (v instanceof ViewGroup) {
+            for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
+                View f = find(((ViewGroup) v).getChildAt(i), label, described);
+                if (f != null) return f;
+            }
+        }
+        return null;
+    }
+
+    static View find(Activity a, String label) {
+        View v = find(a.findViewById(android.R.id.content), label);
+        assertNotNull("'" + label + "' isn't on the screen:\n" + words(a), v);
+        return v;
+    }
+
+    static String words(Activity a) {
+        StringBuilder b = new StringBuilder();
+        words(a.findViewById(android.R.id.content), b);
+        return b.toString();
+    }
+
+    private static void words(View v, StringBuilder b) {
+        if (v.getVisibility() != View.VISIBLE) return;
+        if (v instanceof TextView) b.append(((TextView) v).getText()).append('\n');
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) words(((ViewGroup) v).getChildAt(i), b);
+    }
+
+    static void tap(Activity a, String label) {
+        View v = find(a, label);
+        while (v != null && !v.hasOnClickListeners()) v = v.getParent() instanceof View ? (View) v.getParent() : null;
+        assertNotNull("'" + label + "' can't be tapped", v);
+        v.performClick();
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    static void type(Activity a, String label, String text) {
+        View v = find(a, label);
+        assertTrue(label + " can be changed", v.isEnabled());
+        ((EditText) v).setText(text);
+    }
+
+    static void pick(Activity a, String label, String choice) {
+        Spinner s = (Spinner) find(a, label);
+        for (int i = 0; i < s.getCount(); i++) {
+            if (choice.equals(s.getItemAtPosition(i))) {
+                s.setSelection(i);
+                s.getOnItemSelectedListener();
+                if (s.getOnItemSelectedListener() != null) s.getOnItemSelectedListener().onItemSelected(s, null, i, i);
+                return;
+            }
+        }
+        throw new AssertionError(choice + " isn't a choice of " + label);
+    }
+
+    static AlertDialog dialog() {
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        return ShadowAlertDialog.getLatestAlertDialog();
+    }
+
+    static void answer(int button) {
+        dialog().getButton(button).performClick();
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    /** Lets the background work finish. */
+    static void settle() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            final boolean[] done = {false};
+            Sync.job(new Sync.Job() {
+                @Override
+                public void run() {}
+            }, new Sync.Done() {
+                @Override
+                public void done(Exception problem) {
+                    done[0] = true;
+                }
+            });
+            for (int t = 0; t < 600 && !done[0]; t++) {
+                Thread.sleep(50);
+                Shadows.shadowOf(Looper.getMainLooper()).idle();
+            }
+            assertTrue("background work finished", done[0]);
+        }
+    }
+
+    private Db.Vehicle car() {
+        Db.Vehicle v = new Db.Vehicle();
+        v.year = 2019;
+        v.make = "Honda";
+        v.model = "Accord";
+        v.vin = "1HGCM82633A004352";
+        v.cost = 7000;
+        v.price = 10000;
+        v.set("special_price", 9500);
+        db.save(v);
+        return v;
+    }
+
+    private Db.Customer buyer(String first, String last) {
+        Db.Customer x = new Db.Customer();
+        x.first = first;
+        x.last = last;
+        db.save(x);
+        return x;
+    }
+
+    // ---------- Without an account ----------
+
+    @Test
+    public void aDealWithEverythingTheWebsiteHas() throws Exception {
+        Db.Vehicle v = car();
+        Db.Customer ana = buyer("Ana", "Lopez"), ben = buyer("Ben", "Lopez");
+        DealActivity a = open(DealActivity.class, new Intent().putExtra("customer_id", ana.id).putExtra("vehicle_id", v.id));
+        assertEquals("the special price", "9500", ((EditText) find(a, "Sale price")).getText().toString());
+        pick(a, "Deal type", "BHPH (in-house)");
+        pick(a, "Stage", "Sold, needs financing");
+        type(a, "Sales tax %", "6.25");
+        type(a, "Cash down", "1500");
+        tap(a, "State and lender fees, line by line");
+        View box = dialog().getWindow().getDecorView();
+        ((EditText) find(box, "Registration fee")).setText("78.25");
+        ((EditText) find(box, "Certificate of title")).setText("33");
+        ((EditText) find(box, "Lender processing fee")).setText("20");
+        answer(AlertDialog.BUTTON_POSITIVE);
+        assertEquals("111.25", ((EditText) find(a, "Title and license")).getText().toString());
+        assertFalse("changed through the lines now", find(a, "Title and license").isEnabled());
+        tap(a, "More deal details");
+        type(a, "Inventory tax %", "0.2077");
+        type(a, "Salesperson", "Sam");
+        type(a, "Trade-in VIN", "5YJ3E1EA7KF317000");
+        type(a, "Trade year", "2012");
+        type(a, "Trade make", "Kia");
+        type(a, "Trade model", "Rio");
+        type(a, "Trade allowance", "1000");
+        a.onActivityResult(Ui.REQ_PICK_COBUYER, Activity.RESULT_OK, new Intent().putExtra("id", ben.id));
+        assertTrue(words(a).contains("Co-buyer: Ben Lopez"));
+        assertTrue(words(a), words(a).contains("Inventory tax: $19.73"));
+        tap(a, "Save deal");
+        assertTrue(a.isFinishing());
+
+        Db.Deal d = db.allDeals().get(0);
+        assertEquals("bhph", d.type);
+        assertEquals("needs_financing", d.stage);
+        assertEquals(ben.id, d.cobuyerId);
+        assertEquals(78.25, d.num("reg_fee"), 0);
+        assertEquals(20, d.num("lender_fee"), 0);
+        assertEquals(111.25, d.titleFees, 0);
+        assertEquals("2012 Kia Rio", d.tradeDesc);
+        assertEquals("5YJ3E1EA7KF317000", d.get("trade_vin"));
+        assertEquals("Sam", d.get("salesperson"));
+        assertEquals(Fmt.addDays(d.date, 30), d.get("title_due"));
+        Finance.Result r = Finance.desk(Finance.input(d));
+        assertEquals(r.payment, d.payment, 0);
+        assertEquals(r.amountFinanced, d.amountFinanced, 0);
+        assertEquals("pending", db.vehicle(v.id).status);
+        assertEquals("active", db.customer(ana.id).status);
+
+        // Opening and saving without a change alters nothing.
+        long before = d.updated;
+        String all = Backup.toJson(db);
+        Thread.sleep(5);
+        a = open(DealActivity.class, new Intent().putExtra("id", d.id));
+        tap(a, "Save deal");
+        assertEquals(before, db.deal(d.id).updated);
+        assertEquals(all, Backup.toJson(db));
+    }
+
+    @Test
+    public void wholesaleHasNoSalesTaxOrFees() {
+        Db.Vehicle v = car();
+        Db.Customer ana = buyer("Ana", "Lopez");
+        DealActivity a = open(DealActivity.class, new Intent().putExtra("customer_id", ana.id).putExtra("vehicle_id", v.id));
+        type(a, "Title and license", "50");
+        pick(a, "Deal type", "Wholesale");
+        tap(a, "Save deal");
+        Db.Deal d = db.allDeals().get(0);
+        assertEquals("wholesale", d.type);
+        assertEquals(9500, d.totalSalePrice, 0);
+        assertEquals(0, d.payment, 0);
+    }
+
+    @Test
+    public void leavingAFormAsksOnlyWhenSomethingWasTyped() {
+        Db.Vehicle v = car();
+        VehicleActivity a = open(VehicleActivity.class, new Intent().putExtra("id", v.id));
+        a.onBackPressed();
+        assertTrue("nothing typed, no question", a.isFinishing());
+
+        a = open(VehicleActivity.class, new Intent().putExtra("id", v.id));
+        type(a, "Notes", "needs tires");
+        a.onBackPressed();
+        assertFalse(a.isFinishing());
+        assertEquals("Leave without saving?", Shadows.shadowOf(dialog()).getTitle());
+        answer(AlertDialog.BUTTON_POSITIVE);
+        assertFalse("kept editing", a.isFinishing());
+        a.onBackPressed();
+        answer(AlertDialog.BUTTON_NEGATIVE);
+        assertTrue(a.isFinishing());
+        assertEquals("", db.vehicle(v.id).notes);
+
+        CustomerActivity cu = open(CustomerActivity.class, new Intent());
+        type(cu, "First name", "Ana");
+        cu.onBackPressed();
+        assertFalse(cu.isFinishing());
+        DealActivity de = open(DealActivity.class, new Intent());
+        type(de, "Cash down", "5");
+        de.onBackPressed();
+        assertFalse(de.isFinishing());
+        type(de, "Cash down", "");
+        de.onBackPressed();
+        assertTrue("typed and taken back", de.isFinishing());
+    }
+
+    @Test
+    public void formsKeepValuesThisAppDoesNotKnow() {
+        Db.Vehicle v = car();
+        v.status = "at_auction";
+        v.set("condition", "like_new");
+        v.set("odd", "x");
+        db.save(v);
+        VehicleActivity a = open(VehicleActivity.class, new Intent().putExtra("id", v.id));
+        type(a, "Notes", "n");
+        tap(a, "Save");
+        v = db.vehicle(v.id);
+        assertEquals("n", v.notes);
+        assertEquals("at_auction", v.status);
+        assertEquals("like_new", v.get("condition"));
+        assertEquals("x", v.get("odd"));
+    }
+
+    @Test
+    public void accountScreenExplainsWhatIsMissing() throws Exception {
+        AccountActivity a = open(AccountActivity.class, new Intent());
+        tap(a, "Sign in");
+        assertTrue(words(a).contains("Type your email first."));
+        type(a, "Email", "nope");
+        tap(a, "Sign in");
+        assertTrue(words(a).contains("That doesn't look like an email address."));
+        type(a, "Email", "sam@test.example");
+        tap(a, "Sign in");
+        assertTrue(words(a).contains("Type your password."));
+        type(a, "Password", "secret1");
+        tap(a, "Sign in");
+        settle();
+        assertTrue(words(a), words(a).contains("No internet right now."));
+        SettingsActivity s = open(SettingsActivity.class, new Intent());
+        assertTrue(words(s).contains("Not connected. Everything stays on this phone."));
+        assertTrue(words(s).contains("live only on this phone"));
+        MainActivity m = open(MainActivity.class, new Intent());
+        assertFalse(words(m).contains("Up to date"));
+    }
+
+    @Test
+    public void quotesNeverShowTheDealersProfit() {
+        Db.Vehicle v = car();
+        DealActivity a = open(DealActivity.class, new Intent().putExtra("vehicle_id", v.id));
+        assertTrue(words(a).contains("Front gross on the car"));
+        a.onOptionsItemSelected(new org.robolectric.fakes.RoboMenuItem(1));
+        Intent sent = Shadows.shadowOf(a).getNextStartedActivity();
+        String text = ((Intent) sent.getParcelableExtra(Intent.EXTRA_INTENT)).getStringExtra(Intent.EXTRA_TEXT);
+        assertTrue(text, text.contains("Total cash price"));
+        assertFalse(text, text.contains("gross"));
+    }
+
+    // ---------- With an account ----------
+
+    private Cloud admin;
+
+    private FakeCloud dealership() throws Exception {
+        FakeCloud fake = FakeCloud.get();
+        Assume.assumeTrue("The Firestore emulator isn't on this machine", fake != null);
+        fake.clear();
+        fake.person("owner@test.example", "secret1", "u-owner", "Olive Owner");
+        fake.person("sales@test.example", "secret1", "u-sales", "Sam Sales");
+        admin = fake.admin();
+        set("dealers/d1", new JSONObject().put("name", "Test Motors").put("ownerUid", "u-owner").put("docFee", 175).put("taxRate", 6.25).put("invTaxRate", 0.2077).put("city", "Austin"), false);
+        set("dealers/d1/members/u-owner", new JSONObject().put("uid", "u-owner").put("dealerId", "d1").put("role", "owner").put("name", "Olive Owner"), false);
+        set("dealers/d1/members/u-sales", new JSONObject().put("uid", "u-sales").put("dealerId", "d1").put("role", "sales").put("name", "Sam Sales"), false);
+        Sync.start(c, new SyncTest.TestSecret(), fake.connection());
+        return fake;
+    }
+
+    private void set(String path, JSONObject o, boolean record) throws Exception {
+        if (record) o.put("updated", System.currentTimeMillis()).put("updated_by", "Wendy Web");
+        admin.commit(Cloud.Write.change(path, o, null, record));
+    }
+
+    private AccountActivity signIn(String email) throws Exception {
+        AccountActivity a = open(AccountActivity.class, new Intent());
+        type(a, "Email", email);
+        type(a, "Password", "secret1");
+        tap(a, "Sign in");
+        settle();
+        settle();
+        return a;
+    }
+
+    @Test
+    public void connectingAsksFirstThenShares() throws Exception {
+        dealership();
+        set("dealers/d1/vehicles/v1", new JSONObject().put("vin", "1HGCM82633A004352").put("make", "Honda").put("key_code", "K7"), true);
+        car();
+        buyer("Ana", "Lopez");
+        AccountActivity a = signIn("owner@test.example");
+        String ask = String.valueOf(Shadows.shadowOf(dialog()).getMessage());
+        assertTrue(ask, ask.contains("Cars: 1 on both, combined into one each."));
+        assertTrue(ask, ask.contains("Customers: 1 only on this phone, added to the website."));
+        assertTrue(ask, ask.contains("Nothing has been sent yet."));
+        assertEquals(0, admin.page("dealers/d1/customers", 9, new String[]{""}).size());
+
+        // Cancel leaves everything as it was.
+        answer(AlertDialog.BUTTON_NEGATIVE);
+        assertFalse(Sync.linked());
+        assertEquals(0, admin.page("dealers/d1/customers", 9, new String[]{""}).size());
+
+        a = signIn("owner@test.example");
+        answer(AlertDialog.BUTTON_POSITIVE);
+        settle();
+        assertTrue(words(a), Sync.linked());
+        assertTrue(words(a), words(a).contains("Test Motors") && words(a).contains("Up to date") && words(a).contains("Owner"));
+        assertEquals(1, admin.page("dealers/d1/customers", 9, new String[]{""}).size());
+        assertEquals("K7", db.allVehicles().get(0).get("key_code"));
+        assertEquals("a backup was made first", 1, Sync.saved(c).length);
+
+        SettingsActivity s = open(SettingsActivity.class, new Intent());
+        String w = words(s);
+        assertTrue(w, w.contains("Shared with Test Motors as Olive Owner."));
+        assertFalse("no longer claims nothing leaves the phone", w.contains("live only on this phone") || w.contains("Everything stays on this phone"));
+        assertEquals("175", ((EditText) find(s, "Doc fee")).getText().toString());
+        assertFalse(find(s, "Doc fee").isEnabled());
+        assertTrue(find(s, "Usual APR %").isEnabled());
+        MainActivity m = open(MainActivity.class, new Intent());
+        assertTrue(words(m), words(m).contains("Up to date"));
+
+        // Erase everything here: the website keeps it all.
+        tap(s, "Erase everything on this phone");
+        ask = String.valueOf(Shadows.shadowOf(dialog()).getMessage());
+        assertTrue(ask, ask.contains("The website keeps everything."));
+        answer(AlertDialog.BUTTON_POSITIVE);
+        settle();
+        assertFalse(Sync.linked());
+        assertEquals(0, db.allVehicles().size());
+        Cloud.Doc v = admin.get("dealers/d1/vehicles/v1");
+        assertEquals(0, v.data.optLong("deleted"));
+        assertEquals(1, admin.page("dealers/d1/customers", 9, new String[]{""}).size());
+
+        // Signing in again on the now empty phone needs no questions and brings everything back.
+        ShadowAlertDialog.reset();
+        a = signIn("owner@test.example");
+        settle();
+        assertNull(ShadowAlertDialog.getLatestAlertDialog());
+        assertEquals(words(a), 1, db.allVehicles().size());
+        assertEquals("Ana", db.allCustomers().get(0).first);
+    }
+
+    @Test
+    public void restoringWhileConnectedLeavesTheWebsiteAlone() throws Exception {
+        dealership();
+        set("dealers/d1/vehicles/v1", new JSONObject().put("vin", "5YJ3E1EA7KF317000").put("make", "Tesla"), true);
+        Db.Vehicle old = car();
+        byte[] backup = Backup.toJson(db).getBytes("UTF-8");
+        db.deleteVehicle(old.id);
+        signIn("owner@test.example");
+        settle();
+        assertEquals("Tesla", db.allVehicles().get(0).make);
+        File f = File.createTempFile("backup", ".json");
+        java.nio.file.Files.write(f.toPath(), backup);
+        SettingsActivity s = open(SettingsActivity.class, new Intent());
+        Shadows.shadowOf(c.getContentResolver()).registerInputStream(android.net.Uri.parse("content://t/b"), new java.io.ByteArrayInputStream(backup));
+        s.onActivityResult(Ui.REQ_RESTORE, Activity.RESULT_OK, new Intent().setData(android.net.Uri.parse("content://t/b")));
+        settle();
+        assertFalse(Sync.linked());
+        assertEquals(1, db.allVehicles().size());
+        assertEquals("Honda", db.allVehicles().get(0).make);
+        assertEquals("Tesla", admin.get("dealers/d1/vehicles/v1").data.getString("make"));
+        assertEquals(0, admin.get("dealers/d1/vehicles/v1").data.optLong("deleted"));
+        assertTrue("what was here is in a backup", Sync.saved(c).length >= 1);
+    }
+
+    @Test
+    public void salesStaffSeeWhatOnlyManagersCanDo() throws Exception {
+        dealership();
+        set("dealers/d1/vehicles/v1", new JSONObject().put("vin", "5YJ3E1EA7KF317000").put("make", "Tesla").put("cost", 100), true);
+        set("dealers/d1/customers/c1", new JSONObject().put("first", "Ana"), true);
+        set("dealers/d1/deals/x1", new JSONObject().put("deal_no", "101").put("customer_id", "c1").put("vehicle_id", "v1").put("stage", "sold").put("type", "cash").put("price", 500), true);
+        signIn("sales@test.example");
+        settle();
+        long car = db.allVehicles().get(0).id;
+        VehicleActivity v = open(VehicleActivity.class, new Intent().putExtra("id", car));
+        assertFalse(find(v, "Cost").isEnabled());
+        assertTrue(find(v, "Asking price").isEnabled());
+        v.onOptionsItemSelected(new org.robolectric.fakes.RoboMenuItem(2));
+        assertTrue(String.valueOf(Shadows.shadowOf(dialog()).getMessage()).startsWith("Only a manager can delete a car."));
+        DealActivity d = open(DealActivity.class, new Intent().putExtra("id", db.allDeals().get(0).id));
+        type(d, "Sale price", "1");
+        type(d, "Deal notes", "title mailed");
+        tap(d, "Save deal");
+        assertEquals(500, db.allDeals().get(0).price, 0);
+        Sync.now();
+        settle();
+        assertEquals("title mailed", admin.get("dealers/d1/deals/x1").data.getString("notes"));
+        assertEquals("Up to date", Sync.status());
+
+        // A new deal starts with the dealership's own numbers.
+        d = open(DealActivity.class, new Intent());
+        assertEquals("175", ((EditText) find(d, "Doc fee")).getText().toString());
+        assertEquals("123.50", ((EditText) find(d, "Title and license")).getText().toString());
+        assertEquals("102", ((EditText) find(d, "Deal #")).getText().toString());
+    }
+
+    @Test
+    public void signingOutCanRemoveTheDealershipsRecords() throws Exception {
+        dealership();
+        set("dealers/d1/customers/c1", new JSONObject().put("first", "Ana"), true);
+        AccountActivity a = signIn("sales@test.example");
+        settle();
+        assertEquals(1, db.allCustomers().size());
+        tap(a, "Sign out");
+        answer(AlertDialog.BUTTON_NEUTRAL);
+        settle();
+        assertFalse(Sync.linked());
+        assertEquals(0, db.allCustomers().size());
+        assertEquals(0, admin.get("dealers/d1/customers/c1").data.optLong("deleted"));
+    }
+
+    @Test
+    public void savesGoOutAndChangesComeInByThemselves() throws Exception {
+        dealership();
+        signIn("owner@test.example");
+        settle();
+        Sync.visible(true);
+        car();
+        assertTrue(Sync.status(), Sync.status().contains("1 change"));
+        List<Cloud.Doc> there = null;
+        for (int i = 0; i < 100; i++) {
+            Thread.sleep(100);
+            there = admin.page("dealers/d1/vehicles", 9, new String[]{""});
+            if (!there.isEmpty()) break;
+        }
+        assertEquals("sent within a few seconds of saving", 1, there.size());
+        settle();
+        assertEquals("Up to date", Sync.status());
+        final boolean[] told = {false};
+        Sync.Listener l = new Sync.Listener() {
+            @Override
+            public void synced(boolean records) {
+                told[0] |= records;
+            }
+        };
+        Sync.listen(l);
+        set(there.get(0).path, new JSONObject().put("price", 8888), true);
+        Sync.visible(false);
+        Sync.visible(true); // coming back to the app looks for news at once
+        settle();
+        assertEquals(8888, db.allVehicles().get(0).price, 0);
+        assertTrue("open screens are told to draw again", told[0]);
+        Sync.unlisten(l);
+        Sync.visible(false);
+    }
+
+    /** The app's own start, the way Android does it, on a phone without an account. */
+    @Test
+    @Config(application = App.class)
+    public void theAppStartsByItself() {
+        MainActivity m = open(MainActivity.class, new Intent());
+        assertTrue(words(m).contains("Start by adding a car"));
+        assertFalse(Sync.linked());
+    }
+}

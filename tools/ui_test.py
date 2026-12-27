@@ -320,7 +320,7 @@ def add_deal():
     shot("deal-schedule")
     check(find("payments") is not None, "Payment schedule opens")
     tap("Close", exact=True)
-    tap("Save deal", exact=True)
+    tap("Save deal", exact=True, scrolls=14)
     time.sleep(1.5)
     home()
     shot("dashboard-after-deal")
@@ -334,7 +334,7 @@ def move_to_transit():
     tap("Maria Garcia")
     tap("Pending", exact=True)
     tap("Contract in transit", exact=True)
-    tap("Save deal", exact=True, scrolls=10)
+    tap("Save deal", exact=True, scrolls=14)
     time.sleep(1.5)
     home()
     check(tile("Contracts in transit") == 1 and tile("Pending deals") == 0,
@@ -729,6 +729,111 @@ def new_forms():
     back()
 
 
+def on(name, exact=True):
+    return find(name, exact) is not None
+
+
+def account():
+    """The website account screen, without an account and without needing the internet."""
+    home()
+    tap("Settings tab", exact=True)
+    time.sleep(1)
+    check(on("Not connected.", False), "Settings says the phone isn't connected")
+    tap("Connect to the website", exact=True)
+    time.sleep(1)
+    shot("account")
+    tap("Sign in", exact=True)
+    check(wait_for("Type your email first.", 5), "Sign in without an email says what's missing")
+    type_into("Email", "nope")
+    tap("Sign in", exact=True)
+    check(wait_for("That doesn't look like an email address.", 5), "A wrong email is explained")
+    type_into("Email", "@test.example")
+    tap("Sign in", exact=True)
+    check(wait_for("Type your password.", 5), "Sign in without a password says what's missing")
+    type_into("Password", "not-a-real-one")
+    adb("shell", "svc", "wifi", "disable", check=False)
+    adb("shell", "svc", "data", "disable", check=False)
+    time.sleep(4)
+    try:
+        tap("Sign in", exact=True)
+        ok = wait_for("No internet right now.", 40)
+        shot("account-offline")
+        check(ok, "Signing in with no internet says so")
+    finally:
+        adb("shell", "svc", "wifi", "enable", check=False)
+        adb("shell", "svc", "data", "enable", check=False)
+        time.sleep(4)
+    back()
+
+
+def deal_details():
+    """The deal fields shared with the website: fee lines, inventory tax, co-buyer, trade-in VIN, new types."""
+    home()
+    tap("Pending deals ")
+    tap("Dana Lopez")
+    time.sleep(1)
+    tap("Add co-buyer", exact=True)
+    time.sleep(1)
+    tap("Sam Lee")
+    time.sleep(1)
+    check(on("Co-buyer: Sam Lee"), "A co-buyer can be added to a deal")
+    tap("State and lender fees, line by line", exact=True)
+    time.sleep(1)
+    type_into("Registration fee", "78.25")
+    shot("deal-fee-lines")
+    tap("Use these", exact=True)
+    time.sleep(1)
+    check(field_value("Title and license") == "78.25", "Title and license shows the fee lines (got %r)" % field_value("Title and license"))
+    tap("More deal details", exact=True, scrolls=10)
+    time.sleep(1)
+    type_into("Inventory tax %", "0.2077")
+    type_into("Trade-in VIN", "5YJ3E1EA7KF317000")
+    shot("deal-more-details")
+    ok = open_doc("Retail installment contract")
+    shot("doc-contract-with-details")
+    check(ok, "The contract prints with the new details")
+    back()
+    home()
+    tap("Pending deals ")
+    tap("Dana Lopez")
+    time.sleep(1)
+    check(on("Co-buyer: Sam Lee"), "The co-buyer is still there")
+    check(seek("Inventory tax: ", 10) is not None, "The inventory tax is in the total")
+    scroll_top()
+    tap("BHPH (in-house)", exact=True)
+    time.sleep(1)
+    check(on("Wholesale"), "Deal types include wholesale")
+    back()
+    tap("Pending", exact=True)
+    time.sleep(1)
+    check(on("Sold, needs financing") and on("Dead deal"), "Stages include needs financing and dead deal")
+    shot("deal-stages")
+    back()
+    back()
+
+
+def leave_form():
+    """Leaving a form with something typed asks first."""
+    home()
+    tap("+ Customer", exact=True)
+    type_into("First name", "Nobody")
+    back()
+    ok = wait_for("Leave without saving?", 5)
+    shot("leave-without-saving")
+    check(ok, "Leaving a customer with something typed asks first")
+    tap("Keep editing", exact=True)
+    scroll_top()
+    check(field_value("First name") == "Nobody", "Keep editing keeps what was typed")
+    back()
+    tap("Leave", exact=True)
+    time.sleep(1)
+    check(on("+ Customer"), "Leave goes back without saving")
+    tap("+ Deal", exact=True)
+    time.sleep(1)
+    back()
+    check(on("+ Deal"), "An untouched form closes without asking")
+
+
 def dark_mode():
     adb("shell", "cmd", "uimode", "night", "yes", check=False)
     home()
@@ -747,7 +852,7 @@ def dark_mode():
 
 for name, fn in [("Empty dashboard", empty_dashboard), ("Add a car by VIN", add_car), ("Add a customer", add_customer),
                  ("Desk and save a deal", add_deal), ("Move deal to in transit", move_to_transit), ("Lists", lists),
-                 ("Scanners", scanner_opens), ("Scanner reading", scanner_reading), ("Settings", settings), ("Sample lot", sample_lot), ("Documents", documents), ("Inventory sort and layouts", inventory_views), ("New buyer on a deal", deal_new_buyer), ("Deal packs and Documents", packs), ("New forms", new_forms), ("Dark mode", dark_mode)]:
+                 ("Scanners", scanner_opens), ("Scanner reading", scanner_reading), ("Settings", settings), ("Sample lot", sample_lot), ("Documents", documents), ("Inventory sort and layouts", inventory_views), ("New buyer on a deal", deal_new_buyer), ("Deal packs and Documents", packs), ("New forms", new_forms), ("Website account", account), ("Deal details", deal_details), ("Leaving a form", leave_form), ("Dark mode", dark_mode)]:
     log("== " + name)
     step(name, fn)
     if crashed():

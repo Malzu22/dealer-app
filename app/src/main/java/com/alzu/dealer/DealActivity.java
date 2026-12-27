@@ -47,6 +47,7 @@ public class DealActivity extends Activity {
     private long originalVehicle;
     private Db.Customer cobuyer;
     private More extra, titleWork;
+    private LinearLayout coRow;
     private Unsaved unsaved;
     private EditText invTax, salesperson, backGross, tradeYear, tradeMake, tradeModel, tradeVin;
     /** The state fee lines and the lender's fee, by field name. */
@@ -133,6 +134,10 @@ public class DealActivity extends Activity {
         buyerActions.setOrientation(LinearLayout.HORIZONTAL);
         buyerActions.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 10));
         who.addView(buyerActions);
+        // On its own line, since a name can be long.
+        coRow = new LinearLayout(this);
+        coRow.setPadding(0, 0, 0, Ui.dp(this, 10));
+        who.addView(coRow);
         carTile = pickTile(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -495,8 +500,10 @@ public class DealActivity extends Activity {
                 }
             }), lp);
         }
+        coRow.removeAllViews();
+        coRow.setVisibility(customer == null ? View.GONE : View.VISIBLE);
         if (customer != null) {
-            buyerActions.addView(pill(cobuyer == null ? "Add co-buyer" : "Co-buyer: " + cobuyer.name(), R.drawable.ic_person, new View.OnClickListener() {
+            coRow.addView(pill(cobuyer == null ? "Add co-buyer" : "Co-buyer: " + cobuyer.name(), R.drawable.ic_person, new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     if (cobuyer == null) pickCobuyer();
@@ -513,7 +520,7 @@ public class DealActivity extends Activity {
                                 }
                             }).show();
                 }
-            }), lp);
+            }));
         }
         if (vehicle == null) {
             fillTile(carTile, Ui.iconCircle(this, R.drawable.ic_car, Ui.accent(this), 44), "Car", "Choose a car", "From your inventory", true);

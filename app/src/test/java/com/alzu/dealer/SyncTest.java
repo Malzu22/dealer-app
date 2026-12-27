@@ -62,7 +62,9 @@ public class SyncTest {
         final Cloud cloud;
         final TestPhotos photos = new TestPhotos();
         SyncEngine engine;
-        boolean offline, loseAnswer;
+        boolean offline, loseAnswer, full;
+        /** Runs once in the middle of the next send. */
+        Runnable during;
         int calls;
 
         Phone(String email) throws Exception {
@@ -78,6 +80,12 @@ public class SyncTest {
                 String send(String method, String url, String body, String type, String bearer) throws Raw {
                     calls++;
                     if (offline) throw new Raw(0, "no internet");
+                    if (full && url.endsWith(":commit")) throw new Raw(429, "{\"error\":{\"status\":\"RESOURCE_EXHAUSTED\"}}");
+                    if (during != null && url.endsWith(":commit")) {
+                        Runnable r = during;
+                        during = null;
+                        r.run();
+                    }
                     String r = super.send(method, url, body, type, bearer);
                     if (loseAnswer && url.endsWith(":commit")) {
                         loseAnswer = false;
@@ -432,6 +440,49 @@ public class SyncTest {
         // Pages of 3 in this test, so the seven just-written customers take a few calls. Real pages hold 300.
         assertTrue("calls: " + a.calls, a.calls <= 7);
         assertFalse(a.engine.changed && a.waiting() > 0);
+    }
+
+    @Test
+    public void typingWhileItSendsIsNotLost() throws Exception {
+        web("dealers/d1/vehicles/v1", new JSONObject().put("vin", "5YJ3E1EA7KF317000").put("price", 20000).put("notes", "old"));
+        final Phone a = new Phone("owner@test.example").join();
+        Db.Vehicle v = a.car("5YJ3E1EA7KF317000");
+        v.price = 19000;
+        a.db.save(v);
+        a.during = new Runnable() {
+            @Override
+            public void run() {
+                Db.Vehicle w = a.car("5YJ3E1EA7KF317000");
+                w.notes = "typed meanwhile";
+                a.db.save(w);
+            }
+        };
+        a.sync();
+        assertEquals("the second change still waits", 1, a.waiting());
+        assertEquals("typed meanwhile", a.car("5YJ3E1EA7KF317000").notes);
+        a.sync();
+        assertEquals(0, a.waiting());
+        JSONObject w = onWeb("vehicles/v1");
+        assertEquals(19000, w.getInt("price"));
+        assertEquals("typed meanwhile", w.getString("notes"));
+    }
+
+    @Test
+    public void theFreeDailyLimitKeepsChangesOnThePhone() throws Exception {
+        Phone a = new Phone("owner@test.example").join();
+        a.db.save(car("1HGCM82633A004352", "Honda", 9000));
+        a.full = true;
+        try {
+            a.sync();
+            fail("the limit was reached");
+        } catch (Cloud.Err e) {
+            assertEquals(Cloud.Err.BUSY, e.kind);
+            assertTrue(e.getMessage(), e.getMessage().contains("daily limit"));
+        }
+        assertEquals(1, a.waiting());
+        a.full = false;
+        a.sync();
+        onlyOne("vehicles");
     }
 
     // ---------- Deleting ----------

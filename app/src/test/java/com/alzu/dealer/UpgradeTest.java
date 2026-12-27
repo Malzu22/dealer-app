@@ -193,4 +193,83 @@ public class UpgradeTest {
         assertEquals("available", db.vehicle(v2.id).status);
         db.close();
     }
+
+    @Test
+    public void contractItemizationAddsUpToTheAmountFinanced() {
+        java.util.Random r = new java.util.Random(7);
+        for (int i = 0; i < 3000; i++) {
+            Db.Deal d = new Db.Deal();
+            d.type = "bhph";
+            d.price = r.nextInt(3000000) / 100.0;
+            d.docFee = r.nextInt(20000) / 100.0;
+            d.taxRate = 6.25;
+            d.titleFees = r.nextInt(20000) / 100.0;
+            for (String[] f : Finance.FEE_LINES) if (r.nextInt(3) == 0) d.set(f[0], r.nextInt(9000) / 100.0);
+            d.set("inv_tax_rate", 0.2077);
+            d.gap = r.nextInt(50000) / 100.0;
+            d.serviceContract = r.nextInt(90000) / 100.0;
+            d.otherFees = r.nextInt(9000) / 100.0;
+            d.tradeAllowance = r.nextInt(500000) / 100.0;
+            d.tradePayoff = r.nextInt(500000) / 100.0;
+            d.cashDown = r.nextInt(200000) / 100.0;
+            d.apr = 18;
+            d.term = 24;
+            Docs.Data x = new Docs.Data(d, null, null, new Prefs(c));
+            double line3 = d.price + x.r.salesTax + d.docFee - x.r.totalDown;
+            assertEquals(x.r.amountFinanced, line3 + Docs.otherCharges(x), 0.006);
+        }
+    }
+
+    @Test
+    public void officialTitleApplicationShowsTheCoBuyer() throws Exception {
+        Db.Customer a = new Db.Customer(), b = new Db.Customer();
+        a.first = "Ana";
+        a.last = "Lopez";
+        a.dlNumber = "P1234567";
+        a.set("county", "Bexar");
+        a.set("id_type", "passport");
+        b.first = "Ben";
+        b.last = "King";
+        Db.Deal d = new Db.Deal();
+        d.date = "2026-12-20";
+        d.price = 10000;
+        d.taxRate = 6.25;
+        d.tradeAllowance = 2000;
+        d.set("trade_year", 2012);
+        d.set("trade_make", "Kia");
+        d.set("trade_vin", "5YJ3E1EA7KF317000");
+        Docs.Data x = new Docs.Data(d, new Db.Vehicle(), a, new Prefs(c));
+        x.co = b;
+        java.util.Map<String, String> v = OfficialForms.values(x);
+        assertEquals("Ben King", v.get("cobuyer_name"));
+        assertEquals("12/20/2026", v.get("cobuyer_date"));
+        assertEquals("Bexar", v.get("buyer_county"));
+        assertEquals("2012   Kia   5YJ3E1EA7KF317000", v.get("trade_desc"));
+        assertEquals("500.00", v.get("sales_tax"));
+        java.util.Map<String, Boolean> w = OfficialForms.conditions(x, false);
+        assertTrue(w.get("passport") && w.get("individual") && w.get("trade"));
+        assertFalse(w.get("dl") || w.get("business"));
+        d.type = "wholesale";
+        assertEquals("", OfficialForms.values(x).get("sales_tax"));
+        assertFalse(OfficialForms.conditions(x, false).get("sale"));
+        // Every box named in the map is really on the bundled form.
+        JSONObject map = new JSONObject(new String(java.nio.file.Files.readAllBytes(new java.io.File(System.getProperty("repo", ".."), "app/src/main/assets/forms/map.json").toPath()), "UTF-8"));
+        java.util.Iterator<String> forms = map.keys();
+        while (forms.hasNext()) {
+            JSONObject spec = map.optJSONObject(forms.next());
+            if (spec == null) continue;
+            com.tom_roush.pdfbox.pdmodel.PDDocument pdf = com.tom_roush.pdfbox.pdmodel.PDDocument.load(
+                    new java.io.File(System.getProperty("repo", ".."), "app/src/main/assets/forms/" + spec.getString("file")));
+            for (String part : new String[]{"fields", "checks"}) {
+                JSONObject o = spec.optJSONObject(part);
+                if (o == null) continue;
+                java.util.Iterator<String> names = o.keys();
+                while (names.hasNext()) {
+                    String n = names.next();
+                    assertTrue(spec.getString("file") + ": " + n, pdf.getDocumentCatalog().getAcroForm().getField(n) != null);
+                }
+            }
+            pdf.close();
+        }
+    }
 }

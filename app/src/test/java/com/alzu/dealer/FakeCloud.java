@@ -1,17 +1,14 @@
 package com.alzu.dealer;
 
-import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpHandler;
-import com.sun.net.httpserver.HttpServer;
-
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
-import java.net.InetSocketAddress;
+import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URL;
 import java.nio.file.Files;
 import java.util.Base64;
@@ -27,7 +24,7 @@ final class FakeCloud {
     private static FakeCloud running;
 
     final int port;
-    final HttpServer auth;
+    final ServerSocket auth;
     /** email → {password, uid, name} */
     final Map<String, String[]> people = new HashMap<>();
     /** Accounts whose sign-in was ended. */
@@ -62,20 +59,26 @@ final class FakeCloud {
                 Thread.sleep(200);
             }
         }
-        auth = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        auth.createContext("/", new HttpHandler() {
+        auth = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
+        Thread t = new Thread(new Runnable() {
             @Override
-            public void handle(HttpExchange x) {
-                try {
-                    answer(x);
-                } catch (Exception e) {
-                    e.printStackTrace();
-                } finally {
-                    x.close();
+            public void run() {
+                while (true) {
+                    try {
+                        Socket one = auth.accept();
+                        try {
+                            answer(one);
+                        } finally {
+                            one.close();
+                        }
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
                 }
             }
         });
-        auth.start();
+        t.setDaemon(true);
+        t.start();
         rules(null);
     }
 
@@ -105,7 +108,7 @@ final class FakeCloud {
         c.project = PROJECT;
         c.apiKey = "test";
         c.dataBase = "http://127.0.0.1:" + port + "/v1";
-        c.authBase = c.tokenBase = "http://127.0.0.1:" + auth.getAddress().getPort() + "/v1";
+        c.authBase = c.tokenBase = "http://127.0.0.1:" + auth.getLocalPort() + "/v1";
         return c;
     }
 
@@ -119,13 +122,21 @@ final class FakeCloud {
         };
         c.project = PROJECT;
         c.dataBase = "http://127.0.0.1:" + port + "/v1";
-        c.tokenBase = "http://127.0.0.1:" + auth.getAddress().getPort() + "/v1";
+        c.tokenBase = "http://127.0.0.1:" + auth.getLocalPort() + "/v1";
         c.refreshToken = "admin";
         return c;
     }
 
-    private void answer(HttpExchange x) throws Exception {
-        String body = read(x.getRequestBody()), path = x.getRequestURI().getPath();
+    /** Just enough of a web server for the three sign-in calls. */
+    private void answer(Socket x) throws Exception {
+        InputStream in = x.getInputStream();
+        StringBuilder head = new StringBuilder();
+        int b0;
+        while (head.indexOf("\r\n\r\n") < 0 && (b0 = in.read()) >= 0) head.append((char) b0);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)content-length: *(\\d+)").matcher(head);
+        byte[] raw = new byte[m.find() ? Integer.parseInt(m.group(1)) : 0];
+        for (int got = 0, n; got < raw.length && (n = in.read(raw, got, raw.length - got)) > 0; ) got += n;
+        String body = new String(raw, "UTF-8"), path = head.toString().split(" ")[1].split("\\?")[0];
         if (path.endsWith(":signInWithPassword")) {
             JSONObject b = new JSONObject(body);
             String[] who = people.get(b.optString("email").toLowerCase(java.util.Locale.US));
@@ -161,10 +172,11 @@ final class FakeCloud {
         return e.encodeToString("{\"alg\":\"none\",\"typ\":\"JWT\"}".getBytes("UTF-8")) + "." + e.encodeToString(b.toString().getBytes("UTF-8")) + ".";
     }
 
-    private static void reply(HttpExchange x, int code, String s) throws Exception {
+    private static void reply(Socket x, int code, String s) throws Exception {
         byte[] b = s.getBytes("UTF-8");
-        x.sendResponseHeaders(code, b.length);
-        x.getResponseBody().write(b);
+        x.getOutputStream().write(("HTTP/1.1 " + code + " X\r\nContent-Type: application/json\r\nContent-Length: " + b.length + "\r\nConnection: close\r\n\r\n").getBytes("UTF-8"));
+        x.getOutputStream().write(b);
+        x.getOutputStream().flush();
     }
 
     static String read(InputStream in) throws Exception {

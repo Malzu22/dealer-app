@@ -1171,6 +1171,11 @@ final class Docs {
 
     // ---------- Retail installment contract (in-house / BHPH) ----------
 
+    /** Line 4 of the itemization. */
+    static double otherCharges(Data x) {
+        return Finance.r2(x.govFees() + x.r.inventoryTax + x.in.lenderFee + x.d.serviceContract + x.d.gap + x.d.otherFees + x.r.negativeEquity);
+    }
+
     static void contract(P p, Data x) {
         Finance.Result r = x.r;
         p.footer = x.p.dealerName() + "  ·  Deal #" + x.dealNo() + "  ·  Retail installment contract";
@@ -1233,7 +1238,7 @@ final class Docs {
         p.money("GAP waiver or contract", x.d.gap);
         p.money("Other charges", x.d.otherFees);
         if (r.negativeEquity > 0) p.money("Prior credit or lease balance (trade payoff above allowance)", r.negativeEquity);
-        p.moneyBold("4. Other charges, including amounts paid to others on your behalf", x.govFees() + r.inventoryTax + x.in.lenderFee + x.d.serviceContract + x.d.gap + x.d.otherFees + r.negativeEquity);
+        p.moneyBold("4. Other charges, including amounts paid to others on your behalf", otherCharges(x));
         p.moneyBold("5. Amount Financed (3 plus 4)", r.amountFinanced);
         p.gap(8);
 
