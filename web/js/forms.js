@@ -800,7 +800,7 @@ const CSS = `
 .pf-row{display:flex;margin-top:-1px}
 .pf-cell{border:1px solid #000;margin-left:-1px;padding:1.5pt 4pt;min-width:0}
 .pf-l{font-size:6.5pt;color:#333;text-transform:uppercase;letter-spacing:.02em}
-.pf-v{font-size:10pt;min-height:13pt;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pf-v{font-size:10pt;min-height:13pt;overflow-wrap:anywhere;line-height:1.15}
 .pf-bar{background:#000;color:#fff;font-weight:700;font-size:9pt;padding:2pt 5pt;margin:7pt 0 3pt}
 .pf-check{display:flex;gap:6pt;margin:3pt 0;align-items:flex-start}
 .pf-box{flex:none;width:10pt;height:10pt;border:1px solid #000;font-size:8pt;line-height:10pt;text-align:center;margin-top:1pt}

@@ -62,6 +62,8 @@ jobs:
         with: { node-version: 22 }
       - name: Firestore emulator for the sharing tests
         run: curl -sSfL -o /tmp/fs.jar https://storage.googleapis.com/firebase-preview-drop/emulator/cloud-firestore-emulator-v1.19.8.jar
+      - name: Android jars for the unit tests (large; waits when the download site says it is busy)
+        run: for i in 1 2 3 4; do gradle :app:copyRobolectricAndroid --no-daemon -q && exit 0; sleep $((i * 90)); done; exit 1
       - name: Unit and sharing tests
         shell: bash
         run: gradle :app:testReleaseUnitTest -Pemu=/tmp/fs.jar --no-daemon --info 2>&1 | grep -vE '^(Caching|Build cache|Resolve|Task .* is not up|Watching|Selected|file or dir|Custom actions|:app)' | tail -c 400000; exit ${PIPESTATUS[0]}

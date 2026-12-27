@@ -1806,25 +1806,40 @@ final class Docs {
 
         /** A row of labeled boxes, like a printed form. */
         void boxes(String[] labels, String[] values, float[] fractions) {
-            need(30);
-            float x = L;
             Paint lab = font(6.5f, false);
             Paint val = font(10, false);
+            // A long value wraps and the row grows: nothing on a contract or a notice may be cut off.
+            List<List<String>> text = new ArrayList<>();
+            int most = 1;
+            for (int i = 0; i < labels.length; i++) {
+                text.add(wrap(values[i] == null ? "" : values[i], val, fractions[i] * CW - 7));
+                most = Math.max(most, text.get(i).size());
+            }
+            float h = 28 + 11.5f * (most - 1), x = L;
+            need(h + 2);
             for (int i = 0; i < labels.length; i++) {
                 float w = fractions[i] * CW;
-                cv.drawRect(x, y, x + w, y + 28, stroke);
+                cv.drawRect(x, y, x + w, y + h, stroke);
                 cv.drawText(labels[i], x + 3, y + 8, lab);
-                String v = values[i] == null ? "" : values[i];
-                cv.drawText(fit(v, val, w - 6), x + 4, y + 22, val);
+                for (int k = 0; k < text.get(i).size(); k++) cv.drawText(text.get(i).get(k), x + 4, y + 22 + 11.5f * k, val);
                 x += w;
             }
-            y += 28;
+            y += h;
         }
 
-        private static String fit(String s, Paint p, float w) {
-            if (p.measureText(s) <= w) return s;
-            int n = p.breakText(s, true, w - p.measureText("…"), null);
-            return s.substring(0, Math.max(0, n)) + "…";
+        static List<String> wrap(String s, Paint p, float w) {
+            List<String> out = new ArrayList<>();
+            String rest = s.trim();
+            while (p.measureText(rest) > w) {
+                int n = Math.max(1, p.breakText(rest, true, w, null));
+                if (n >= rest.length()) break;
+                int space = rest.lastIndexOf(' ', n);
+                if (space > 0) n = space;
+                out.add(rest.substring(0, n).trim());
+                rest = rest.substring(n).trim();
+            }
+            out.add(rest);
+            return out;
         }
 
         /** Truth in Lending box: five cells with heading, meaning and amount. */
@@ -1862,16 +1877,18 @@ final class Docs {
 
         /** A label on the left and a value on the right, over a dotted line. */
         void line(String label, String value, boolean bold) {
-            need(15);
             Paint l = font(9.5f, bold);
+            List<String> lines = wrap(label, l, CW - 120);
+            float h = 15 + 11.5f * (lines.size() - 1);
+            need(h);
             Paint a = font(9.5f, bold);
             a.setTextAlign(Paint.Align.RIGHT);
-            cv.drawText(fit(label, l, CW - 120), L + 4, y + 11, l);
+            for (int k = 0; k < lines.size(); k++) cv.drawText(lines.get(k), L + 4, y + 11 + 11.5f * k, l);
             cv.drawText(value, R - 4, y + 11, a);
             Paint dots = new Paint(stroke);
             dots.setColor(0xFFBBBBBB);
-            cv.drawLine(L, y + 14.5f, R, y + 14.5f, dots);
-            y += 15;
+            cv.drawLine(L, y + h - 0.5f, R, y + h - 0.5f, dots);
+            y += h;
         }
 
         void kv(String label, String value) {
