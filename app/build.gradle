@@ -2,9 +2,9 @@ plugins {
     id "com.android.application"
 }
 
-configurations { robolectricAndroid }
+configurations { robolectricAndroid; robolectricAndroid15 }
 tasks.register("copyRobolectricAndroid", Copy) {
-    from configurations.robolectricAndroid
+    from configurations.robolectricAndroid, configurations.robolectricAndroid15
     into layout.buildDirectory.dir("robolectric")
 }
 
@@ -93,5 +93,8 @@ dependencies {
     testImplementation "junit:junit:4.13.2"
     testImplementation "org.json:json:20231013"
     testImplementation "org.robolectric:robolectric:4.14.1"
+    // 14 runs the tests; Robolectric also opens its newest one (15) to compile against. Kept in two lists because
+    // Gradle would keep only the newer of two versions of the same dependency.
     robolectricAndroid("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7") { transitive = false }
+    robolectricAndroid15("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7") { transitive = false }
 }

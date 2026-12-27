@@ -60,7 +60,8 @@ jobs:
       - name: Firestore emulator for the sharing tests
         run: curl -sSfL -o /tmp/fs.jar https://storage.googleapis.com/firebase-preview-drop/emulator/cloud-firestore-emulator-v1.19.8.jar
       - name: Unit and sharing tests
-        run: gradle :app:testReleaseUnitTest -Pemu=/tmp/fs.jar --no-daemon
+        shell: bash
+        run: gradle :app:testReleaseUnitTest -Pemu=/tmp/fs.jar --no-daemon --info 2>&1 | grep -vE '^(Caching|Build cache|Resolve|Task .* is not up|Watching|Selected|file or dir|Custom actions|:app)' | tail -c 400000; exit ${PIPESTATUS[0]}
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: phone-unit-report, path: app/build/reports/tests, if-no-files-found: ignore }
