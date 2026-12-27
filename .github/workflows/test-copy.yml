@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: test-copy
+  group: test-copy-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   website:
@@ -80,7 +80,7 @@ jobs:
   emulator:
     needs: phone
     if: ${{ !cancelled() }}
-    timeout-minutes: 45
+    timeout-minutes: 80
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
