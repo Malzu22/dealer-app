@@ -1,0 +1,92 @@
+name: Test copy (never publishes)
+# Runs only on the test-copy branch. It reads the code and uploads results as artifacts; it can't
+# change main, the live website (gh-pages) or the "latest" phone release.
+on:
+  push:
+    branches: [test-copy]
+permissions:
+  contents: read
+concurrency:
+  group: test-copy
+  cancel-in-progress: true
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - name: Install test tools
+        run: cd tools/webtest && npm i --no-audit --no-fund && npx playwright install --with-deps chromium
+      - name: Logic and click-through (no browser)
+        run: cd tools/webtest && npm test
+      - name: Assistant connector
+        if: always()
+        run: cd functions && npm ci --no-audit --no-fund && npm test
+      - name: Database access rules
+        if: always()
+        run: cd tools/webtest && npm run rules
+      - name: Real Firebase library on local emulators
+        if: always()
+        run: cd tools/webtest && export PATH="$PWD/node_modules/.bin:$PATH" && npm run emulator
+      - name: Real browser click-through
+        if: always()
+        run: cd tools/webtest && npm run browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: website-results, path: "tools/webtest/shots", if-no-files-found: ignore }
+  phone:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.9" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Firestore emulator for the sharing tests
+        run: curl -sSfL -o /tmp/fs.jar https://storage.googleapis.com/firebase-preview-drop/emulator/cloud-firestore-emulator-v1.19.8.jar
+      - name: Unit and sharing tests
+        run: gradle :app:testReleaseUnitTest -Pemu=/tmp/fs.jar --no-daemon
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: phone-unit-report, path: app/build/reports/tests, if-no-files-found: ignore }
+      - name: Build
+        if: always()
+        run: gradle :app:assembleRelease :app:assembleReleaseAndroidTest --no-daemon
+      - run: cp app/build/outputs/apk/release/app-release.apk DealerDesk.apk && cp app/build/outputs/apk/androidTest/release/app-release-androidTest.apk DealerDesk-test.apk
+        if: always()
+      - uses: actions/upload-artifact@v4
+        with: { name: DealerDesk-apk-test, path: "DealerDesk*.apk" }
+  emulator:
+    needs: phone
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: DealerDesk-apk-test }
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the app on an Android 14 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated
+          script: python3 tools/ui_test.py DealerDesk.apk test-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: phone-emulator-results, path: test-results, if-no-files-found: ignore }
