@@ -1,14 +1,24 @@
 rules_version = '2';
 // Dealer Desk: every dealership is its own account. People see only the dealerships
 // they are members of. The assistant connector uses the server key and checks its own rules.
+// Tested by tools/webtest/rules.test.mjs against the Firestore emulator.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function member(d) { return signedIn() && exists(/databases/$(database)/documents/dealers/$(d)/members/$(request.auth.uid)); }
-    function role(d) { return get(/databases/$(database)/documents/dealers/$(d)/members/$(request.auth.uid)).data.role; }
+    function memberPath(d) { return /databases/$(database)/documents/dealers/$(d)/members/$(request.auth.uid); }
+    function member(d) { return signedIn() && exists(memberPath(d)); }
+    function role(d) { return get(memberPath(d)).data.role; }
     function manager(d) { return member(d) && role(d) in ['owner', 'manager']; }
     function owner(d) { return member(d) && role(d) == 'owner'; }
+    // An email only counts once its owner has confirmed it (Google sign-in is always confirmed).
     function myEmail() { return request.auth.token.email.lower(); }
+    function mine(email) { return signedIn() && request.auth.token.email_verified == true && email == myEmail(); }
+
+    // Every save carries the server's own time, so the website and the phone app can tell what changed.
+    function stamped() { return request.resource.data.rev == request.time; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    // Deleting only marks a record; managers do that and bring records back.
+    function deleteOk(d) { return !changed().hasAny(['deleted', 'deleted_by']) || manager(d); }
 
     // A user sees their own memberships across dealerships.
     match /{path=**}/members/{uid} {
@@ -22,24 +32,78 @@ service cloud.firestore {
       allow delete: if false;
 
       match /members/{uid} {
+        function own() {
+          return uid == request.auth.uid && request.resource.data.uid == request.auth.uid && request.resource.data.dealerId == d;
+        }
+        function invite() { return get(/databases/$(database)/documents/invites/$(myEmail())).data; }
         allow read: if member(d);
-        // Founder adds themself as owner right after creating the dealership.
-        allow create: if signedIn() && uid == request.auth.uid && (
-          (get(/databases/$(database)/documents/dealers/$(d)).data.ownerUid == request.auth.uid && request.resource.data.role == 'owner')
-          || (exists(/databases/$(database)/documents/invites/$(myEmail()))
-              && get(/databases/$(database)/documents/invites/$(myEmail())).data.dealerId == d
-              && request.resource.data.role == get(/databases/$(database)/documents/invites/$(myEmail())).data.role));
-        allow update, delete: if owner(d) && uid != request.auth.uid;
+        // The founder adds themself as owner right after creating the dealership; others join with an invite.
+        allow create: if signedIn() && own() && (
+          (request.resource.data.role == 'owner' && get(/databases/$(database)/documents/dealers/$(d)).data.ownerUid == request.auth.uid)
+          || (request.auth.token.email_verified == true
+              && exists(/databases/$(database)/documents/invites/$(myEmail()))
+              && invite().dealerId == d && request.resource.data.role == invite().role));
+        // Owners change roles and remove people, never their own entry.
+        allow update: if owner(d) && uid != request.auth.uid && changed().hasOnly(['role'])
+          && request.resource.data.role in ['owner', 'manager', 'sales'];
+        allow delete: if owner(d) && uid != request.auth.uid;
       }
 
-      // Inventory, CRM, deals and car photos: everyone at the dealership can work them.
-      match /{col}/{id} {
-        allow read: if member(d) && col in ['vehicles', 'customers', 'deals', 'notes', 'approvals', 'activity', 'photos'];
-        allow write: if member(d) && col in ['vehicles', 'customers', 'deals', 'notes', 'photos'];
-        allow create: if member(d) && col == 'activity';
-        allow update: if manager(d) && col == 'approvals';
+      match /vehicles/{id} {
+        allow read: if member(d);
+        allow create: if member(d) && stamped();
+        // Sales staff can't change what a car cost.
+        allow update: if member(d) && stamped() && deleteOk(d)
+          && (!changed().hasAny(['cost', 'recon', 'pack', 'write_down']) || manager(d));
+        allow delete: if manager(d);
       }
-
+      match /customers/{id} {
+        allow read: if member(d);
+        allow create: if member(d) && stamped();
+        allow update: if member(d) && stamped() && deleteOk(d);
+        allow delete: if manager(d);
+      }
+      match /deals/{id} {
+        allow read: if member(d);
+        allow create: if member(d) && stamped();
+        // Once a deal is sold, sales staff can only follow its title.
+        allow update: if member(d) && stamped() && deleteOk(d)
+          && (resource.data.get('stage', '') != 'sold' || manager(d)
+              || changed().hasOnly(['title_work', 'title_number', 'title_state', 'title_due', 'title_done', 'notes', 'updated', 'updated_by', 'rev']));
+        allow delete: if manager(d);
+      }
+      match /notes/{id} {
+        allow read: if member(d);
+        allow create: if member(d) && stamped();
+        allow update: if member(d) && stamped() && deleteOk(d);
+        allow delete: if manager(d);
+      }
+      // Money taken from customers: anyone can take a payment, only managers correct one.
+      match /payments/{id} {
+        allow read: if member(d);
+        allow create: if member(d) && stamped();
+        allow update: if manager(d) && stamped();
+        allow delete: if manager(d);
+      }
+      // Closed tax months, quarters and years.
+      match /taxperiods/{id} {
+        allow read: if member(d);
+        allow write: if manager(d);
+      }
+      match /photos/{id} {
+        allow read, create, delete: if member(d);
+        allow update: if false;
+      }
+      // Assistants (server) ask; managers answer, and can't rewrite what was asked.
+      match /approvals/{id} {
+        allow read: if member(d);
+        allow update: if manager(d) && changed().hasOnly(['status', 'decidedBy', 'decided']);
+      }
+      // The log: add-only, and each entry carries the real person's id.
+      match /activity/{id} {
+        allow read: if member(d);
+        allow create: if member(d) && request.resource.data.uid == request.auth.uid && request.resource.data.kind == 'person';
+      }
       // Assistant list (names only; keys are stored hashed in /assistantKeys).
       match /assistants/{id} {
         allow read: if member(d);
@@ -50,39 +114,52 @@ service cloud.firestore {
     match /assistantKeys/{hash} {
       allow read: if signedIn() && resource.data.dealerId is string && manager(resource.data.dealerId);
       allow create: if signedIn() && manager(request.resource.data.dealerId);
-      allow update, delete: if signedIn() && manager(resource.data.dealerId) && request.resource.data.dealerId == resource.data.dealerId;
+      allow update: if signedIn() && manager(resource.data.dealerId) && request.resource.data.dealerId == resource.data.dealerId;
+      allow delete: if signedIn() && manager(resource.data.dealerId);
     }
 
     match /invites/{email} {
-      allow read: if signedIn() && (email == myEmail() || manager(resource.data.dealerId));
-      allow create, update: if signedIn() && manager(request.resource.data.dealerId) && email == email.lower();
-      allow delete: if signedIn() && (email == myEmail() || manager(resource.data.dealerId));
+      function inviteOk() {
+        let n = request.resource.data;
+        return email == email.lower() && n.role in ['owner', 'manager', 'sales']
+          && (n.role != 'owner' || owner(n.dealerId)) && manager(n.dealerId)
+          && n.at is int && n.at <= request.time.toMillis() + 300000;
+      }
+      allow read: if mine(email) || (signedIn() && manager(resource.data.dealerId));
+      allow create: if signedIn() && inviteOk();
+      // Another dealership's invite can't be replaced until it is 14 days old.
+      allow update: if signedIn() && inviteOk() && (request.resource.data.dealerId == resource.data.dealerId
+        || resource.data.at < request.time.toMillis() - 1209600000);
+      allow delete: if mine(email) || (signedIn() && manager(resource.data.dealerId));
     }
 
-    // Public dealer websites: anyone can read; only that dealership can change.
+    // Public dealer websites: anyone can read a site that's on; only that dealership can change it.
     match /sites/{slug} {
+      function site() { return get(/databases/$(database)/documents/sites/$(slug)).data; }
+      function text(k, n) { return !(k in request.resource.data) || (request.resource.data[k] is string && request.resource.data[k].size() <= n); }
       allow read: if true;
       allow create: if signedIn() && manager(request.resource.data.dealerId) && slug.matches('^[a-z0-9-]{3,40}$');
       allow update: if signedIn() && manager(resource.data.dealerId) && request.resource.data.dealerId == resource.data.dealerId;
       allow delete: if signedIn() && manager(resource.data.dealerId);
 
       match /cars/{id} {
-        allow read: if true;
-        allow write: if signedIn() && member(get(/databases/$(database)/documents/sites/$(slug)).data.dealerId);
+        allow read: if site().enabled == true || member(site().dealerId);
+        allow write: if member(site().dealerId);
       }
       // Public copies of car photos (each one shrunk to fit a single document).
       match /photos/{id} {
-        allow read: if true;
-        allow write: if signedIn() && member(get(/databases/$(database)/documents/sites/$(slug)).data.dealerId);
+        allow read: if site().enabled == true || member(site().dealerId);
+        allow write: if member(site().dealerId);
       }
       // Website visitors can send a lead; only the dealership can read them.
       match /leads/{id} {
-        allow create: if get(/databases/$(database)/documents/sites/$(slug)).data.enabled == true
+        allow create: if site().enabled == true
           && request.resource.data.keys().hasOnly(['name', 'phone', 'email', 'message', 'car', 'carId', 'at'])
           && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() < 100
-          && (!('message' in request.resource.data) || request.resource.data.message.size() < 2000)
-          && request.resource.data.at is int;
-        allow read, update, delete: if signedIn() && member(get(/databases/$(database)/documents/sites/$(slug)).data.dealerId);
+          && text('phone', 40) && text('email', 200) && text('message', 2000) && text('car', 200) && text('carId', 200)
+          && request.resource.data.at is int && request.resource.data.at > request.time.toMillis() - 86400000
+          && request.resource.data.at < request.time.toMillis() + 86400000;
+        allow read, update, delete: if member(site().dealerId);
       }
     }
   }

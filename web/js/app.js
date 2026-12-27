@@ -6,6 +6,9 @@ const siteUrl = slug => new URL('site.html?s=' + encodeURIComponent(slug), locat
 const connectorUrl = key => `https://us-central1-${FBCONFIG.projectId}.cloudfunctions.net/mcp/${key}`;
 import * as L from './logic.js';
 import * as FM from './forms.js';
+import * as R from './records.js';
+import { createStore, explain, settle, signOutClean, clearLocal } from './store.js';
+import * as DC from './datacare.js';
 
 // ---------- tiny helpers ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -15,11 +18,11 @@ const money = n => (Number(n) || 0).toLocaleString('en-US', { style: 'currency',
 const money0 = n => (Number(n) || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 const opts = (map, cur) => Object.entries(map).map(([k, v]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(v)}</option>`).join('');
 const pill = (map, k) => k ? `<span class="pill ${esc(k)}">${esc(map[k] || k)}</span>` : '';
-function toast(msg) {
+function toast(msg, ms = 0) {
   $$('.toast').forEach(x => x.remove());
   const t = document.createElement('div');
   t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg; document.body.append(t);
-  setTimeout(() => t.remove(), 2600);
+  setTimeout(() => t.remove(), ms || Math.max(2600, String(msg).length * 60));
 }
 function field(name, label, value = '', { type = 'text', wide = false, options = null, attrs = '' } = {}) {
   const v = value ?? '';
@@ -38,13 +41,35 @@ function modal(html, mount) {
   const back = document.createElement('div');
   back.className = 'modal-back';
   back.innerHTML = `<div class="modal">${html}</div>`;
-  const close = () => back.remove();
-  back.addEventListener('mousedown', e => { if (e.target === back) close(); });
+  const close = () => { back.remove(); document.removeEventListener('keydown', onKey); };
+  // Typing that hasn't been saved: ask before throwing it away.
+  const leave = () => {
+    if (back.dataset.dirty && !confirm('You have changes that aren\'t saved. Close without saving them?')) return false;
+    close(); return true;
+  };
+  const onKey = e => { if (e.key === 'Escape' && $$('.modal-back').at(-1) === back) { e.preventDefault(); leave(); } };
+  document.addEventListener('keydown', onKey);
+  const typed = e => { if (e.target.closest('#vf, #cf, #df, #pkf')) back.dataset.dirty = '1'; };
+  back.addEventListener('input', typed); back.addEventListener('change', typed);
+  back.addEventListener('mousedown', e => { if (e.target === back) leave(); });
   document.body.append(back);
-  $$('[data-close]', back).forEach(b => b.onclick = close);
-  mount?.(back, close);
+  $$('[data-close]', back).forEach(b => b.onclick = leave);
+  mount?.(back, close, leave);
   return close;
 }
+/** Runs a button's work once at a time: no double saves, and errors are shown instead of swallowed. */
+function busy(btn, fn, what = 'save') {
+  if (!btn) return;
+  btn.onclick = async e => {
+    if (btn.dataset.busy) return;
+    btn.dataset.busy = '1'; btn.disabled = true;
+    try { await fn(e); } catch (x) { console.error(x); toast(`Couldn't ${what}: ${explain(x)}.`, 8000); }
+    delete btn.dataset.busy; btn.disabled = false;
+  };
+}
+const ask = m => confirm(m);
+/** Shows warnings one time and lets the person go on or go back. */
+const okWith = list => !list.length || ask(list.join('\n') + '\n\nSave anyway?');
 function newKey() {
   const b = crypto.getRandomValues(new Uint8Array(24));
   return 'dd_' + [...b].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -94,26 +119,56 @@ function niceDate(iso) {
 const slugify = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 
 // ---------- state ----------
-const S = { user: null, memberships: [], dealer: null, role: null, data: { vehicles: [], customers: [], deals: [], approvals: [], leads: [] }, unsub: [] };
+const S = { user: null, memberships: [], dealer: null, role: null, data: { vehicles: [], customers: [], deals: [], approvals: [], leads: [] },
+  all: { vehicles: [], customers: [], deals: [] }, unsub: [], notices: {} };
 const root = $('#app');
 const dref = (...p) => F.doc(db, 'dealers', S.dealer.id, ...p);
 const dcol = name => F.collection(db, 'dealers', S.dealer.id, name);
 const addon = k => S.dealer?.addons?.[k] !== false && !!S.dealer?.addons?.[k];
 const isManager = () => ['owner', 'manager'].includes(S.role);
 const me = () => S.user.displayName || S.user.email;
-const logActivity = (tool, detail) => F.addDoc(dcol('activity'), { at: Date.now(), who: me(), kind: 'person', tool, detail: String(detail).slice(0, 500) }).catch(() => {});
+const logActivity = (tool, detail) => F.addDoc(dcol('activity'), { at: Date.now(), who: me(), uid: S.user.uid, kind: 'person', tool, detail: String(detail).slice(0, 500) }).catch(() => {});
+// S.all has every record, deleted ones included; S.data has only the live ones.
+const store = createStore({ S, me, dref, dcol, toast, ask, logActivity, onVehicle: (id, v) => publishSoon(id, v) });
+const byId = store.byId;
+const care = () => ({ S, dref, dcol, store, toast, ask, modal, logActivity, uploadPhoto });
+/** A message that stays at the top of every page until it's cleared. */
+function notice(key, text) {
+  if ((S.notices[key] || '') === (text || '')) return;
+  if (text) S.notices[key] = text; else delete S.notices[key];
+  drawNotices();
+}
+function drawNotices() {
+  const el = $('#notices'); if (!el) return;
+  el.innerHTML = Object.values(S.notices).map(t => `<div class="card warn-text" role="alert">${esc(t)}</div>`).join('');
+}
+const OFFLINE = 'You\'re offline. Keep working: changes are saved on this device and sync when you\'re back online. Don\'t clear this browser until then.';
+window.addEventListener('offline', () => notice('net', OFFLINE));
+window.addEventListener('online', () => { notice('net', ''); publishWaiting(); });
+if (navigator.onLine === false) S.notices.net = OFFLINE;
+window.addEventListener('beforeunload', e => { if ($('.modal-back[data-dirty]') || S.formDirty) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('unhandledrejection', e => { console.error(e.reason); if (S.dealer) toast('Something didn\'t work: ' + explain(e.reason) + '.', 7000); });
+async function leaveApp(opts) {
+  try { if (await signOutClean(ask, opts)) location.reload(); } catch (e) { toast('Couldn\'t sign out: ' + explain(e)); }
+}
 
 // ---------- sign in ----------
 F.onAuthStateChanged(auth, async user => {
   S.unsub.forEach(u => u()); S.unsub = [];
   S.user = user;
-  if (!user) return signInView();
-  await loadMemberships();
+  if (!user) { S.dealer = null; DC.watchIdle(0); $$('.modal-back').forEach(m => m.remove()); return signInView(); }
+  try { await loadMemberships(); } catch (e) { return troubleView(e); }
   if (!S.memberships.length) return startView();
   const saved = localStorage.getItem('dd.dealer');
   const pick = S.memberships.find(m => m.dealerId === saved) || S.memberships[0];
   await openDealer(pick.dealerId);
 });
+
+function troubleView(e) {
+  root.innerHTML = gate(`<div class="auth"><h2>Couldn't open Dealer Desk</h2><p>${esc(explain(e))}.</p>
+    <div class="actions"><button class="btn left" id="out">Sign out</button><button class="btn primary" id="again">Try again</button></div></div>`);
+  $('#again').onclick = () => location.reload(); $('#out').onclick = () => leaveApp();
+}
 
 /** Sign-in and setup screens: the lot on the left, the form on the right. */
 function gate(formHtml, wide = false) {
@@ -149,41 +204,48 @@ function signInView(mode = 'in') {
         : 'Already have a login? <a href="#" id="swap">Sign in</a>'}</div>
     </div></div>`);
   const err = m => $('#err').textContent = m;
-  $('#google').onclick = () => F.signInWithPopup(auth, new F.GoogleAuthProvider()).catch(e => err(e.message));
+  const why = sessionStorage.getItem('dd.why'); if (why) { err(why); sessionStorage.removeItem('dd.why'); }
+  $('#google').onclick = () => F.signInWithPopup(auth, new F.GoogleAuthProvider()).catch(e => err(explain(e)));
   $('#swap').onclick = e => { e.preventDefault(); signInView(mode === 'in' ? 'up' : 'in'); };
   $('#reset')?.addEventListener('click', e => {
     e.preventDefault();
-    F.sendPasswordResetEmail(auth, $('#email').value).then(() => err('Reset email sent.')).catch(x => err(x.message));
+    F.sendPasswordResetEmail(auth, $('#email').value).then(() => err('Reset email sent.')).catch(x => err(explain(x)));
   });
   $('#go').onclick = async () => {
     try {
       if (mode === 'in') await F.signInWithEmailAndPassword(auth, $('#email').value, $('#pw').value);
       else {
+        if ($('#pw').value.length < 8) return err('Use a password with at least 8 characters.');
+        const nm = $('#name').value.trim();
         const c = await F.createUserWithEmailAndPassword(auth, $('#email').value, $('#pw').value);
-        if ($('#name').value) await F.updateProfile(c.user, { displayName: $('#name').value });
+        F.sendEmailVerification(c.user).catch(() => {});
+        if (nm) await F.updateProfile(c.user, { displayName: nm });
       }
-    } catch (e) { err(e.message.replace('Firebase: ', '')); }
+    } catch (e) { err(explain(e)); }
   };
 }
 
 async function loadMemberships() {
   const s = await F.getDocs(F.query(F.collectionGroup(db, 'members'), F.where('uid', '==', S.user.uid)));
+  if (!s.docs.length && s.metadata?.fromCache) throw { code: 'unavailable' }; // offline with nothing saved here yet
   S.memberships = s.docs.map(d => d.data());
 }
 
 async function myInvite() {
-  if (!S.user.email) return null;
+  if (!S.user.email || !S.user.emailVerified) return null;
   const s = await F.getDoc(F.doc(db, 'invites', S.user.email.toLowerCase())).catch(() => null);
   return s?.exists() ? s.data() : null;
 }
 
 async function startView() {
+  S.starting = true; // live data must not redraw over this screen
   const inv = await myInvite();
   root.innerHTML = gate(`<div class="auth">
     <h2>Welcome${S.user.displayName ? ', ' + esc(S.user.displayName.split(' ')[0]) : ''}</h2>
+    ${S.memberships.length ? `<p><a href="#" id="backto">Back to ${esc(S.memberships[0].dealerName || 'your dealership')}</a></p>` : ''}
     ${inv ? `<div class="card" style="margin:14px 0 18px"><b>${esc(inv.dealerName)}</b> invited you to join as ${esc(inv.role)}.
       <div class="actions" style="margin-top:12px"><button class="btn primary" id="join">Join ${esc(inv.dealerName)}</button></div></div>
-      <p>Or start your own dealership:</p>` : '<p>Set up your dealership. You\'ll be its owner and can invite your team next.</p>'}
+      <p>Or start your own dealership:</p>` : DC.verifyNote(S.user) + '<p>Set up your dealership. You\'ll be its owner and can invite your team next.</p>'}
     <form class="form" id="f" style="grid-template-columns:1fr 1fr">
       ${field('name', 'Dealership name', '', { wide: true, attrs: 'required' })}
       ${field('phone', 'Phone')}${field('city', 'City')}${field('state', 'State', 'TX')}${field('zip', 'ZIP')}
@@ -192,7 +254,9 @@ async function startView() {
     <div class="err" id="err"></div>
     <div class="actions"><button class="btn left" id="out">Sign out</button><button class="btn primary" id="make">Create dealership</button></div>
   </div>`, true);
-  $('#out').onclick = () => F.signOut(auth);
+  $('#out').onclick = () => leaveApp();
+  DC.bindVerify(root, () => { S.user = auth.currentUser || S.user; startView(); });
+  $('#backto')?.addEventListener('click', e => { e.preventDefault(); openDealer(S.dealer?.id || S.memberships[0].dealerId); });
   $('#join')?.addEventListener('click', async () => {
     try {
       await F.setDoc(F.doc(db, 'dealers', inv.dealerId, 'members', S.user.uid), {
@@ -200,16 +264,16 @@ async function startView() {
         dealerId: inv.dealerId, dealerName: inv.dealerName, joined: Date.now() });
       await F.deleteDoc(F.doc(db, 'invites', S.user.email.toLowerCase()));
       await loadMemberships(); await openDealer(inv.dealerId);
-    } catch (e) { $('#err').textContent = e.message; }
+    } catch (e) { $('#err').textContent = 'Couldn\'t join: ' + explain(e) + '.'; }
   });
-  $('#make').onclick = async () => {
+  busy($('#make'), async () => {
     const v = readForm($('#f'));
     if (!v.name.trim()) return $('#err').textContent = 'Give the dealership a name.';
     try {
       const id = await createDealer(v);
       await loadMemberships(); await openDealer(id);
-    } catch (e) { $('#err').textContent = e.message; }
-  };
+    } catch (e) { $('#err').textContent = 'Couldn\'t create it: ' + explain(e) + '.'; }
+  });
 }
 
 async function createDealer(v) {
@@ -227,22 +291,49 @@ async function createDealer(v) {
 
 // ---------- open a dealership and keep its data live ----------
 async function openDealer(id) {
+  S.starting = false;
   S.unsub.forEach(u => u()); S.unsub = [];
   localStorage.setItem('dd.dealer', id);
   const m = S.memberships.find(x => x.dealerId === id);
   S.role = m?.role || 'sales';
-  const first = new Promise(res => {
-    S.unsub.push(F.onSnapshot(F.doc(db, 'dealers', id), s => { S.dealer = { id: s.id, ...s.data() }; res(); render(); }));
+  S.all = { vehicles: [], customers: [], deals: [] }; S.data = { ...S.data, vehicles: [], customers: [], deals: [], approvals: [], leads: [] };
+  for (const k of Object.keys(S.notices)) if (k !== 'net') delete S.notices[k];
+  const trouble = what => e => {
+    console.error(what, e);
+    notice('load', `Couldn't load ${what}: ${explain(e)}. What you see may be incomplete; reload the page to try again.`);
+  };
+  const first = new Promise((res, rej) => {
+    S.unsub.push(F.onSnapshot(F.doc(db, 'dealers', id), s => { if (!s.exists()) return; S.dealer = { id: s.id, ...s.data() }; DC.watchIdle(S.dealer.idleMinutes, () => leaveApp({ idle: true })); res(); render(); },
+      e => { rej(e); if (S.dealer?.id === id) (/permission-denied/.test(e.code || '') ? lostAccess(id) : trouble('your dealership')(e)); }));
   });
-  await first;
+  try { await first; } catch (e) { return /permission-denied/.test(e.code || '') ? lostAccess(id) : troubleView(e); }
+  // Your own membership: a role change shows right away, and being removed closes the dealership.
+  S.unsub.push(F.onSnapshot(F.doc(db, 'dealers', id, 'members', S.user.uid), s => {
+    if (!s.exists()) { if (!s.metadata?.fromCache) lostAccess(id); return; }
+    if (s.data().role !== S.role) { S.role = s.data().role; render(); }
+  }, e => (/permission-denied/.test(e.code || '') ? lostAccess(id) : trouble('your access')(e))));
   for (const name of ['vehicles', 'customers', 'deals']) {
-    S.unsub.push(F.onSnapshot(dcol(name), s => { S.data[name] = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }));
+    S.unsub.push(F.onSnapshot(dcol(name), s => { S.all[name] = s.docs.map(d => ({ ...d.data(), id: d.id })); store.refresh(); render(); }, trouble(name === 'vehicles' ? 'your cars' : 'your ' + name)));
   }
   S.unsub.push(F.onSnapshot(F.query(dcol('approvals'), F.orderBy('created', 'desc'), F.limit(100)), s => {
-    S.data.approvals = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }));
+    S.data.approvals = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, trouble('approvals')));
   watchLeads();
   if (!location.hash) location.hash = '#/dashboard';
   render();
+}
+/** Removed from the dealership (or it's gone): close it and clear this device's copy. */
+let losing = false;
+async function lostAccess(id) {
+  if (losing || !S.user) return;
+  losing = true;
+  const name = S.dealer?.id === id ? S.dealer.name : S.memberships.find(m => m.dealerId === id)?.dealerName;
+  S.unsub.forEach(u => u()); S.unsub = []; S.dealer = null; S.all = { vehicles: [], customers: [], deals: [] }; store.refresh();
+  $$('.modal-back').forEach(m => m.remove());
+  localStorage.removeItem('dd.dealer');
+  root.innerHTML = gate(`<div class="auth"><h2>You no longer have access</h2><p>Your access to <b>${esc(name || 'this dealership')}</b> was removed. Ask the owner if that's a mistake.</p>
+    <div class="actions"><button class="btn primary" id="go">Continue</button></div></div>`);
+  $('#go').onclick = () => location.reload();
+  await clearLocal();
 }
 let leadsUnsub = null;
 function watchLeads() {
@@ -253,7 +344,16 @@ function watchLeads() {
   S.unsub.push(() => leadsUnsub?.());
 }
 
-window.addEventListener('hashchange', () => render(true));
+let lastHash = location.hash;
+window.addEventListener('hashchange', () => {
+  if (S.formDirty && location.hash !== lastHash) {
+    if (!ask('You have settings that aren\'t saved. Leave this page without saving them?')) { history.replaceState(null, '', lastHash || '#/dashboard'); return; }
+    S.formDirty = false;
+  }
+  lastHash = location.hash; render(true);
+});
+// Typing in a page form (Settings, Website...) isn't thrown away when live data redraws the page.
+for (const ev of ['input', 'change']) root.addEventListener(ev, e => { if (e.target.closest('.main form') && !e.target.closest('#ao, [data-skipdirty]')) S.formDirty = true; });
 
 // ---------- page frame ----------
 const PAGES = [
@@ -264,8 +364,9 @@ const PAGES = [
 let lastRoute = '';
 let renderQueued = false;
 function render(force) {
-  if (!S.dealer) return;
-  if (document.querySelector('.modal-back') && !force) { renderQueued = true; return; }
+  if (!S.dealer || S.starting) return;
+  if ((document.querySelector('.modal-back') || S.formDirty) && !force) { renderQueued = true; return; }
+  S.formDirty = false; renderQueued = false;
   const route = (location.hash.slice(2) || 'dashboard').split('/');
   const page = route[0];
   const scroll = page === lastRoute ? window.scrollY : 0;
@@ -296,15 +397,23 @@ function render(force) {
         <div class="foot-links"><button id="signout">Sign out</button><button id="newdealer">New dealership</button></div>
       </div>
     </aside>
-    <main class="main" id="main"></main></div>`;
-  $('#signout').onclick = () => F.signOut(auth);
+    <main class="main"><div id="notices"></div><div id="main"></div></main></div>`;
+  $('#signout').onclick = () => leaveApp();
   $('#newdealer').onclick = () => startView();
   $('#pick')?.addEventListener('change', e => openDealer(e.target.value));
   const main = $('#main');
-  (VIEWS[page] || VIEWS.dashboard)(main, route.slice(1));
+  drawNotices();
+  try { Promise.resolve((VIEWS[page] || VIEWS.dashboard)(main, route.slice(1))).catch(e => pageError(main, e)); } catch (e) { pageError(main, e); }
   restoreFilters(filterState);
   window.scrollTo(0, scroll);
 }
+function pageError(main, e) {
+  console.error(e);
+  if (!main.isConnected) return;
+  main.innerHTML = head('Something went wrong') + `<div class="card"><p>This page couldn't be shown: ${esc(explain(e))}. Your data is safe.</p><div class="actions" style="justify-content:flex-start"><button class="btn primary" onclick="location.reload()">Reload</button></div></div>`;
+}
+/** Sorting text that may be missing or not text at all. */
+const by = (k, desc) => (a, b) => (desc ? -1 : 1) * String(a?.[k] ?? '').localeCompare(String(b?.[k] ?? ''));
 function head(title, buttons = '', sub = '') {
   return `<div class="head"><button class="btn menu-btn" aria-label="Menu" onclick="document.getElementById('side').classList.toggle('open')">${icon('menu')}</button><h1>${esc(title)}</h1>${buttons}${sub ? `<div class="sub">${sub}</div>` : ''}</div>`;
 }
@@ -327,9 +436,9 @@ const VIEWS = {};
 
 VIEWS.dashboard = main => {
   const days = S.dealer.attentionDays || 60;
-  const k = L.summary(S.data, days);
+  const k = L.summary(S.all, days);
   const waiting = S.data.approvals.filter(a => a.status === 'pending').length;
-  const recent = [...S.data.deals].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 6);
+  const recent = [...S.data.deals].sort(by('date', true)).slice(0, 6);
   const due = S.data.customers.filter(c => c.follow_up && c.follow_up <= L.today() && !['sold', 'lost'].includes(c.status)).slice(0, 8);
   const now = new Date();
   const month = now.toLocaleDateString('en-US', { month: 'long' });
@@ -373,7 +482,8 @@ VIEWS.dashboard = main => {
     ['inventory/attention', 'clock', 'Cars needing attention', k.needsAttention, 'hot'],
     ...(addon('crm') ? [['customers/due', 'phone', 'Follow-ups due', k.followUpsDue, 'hot'], ['customers/lead', 'customers', 'Open leads', k.openLeads, '']] : []),
   ];
-  const anyTodo = todo.some(t => t[3] > 0);
+  const needBackup = S.role === 'owner' && R.backupDue(S.dealer, S.all.vehicles.length + S.all.customers.length + S.all.deals.length > 0);
+  const anyTodo = needBackup || todo.some(t => t[3] > 0);
   main.innerHTML = `<div class="head mob"><button class="btn menu-btn" aria-label="Menu" onclick="document.getElementById('side').classList.toggle('open')">${icon('menu')}</button><span class="mob-brand">${logo('#1B1E23')}<b>Dealer Desk</b></span></div>
     <section class="cluster" aria-label="Today at ${esc(S.dealer.name)}">
       <div class="cl-intro">
@@ -396,7 +506,8 @@ VIEWS.dashboard = main => {
     </section>
     <div class="dash">
       <div class="card"><h2>Needs you today</h2>
-        <ul class="todo">${todo.map(([href, ic, label, n, tone]) => `<li class="${n ? tone : 'calm'}"><a href="#/${href}"><span class="t-ico">${icon(ic)}</span><span class="t-txt">${label}</span><span class="t-n">${n}</span></a></li>`).join('')}</ul>
+        <ul class="todo">${todo.map(([href, ic, label, n, tone]) => `<li class="${n ? tone : 'calm'}"><a href="#/${href}"><span class="t-ico">${icon(ic)}</span><span class="t-txt">${label}</span><span class="t-n">${n}</span></a></li>`).join('')}
+          ${needBackup ? `<li class="hot" id="bkdue"><a href="#/settings"><span class="t-ico">${icon('check')}</span><span class="t-txt">${S.dealer.lastBackup ? 'Last backup was ' + Math.floor((Date.now() - S.dealer.lastBackup) / 864e5) + ' days ago. Save a new one' : 'Save your first backup'}</span></a></li>` : ''}</ul>
         ${anyTodo ? '' : `<div class="allclear">${icon('check')}Nothing waiting. The lot is in good shape.</div>`}
       </div>
       <div class="dash-side">
@@ -420,7 +531,7 @@ VIEWS.inventory = (main, [preset]) => {
   const rows = S.data.vehicles.filter(v => (status === 'all' || (status === 'open' ? v.status !== 'sold' : v.status === status))
     && (flag !== 'attention' || L.attentionReason(v, days)) && (flag !== 'missing' || v.title === 'missing')
     && (!q || [v.stock, v.vin, v.year, v.make, v.model, v.trim, v.color].join(' ').toLowerCase().includes(q)))
-    .sort((a, b) => (a.acquired || '').localeCompare(b.acquired || ''));
+    .sort(by('acquired'));
   main.innerHTML = head('Inventory', `<button class="btn primary" id="add">Add car</button>`) + `
     <div class="filters">
       <input data-keep="invQ" id="q" placeholder="Search stock, VIN, make, model, color" value="${esc(ui('invQ', ''))}">
@@ -430,8 +541,8 @@ VIEWS.inventory = (main, [preset]) => {
     <div class="table-wrap"><table><thead><tr><th>Stock</th><th>Vehicle</th><th class="num">Miles</th><th class="num">Price</th><th class="num">Cost + recon</th><th class="num">Days</th><th>Status</th><th>Title</th></tr></thead>
     <tbody>${rows.map(v => {
       const why = L.attentionReason(v, days);
-      return `<tr class="click" data-v="${v.id}"><td>${v.stock ? `<span class="tag">${esc(v.stock)}</span>` : ''}</td><td class="veh"><div class="vcell">${v.photos?.length ? `<img class="thumb" src="${esc(photoSrc(v.photos[0]))}" alt="">` : `<span class="thumb none">${icon('inventory')}</span>`}<div><b>${esc(L.vehicleName(v))}</b>${v.color ? `<div class="muted small">${esc(v.color)}</div>` : ''}${v.vin ? `<div class="vin">${esc(v.vin)}</div>` : ''}${why ? `<div class="warn-text">${esc(why)}</div>` : ''}</div></div></td><td class="num">${(v.miles || 0).toLocaleString()}</td><td class="num">${money0(v.price)}</td>
-        <td class="num">${money0((v.cost || 0) + (v.recon || 0))}</td><td class="num">${L.daysInStock(v)}</td><td>${pill(L.VEHICLE_STATUS, v.status)}</td><td>${pill(L.TITLE, v.title)}</td></tr>`;
+      return `<tr class="click" data-v="${v.id}"><td>${v.stock ? `<span class="tag">${esc(v.stock)}</span>` : ''}</td><td class="veh"><div class="vcell">${v.photos?.length ? `<img class="thumb" src="${esc(photoSrc(v.photos[0]))}" alt="">` : `<span class="thumb none">${icon('inventory')}</span>`}<div><b>${esc(L.vehicleName(v))}</b>${v.color ? `<div class="muted small">${esc(v.color)}</div>` : ''}${v.vin ? `<div class="vin">${esc(v.vin)}</div>` : ''}${why ? `<div class="warn-text">${esc(why)}</div>` : ''}</div></div></td><td class="num">${(Number(v.miles) || 0).toLocaleString()}</td><td class="num">${money0(v.price)}</td>
+        <td class="num">${money0((+v.cost || 0) + (+v.recon || 0))}</td><td class="num">${L.daysInStock(v)}</td><td>${pill(L.VEHICLE_STATUS, v.status)}</td><td>${pill(L.TITLE, v.title)}</td></tr>`;
     }).join('')}</tbody></table>${rows.length ? '' : '<div class="empty">No cars here.</div>'}</div>`;
   $('#add').onclick = () => vehicleForm();
   $('#q').oninput = e => { UI.invQ = e.target.value; render(true); };
@@ -443,7 +554,7 @@ VIEWS.inventory = (main, [preset]) => {
 function vehicleForm(v = null) {
   const x = v || { status: 'available', title: 'in_hand', acquired: L.today(), warranty: 'as_is', stock: nextStock() };
   const carId = v?.id || F.doc(dcol('vehicles')).id;
-  let photos = [...(x.photos || [])];
+  let photos = Array.isArray(x.photos) ? [...x.photos] : [];
   const removed = [];
   const deals = v ? S.data.deals.filter(d => d.vehicle_id === v.id) : [];
   modal(`<h2>${v ? esc(L.vehicleName(v)) : 'Add a car'}</h2>
@@ -480,12 +591,14 @@ function vehicleForm(v = null) {
     ${deals.length ? `<h3>Deals</h3><table><tbody>${deals.map(d => dealRow(d, true)).join('')}</tbody></table>` : ''}
     ${v?.updated_by ? `<p class="muted" style="font-size:12px">Last changed by ${esc(v.updated_by)}</p>` : ''}
     <div class="actions">${v && isManager() ? '<button class="btn danger left" id="del">Delete</button>' : ''}<button class="btn" id="carforms">Print</button>${v ? '<button class="btn" id="deal">Start a deal</button>' : ''}
-      <button class="btn" data-close>Cancel</button><button class="btn primary" id="save">Save</button></div>`, (el, close) => {
+      <button class="btn" data-close>Cancel</button><button class="btn primary" id="save">Save</button></div>`, (el, close, leave) => {
     const f = $('#vf', el);
+    // Sales staff see costs but only managers change them on a car that's already in.
+    if (v && !isManager()) for (const k of L.COST_FIELDS) if (f[k]) { f[k].readOnly = true; f[k].title = 'Only a manager can change this'; }
     const drawPhotos = () => {
       $('#ph', el).innerHTML = photos.map((p, i) => `<div class="ph"><img src="${esc(photoSrc(p))}" alt=""><button type="button" data-rmph="${i}" title="Remove">×</button>${i === 0 ? '<span>Main</span>' : `<button type="button" class="main" data-main="${i}">Make main</button>`}</div>`).join('') || '<p class="muted">No photos yet.</p>';
-      $$('[data-rmph]', el).forEach(b => b.onclick = () => { removed.push(...photos.splice(+b.dataset.rmph, 1)); drawPhotos(); });
-      $$('[data-main]', el).forEach(b => b.onclick = () => { const [p] = photos.splice(+b.dataset.main, 1); photos.unshift(p); drawPhotos(); });
+      $$('[data-rmph]', el).forEach(b => b.onclick = () => { removed.push(...photos.splice(+b.dataset.rmph, 1)); el.dataset.dirty = '1'; drawPhotos(); });
+      $$('[data-main]', el).forEach(b => b.onclick = () => { const [p] = photos.splice(+b.dataset.main, 1); photos.unshift(p); el.dataset.dirty = '1'; drawPhotos(); });
     };
     drawPhotos();
     const addFiles = async files => {
@@ -494,8 +607,8 @@ function vehicleForm(v = null) {
       for (const file of files) {
         if (photos.length >= MAX_PHOTOS) { msg.textContent = `A car can have up to ${MAX_PHOTOS} photos.`; return; }
         msg.textContent = `Uploading ${++i} of ${files.length}…`;
-        try { photos.push(await uploadPhoto(carId, file)); drawPhotos(); }
-        catch (e) { msg.textContent = 'Couldn\'t upload a photo: ' + e.message; return; }
+        try { photos.push(await uploadPhoto(carId, file, photos.length > 0)); el.dataset.dirty = '1'; drawPhotos(); }
+        catch (e) { msg.textContent = 'Couldn\'t upload a photo: ' + explain(e); return; }
       }
       msg.textContent = files.length + (files.length === 1 ? ' photo added. ' : ' photos added. ') + 'Save the car to keep them.';
     };
@@ -518,20 +631,29 @@ function vehicleForm(v = null) {
         $('#vinmsg', el).textContent = r.error ? 'NHTSA: ' + r.error : L.vinProblem(vin);
       } catch (e) { $('#vinmsg', el).textContent = 'Couldn\'t reach the VIN database: ' + e.message; }
     };
-    $('#save', el).onclick = async () => {
-      const data = L.clean(L.VEHICLE_FIELDS, readForm(f));
+    busy($('#save', el), async () => {
+      const raw = readForm(f), data = L.clean(L.VEHICLE_FIELDS, raw);
+      const bad = L.badNumbers(L.VEHICLE_FIELDS, raw);
+      if (bad.length) return toast(bad.join('. ') + '.');
+      if (!data.vin && !data.make && !data.model && !data.stock) return toast('Add a VIN, or the make and model');
       if (data.status === 'sold' && !data.sold_date) data.sold_date = L.today();
-      data.photos = photos;
-      await saveDoc('vehicles', carId, data, !v);
-      removed.forEach(dropPhoto);
-      close(); toast('Car saved');
-    };
-    $('#del', el)?.addEventListener('click', async () => {
-      if (!confirm('Delete this car for good?')) return;
-      (v.photos || []).forEach(dropPhoto);
-      await F.deleteDoc(dref('vehicles', v.id)); await unpublish(v.id); logActivity('delete car', L.vehicleName(v)); close();
+      if (data.status !== 'sold' && data.sold_date) data.sold_date = '';
+      const held = v && R.dealsUsing(S.data.deals, 'vehicles', v.id)[0];
+      const warn = !v || data.vin !== v.vin || data.stock !== v.stock ? R.vehicleWarnings(data, carId, S.data.vehicles) : [];
+      if (held && data.status !== v.status) warn.push(`This car is on deal #${held.deal_no || ''} (${L.STAGE[held.stage]}). Changing its status here doesn't change the deal.`);
+      if (!okWith(warn)) return;
+      if (photos.length || v?.photos?.length) data.photos = await bigMain(photos);
+      const r = await store.save('vehicles', carId, data, { base: v, isNew: !v });
+      if (r.changes.photos) removed.forEach(dropPhoto);
+      close(); if (r.state !== 'queued') toast(r.state === 'same' ? 'Nothing changed' : 'Car saved');
     });
-    $('#deal', el)?.addEventListener('click', () => { close(); dealForm(null, { vehicle_id: v.id, price: v.price }); });
+    busy($('#del', el), async () => {
+      const on = R.dealsUsing(S.data.deals, 'vehicles', v.id);
+      if (!ask((on.length ? `This car is on ${on.map(d => `deal #${d.deal_no || ''} (${L.STAGE[d.stage] || d.stage})`).join(' and ')}. The deal stays, with this car on it, but the car leaves your inventory.\n\n` : '')
+        + 'Delete this car? You can bring it back from Settings, Recently deleted.')) return;
+      await store.remove('vehicles', v.id); unpublish(v.id).catch(() => {}); close(); toast('Car deleted');
+    }, 'delete it');
+    $('#deal', el)?.addEventListener('click', () => { if (leave()) dealForm(null, { vehicle_id: v.id, price: v.price }); });
     $('#carforms', el).onclick = () => carForms({ ...(v || {}), ...L.clean(L.VEHICLE_FIELDS, readForm(f)) });
   });
 }
@@ -553,9 +675,9 @@ const NEED_NOTE = { tx_poa_co: 'Add a co-buyer to the deal', tx_poa_trade: 'Add 
   trade_payoff: 'Add a trade payoff', brand_ack: 'Car has no title brand', tx_rebuilt: 'Car has no title brand' };
 // Print screen for a deal, like DealerCenter's: print packs, or pick forms from the library.
 function printDialog(deal) {
-  const car = S.data.vehicles.find(v => v.id === deal.vehicle_id) || {};
-  const cust = S.data.customers.find(c => c.id === deal.customer_id) || {};
-  const co = deal.cobuyer_id ? S.data.customers.find(c => c.id === deal.cobuyer_id) || null : null;
+  const car = byId('vehicles', deal.vehicle_id) || {};
+  const cust = byId('customers', deal.customer_id) || {};
+  const co = byId('customers', deal.cobuyer_id);
   const x = FM.context({ deal, vehicle: car, customer: cust, cobuyer: co, dealer: S.dealer });
   const tail = deal.deal_no ? ' · Deal #' + deal.deal_no : '';
   const packs = FM.packsOf(S.dealer);
@@ -616,8 +738,8 @@ function printDialog(deal) {
       const name = prompt('Name for this pack', 'My pack');
       if (!name) return;
       const list = [...FM.packsOf(S.dealer), { id: 'p' + Date.now().toString(36), name: name.trim(), items: [...picked] }];
-      await F.updateDoc(dref(), { packs: list }); S.dealer.packs = list;
-      toast('Pack saved'); close(); printDialog(deal);
+      await saveSettings({ packs: list }, 'Pack saved');
+      close(); printDialog(deal);
     });
   });
 }
@@ -672,13 +794,19 @@ async function fitJpeg(src) {
   }
   throw new Error('it is too large to save');
 }
-async function uploadPhoto(carId, file) {
+/** The main photo shows large in lists; the others only need a small tile, which keeps cars quick to load. */
+async function bigMain(photos) {
+  const m = photos[0];
+  if (!m?.small || !m.id) return photos;
+  try { const full = await photoFull(m); return [{ id: m.id, thumb: await toJpeg(await (await fetch(full)).blob(), 280, 0.7) }, ...photos.slice(1)]; } catch { return photos; }
+}
+async function uploadPhoto(carId, file, small = false) {
   let data, thumb;
-  try { data = await fitJpeg(file); thumb = await toJpeg(file, 280, 0.7); }
+  try { data = await fitJpeg(file); thumb = small ? await toJpeg(file, 140, 0.6) : await toJpeg(file, 280, 0.7); }
   catch (e) { throw new Error(`${file.name || 'this file'} couldn't be read as a picture (JPG or PNG work best)`); }
   const ref = F.doc(dcol('photos'));
-  await F.setDoc(ref, { carId, data, at: Date.now(), by: me() });
-  return { id: ref.id, thumb };
+  await settle(F.setDoc(ref, { carId, data, at: Date.now(), by: me() }), e => toast('A photo couldn\'t be saved: ' + explain(e), 8000));
+  return small ? { id: ref.id, thumb, small: true } : { id: ref.id, thumb };
 }
 const photoSrc = p => (p && (p.thumb || p.url)) || '';
 const photoCache = new Map();
@@ -735,23 +863,22 @@ function nextStock() {
   return String((n.length ? Math.max(...n) : 1000) + 1);
 }
 
-async function saveDoc(name, id, data, isNew = !id) {
-  const body = { ...data, updated: Date.now(), updated_by: me() };
-  let ref;
-  if (id) { ref = dref(name, id); await F.setDoc(ref, body, { merge: true }); }
-  else ref = await F.addDoc(dcol(name), body);
-  logActivity((isNew ? 'added ' : 'changed ') + name.replace(/s$/, ''), JSON.stringify(data).slice(0, 300));
-  if (name === 'vehicles') await publishCar(ref.id, { ...(S.data.vehicles.find(v => v.id === ref.id) || {}), ...body });
-  return ref.id;
-}
-
 // ----- website publishing -----
+// Publishing runs after a save, never holds it up, and catches up when the internet is back.
+const waiting = new Set(JSON.parse(localStorage.getItem('dd.publish') || '[]'));
+const keepWaiting = () => localStorage.setItem('dd.publish', JSON.stringify([...waiting]));
+function publishSoon(id, v) {
+  if (!addon('website') || !S.dealer.slug) return;
+  if (navigator.onLine === false) { waiting.add(id); return keepWaiting(); }
+  publishCar(id, v).then(() => { if (waiting.delete(id)) keepWaiting(); }, e => { waiting.add(id); keepWaiting(); toast('Saved, but your website couldn\'t be updated yet: ' + explain(e) + '.', 7000); });
+}
+function publishWaiting() { if (S.dealer) for (const id of [...waiting]) { const v = byId('vehicles', id); if (v) publishSoon(id, v); else { waiting.delete(id); keepWaiting(); } } }
 const PUBLIC_CAR = ['stock', 'vin', 'year', 'make', 'model', 'trim', 'body', 'engine', 'color', 'miles', 'price', 'status', 'warranty'];
 async function publishCar(id, v) {
   if (!addon('website') || !S.dealer.slug) return;
   const ref = F.doc(db, 'sites', S.dealer.slug, 'cars', id);
-  if (v.status === 'sold' || !(v.price > 0)) return unpublish(id);
-  const photos = (v.photos || []).slice(0, MAX_PHOTOS);
+  if (v.deleted || v.status === 'sold' || !(v.price > 0)) return unpublish(id);
+  const photos = (Array.isArray(v.photos) ? v.photos : []).filter(Boolean).slice(0, MAX_PHOTOS);
   // Public copies of the photos live in sites/{slug}/photos so visitors never read dealer data.
   const sitePhotos = F.collection(db, 'sites', S.dealer.slug, 'photos');
   const have = new Set();
@@ -793,7 +920,7 @@ VIEWS.customers = (main, [preset]) => {
   const st = ui('cStatus', ''), q = ui('cQ', '').toLowerCase();
   const t = L.today();
   const rows = S.data.customers.filter(c => (!st || (st === 'due' ? c.follow_up && c.follow_up <= t && !['sold', 'lost'].includes(c.status) : c.status === st))
-    && (!q || [c.first, c.last, c.phone, c.email].join(' ').toLowerCase().includes(q)))
+    && (!q || [c.company, c.first, c.last, c.phone, c.home_phone, c.email, c.dl_number].join(' ').toLowerCase().includes(q)))
     .sort((a, b) => (b.updated || 0) - (a.updated || 0));
   const newLeads = S.data.leads.filter(l => !l.handled).length;
   main.innerHTML = head('Customers', `<button class="btn primary" id="add">Add customer</button>`) + `
@@ -810,15 +937,15 @@ VIEWS.customers = (main, [preset]) => {
   $('#q')?.addEventListener('input', e => { UI.cQ = e.target.value; render(true); });
   $('#st')?.addEventListener('change', e => { UI.cStatus = e.target.value; render(true); });
   $$('[data-c]', main).forEach(r => r.onclick = () => customerForm(S.data.customers.find(c => c.id === r.dataset.c)));
-  $$('[data-lead]', main).forEach(b => b.onclick = async () => {
+  $$('[data-lead]', main).forEach(b => busy(b, async () => {
     const l = S.data.leads.find(x => x.id === b.dataset.lead);
     const [first, ...rest] = (l.name || '').split(' ');
-    const id = await saveDoc('customers', null, { first, last: rest.join(' '), phone: l.phone || '', email: l.email || '', status: 'lead', source: 'Website',
+    const { id } = await store.save('customers', null, { first, last: rest.join(' '), phone: l.phone || '', email: l.email || '', status: 'lead', source: 'Website',
       follow_up: L.today(), follow_up_note: l.car ? 'Asked about ' + l.car : 'Website lead', notes: l.message || '' });
     await F.updateDoc(F.doc(db, 'sites', S.dealer.slug, 'leads', l.id), { handled: true, customerId: id });
     toast('Added to customers');
-  });
-  $$('[data-done]', main).forEach(b => b.onclick = () => F.updateDoc(F.doc(db, 'sites', S.dealer.slug, 'leads', b.dataset.done), { handled: true }));
+  }));
+  $$('[data-done]', main).forEach(b => busy(b, () => F.updateDoc(F.doc(db, 'sites', S.dealer.slug, 'leads', b.dataset.done), { handled: true })));
 };
 function webLeads() {
   const rows = S.data.leads;
@@ -849,41 +976,48 @@ function customerForm(c = null, after) {
     ${c && addon('crm') ? `<h3>Activity</h3><div style="display:flex;gap:8px"><input id="nt" class="btn" style="flex:1;font-weight:400" placeholder="Add a note: call, visit, what they want…"><button class="btn" id="addnote">Add note</button></div><ul class="notes" id="notes"><li class="muted">Loading…</li></ul>` : ''}
     ${c ? `<h3>Deals</h3>${S.data.deals.filter(d => d.customer_id === c.id).map(d => `<table><tbody>${dealRow(d, true)}</tbody></table>`).join('') || '<p class="muted">None yet.</p>'}` : ''}
     <div class="actions">${c && isManager() ? '<button class="btn danger left" id="del">Delete</button>' : ''}${c && addon('credit') && S.dealer.credit?.prequalUrl ? '<button class="btn" id="prequal">Send credit pre-qual link</button>' : ''}${c ? '<button class="btn" id="deal">Start a deal</button>' : ''}
-      <button class="btn" data-close>Cancel</button><button class="btn primary" id="save">Save</button></div>`, async (el, close) => {
+      <button class="btn" data-close>Cancel</button><button class="btn primary" id="save">Save</button></div>`, async (el, close, leave) => {
     $('#prequal', el)?.addEventListener('click', () => sendPrequal(c));
     const f = $('#cf', el);
     const biz = () => { $('[data-biz]', el).closest('label').style.display = f.ctype.value === 'business' ? '' : 'none'; };
     f.ctype.onchange = biz; biz();
-    $('#save', el).onclick = async () => {
+    busy($('#save', el), async () => {
       const data = L.clean(L.CUSTOMER_FIELDS, readForm(f));
       if (!data.first && !data.last && !data.company) return toast('Add a name first');
-      const id = await saveDoc('customers', c?.id, data);
-      close(); toast('Customer saved'); after?.(id);
-    };
-    $('#del', el)?.addEventListener('click', async () => {
-      if (!confirm('Delete this customer for good?')) return;
-      await F.deleteDoc(dref('customers', c.id)); logActivity('delete customer', L.customerName(c)); close();
+      if (!c) {
+        const key = x => [x.first, x.last, String(x.phone || '').replace(/\D/g, '').slice(-10)].join('|').toLowerCase();
+        const twin = S.data.customers.find(x => key(x) === key(data) || (data.dl_number && x.dl_number === data.dl_number && x.dl_state === data.dl_state));
+        if (twin && !ask(`${L.customerName(twin)} is already a customer. Add another one anyway?`)) return;
+      }
+      const r = await store.save('customers', c?.id, data, { base: c });
+      close(); if (r.state !== 'queued') toast(r.state === 'same' ? 'Nothing changed' : 'Customer saved'); after?.(r.id, data);
     });
-    $('#deal', el)?.addEventListener('click', () => { close(); dealForm(null, { customer_id: c.id }); });
+    busy($('#del', el), async () => {
+      const on = R.dealsUsing(S.data.deals, 'customers', c.id);
+      if (!ask((on.length ? `${L.customerName(c)} is on ${on.map(d => `deal #${d.deal_no || ''} (${L.STAGE[d.stage] || d.stage})`).join(' and ')}. The deal stays and still prints with this name.\n\n` : '')
+        + 'Delete this customer? You can bring them back from Settings, Recently deleted.')) return;
+      await store.remove('customers', c.id); close(); toast('Customer deleted');
+    }, 'delete it');
+    $('#deal', el)?.addEventListener('click', () => { if (leave()) dealForm(null, { customer_id: c.id }); });
     if (c && addon('crm')) {
       const load = async () => {
         const s = await F.getDocs(F.query(dcol('notes'), F.where('customer_id', '==', c.id)));
-        const ns = s.docs.map(d => d.data()).sort((a, b) => (b.at || 0) - (a.at || 0) || (b.date || '').localeCompare(a.date || ''));
-        $('#notes', el).innerHTML = ns.map(n => `<li>${esc(n.text)}<br><small>${esc(n.date)}${n.by ? ' · ' + esc(n.by) : ''}</small></li>`).join('') || '<li class="muted">No notes yet.</li>';
+        const ns = L.live(s.docs.map(d => d.data())).sort((a, b) => (b.at || 0) - (a.at || 0) || String(b.date || '').localeCompare(String(a.date || '')));
+        if ($('#notes', el)) $('#notes', el).innerHTML = ns.map(n => `<li>${esc(n.text)}<br><small>${esc(n.date)}${n.by ? ' · ' + esc(n.by) : ''}</small></li>`).join('') || '<li class="muted">No notes yet.</li>';
       };
-      load();
-      $('#addnote', el).onclick = async () => {
+      load().catch(e => { if ($('#notes', el)) $('#notes', el).innerHTML = `<li class="warn-text">Couldn't load notes: ${esc(explain(e))}</li>`; });
+      busy($('#addnote', el), async () => {
         const t = $('#nt', el).value.trim(); if (!t) return;
-        await F.addDoc(dcol('notes'), { customer_id: c.id, date: L.today(), text: t, by: me(), at: Date.now() });
-        $('#nt', el).value = ''; load();
-      };
+        await store.addNote({ customer_id: c.id, text: t.slice(0, 4000) });
+        $('#nt', el).value = ''; await load();
+      }, 'add the note');
     }
   });
 }
 
 // ----- deals -----
 function dealRow(d, compact) {
-  const c = S.data.customers.find(x => x.id === d.customer_id), v = S.data.vehicles.find(x => x.id === d.vehicle_id);
+  const c = byId('customers', d.customer_id), v = byId('vehicles', d.vehicle_id);
   return `<tr class="click" data-d="${d.id}"><td class="muted dno">${d.deal_no ? '#' + esc(d.deal_no) : ''}</td><td class="dt">${esc(niceDate(d.date))}</td><td><b>${esc(c ? L.customerName(c) : '—')}</b></td>
     <td>${esc(v ? L.vehicleName(v) : '—')}</td>${compact ? '' : `<td>${esc(L.DEAL_TYPE[d.type] || '')}</td>`}<td class="num">${money0(d.price)}</td>
     ${compact ? '' : `<td class="num">${d.payment ? money(d.payment) + ' ' + esc((L.FREQ[d.frequency] || '').toLowerCase()) : ''}</td>`}<td>${pill(L.STAGE, d.stage)}</td></tr>`;
@@ -891,7 +1025,7 @@ function dealRow(d, compact) {
 VIEWS.deals = (main, [preset]) => {
   if (preset && UI.dPreset !== preset) { UI.dPreset = preset; UI.dStage = preset; }
   const stage = ui('dStage', '');
-  const rows = S.data.deals.filter(d => !stage || d.stage === stage).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const rows = S.data.deals.filter(d => !stage || d.stage === stage).sort(by('date', true));
   main.innerHTML = head('Deals', `<button class="btn primary" id="add">New deal</button>`) + `
     <div class="filters"><div class="seg">${[['', 'All'], ...Object.entries(L.STAGE)].map(([k, t]) => `<button data-s="${k}" class="${stage === k ? 'on' : ''}">${t}</button>`).join('')}</div></div>
     <div class="table-wrap"><table><thead><tr><th>Deal #</th><th>Date</th><th>Customer</th><th>Vehicle</th><th>Type</th><th class="num">Price</th><th class="num">Payment</th><th>Stage</th></tr></thead>
@@ -908,8 +1042,9 @@ function dealForm(d = null, preset = {}) {
   const x = d || { type: 'cash', stage: 'pending', date: L.today(), frequency: 'monthly', term: 24, apr: 18,
     doc_fee: S.dealer.docFee ?? 150, tax_rate: S.dealer.taxRate ?? 6.25, inv_tax_rate: S.dealer.invTaxRate ?? 0, ...feeDefaults(),
     salesperson: me(), deal_no: nextDealNo(), ...preset };
-  const vehicles = S.data.vehicles.filter(v => v.status !== 'sold' || v.id === x.vehicle_id);
-  const custOpts = (cur, none) => `<option value="">${none}</option>` + S.data.customers.map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>${esc(L.customerName(c))}${c.phone ? ' · ' + esc(c.phone) : ''}</option>`).join('');
+  // The car and people already on this deal stay in the lists even if they were sold or deleted since.
+  const vehicles = S.all.vehicles.filter(v => (L.isLive(v) && v.status !== 'sold') || v.id === x.vehicle_id);
+  const custOpts = (cur, none) => `<option value="">${none}</option>` + S.all.customers.filter(c => L.isLive(c) || c.id === cur).sort((a, b) => L.customerName(a).localeCompare(L.customerName(b))).map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>${esc(L.customerName(c))}${c.phone ? ' · ' + esc(c.phone) : ''}</option>`).join('');
   const carOpts = `<option value="">Pick a car…</option>` + vehicles.map(v => `<option value="${v.id}" ${v.id === x.vehicle_id ? 'selected' : ''}>#${esc(v.stock)} ${esc(L.vehicleName(v))} · ${money0(v.price)}</option>`).join('');
   const feeFields = L.FEE_LINES.map(([k, label]) => field(k, label, x[k], { type: 'number' })).join('');
   const hasTradeIn = FM.hasTrade(x);
@@ -947,6 +1082,7 @@ function dealForm(d = null, preset = {}) {
       ${d && addon('lenders') && L.isFinanced(x.type) ? '<button class="btn" id="credit">Credit application</button>' : ''}
       <button class="btn" id="forms">${icon('forms')} Print</button>
       <button class="btn" data-close>Cancel</button><button class="btn primary" id="save">Save deal</button></div>`, (el, close) => {
+
     const f = $('#df', el);
     const fin = () => L.isFinanced(f.type.value);
     const sync = () => {
@@ -961,7 +1097,7 @@ function dealForm(d = null, preset = {}) {
       sync();
       const v = readForm(f);
       const r = L.desk(v);
-      const car = S.data.vehicles.find(c => c.id === v.vehicle_id);
+      const car = byId('vehicles', v.vehicle_id);
       const g = L.gross(v, car || {});
       $('#sum', el).innerHTML = `
         <div class="row"><span>Selling price</span><b>${money(v.price)}</b></div>
@@ -986,7 +1122,7 @@ function dealForm(d = null, preset = {}) {
     };
     f.oninput = calc; f.onchange = e => {
       const n = e.target.name;
-      if (n === 'vehicle_id') { const car = S.data.vehicles.find(c => c.id === e.target.value); if (car?.price) f.price.value = +car.special_price > 0 ? car.special_price : car.price; }
+      if (n === 'vehicle_id') { const car = byId('vehicles', e.target.value); if (car?.price) f.price.value = +car.special_price > 0 ? car.special_price : car.price; }
       if (n === 'type' && !d) {
         const ws = e.target.value === 'wholesale', def = feeDefaults();
         f.doc_fee.value = ws ? 0 : S.dealer.docFee ?? 150;
@@ -1004,10 +1140,10 @@ function dealForm(d = null, preset = {}) {
       try { const r = await L.decodeVin(vin); if (r.year) f.trade_year.value = r.year; if (r.make) f.trade_make.value = r.make; if (r.model) f.trade_model.value = r.model; calc(); }
       catch (e) { toast('Couldn\'t reach the VIN database'); }
     };
-    $('#newc', el).onclick = () => customerForm(null, id => {
+    $('#newc', el).onclick = () => customerForm(null, (id, data) => {
       setTimeout(() => {
-        const c = S.data.customers.find(z => z.id === id);
-        if (c) { f.customer_id.insertAdjacentHTML('beforeend', `<option value="${id}" selected>${esc(L.customerName(c))}</option>`); f.cobuyer_id.insertAdjacentHTML('beforeend', `<option value="${id}">${esc(L.customerName(c))}</option>`); }
+        const c = byId('customers', id) || data;
+        if (c) { el.dataset.dirty = '1'; f.customer_id.insertAdjacentHTML('beforeend', `<option value="${id}" selected>${esc(L.customerName(c))}</option>`); f.cobuyer_id.insertAdjacentHTML('beforeend', `<option value="${id}">${esc(L.customerName(c))}</option>`); }
         f.customer_id.value = id;
       }, 300);
     });
@@ -1016,19 +1152,33 @@ function dealForm(d = null, preset = {}) {
       if (v.cobuyer_id === v.customer_id) v.cobuyer_id = '';
       return L.clean(L.DEAL_FIELDS, { ...v, amount_financed: r.amountFinanced, payment: L.isFinanced(v.type) ? r.payment : 0, term: L.isFinanced(v.type) ? r.term : 0, total_sale_price: r.totalSalePrice });
     };
-    $('#save', el).onclick = async () => {
+    busy($('#save', el), async () => {
       const v = readForm(f);
       if (!v.customer_id || !v.vehicle_id) return toast('Pick a buyer and a car');
+      const bad = L.badNumbers(L.DEAL_FIELDS, v);
+      if (bad.length) return toast(bad.join('. ') + '.');
       const data = collect();
-      const id = await saveDoc('deals', d?.id, data);
-      await dealSideEffects({ ...data, id });
-      close(); toast('Deal saved');
-    };
-    $('#del', el)?.addEventListener('click', async () => {
-      if (!confirm('Delete this deal?')) return;
-      await F.deleteDoc(dref('deals', d.id)); logActivity('delete deal', d.deal_no); close();
+      if (d && !isManager() && d.stage === 'sold') {
+        const locked = Object.keys(R.changedFields(d, data)).filter(k => !L.AFTER_SALE_FIELDS.includes(k));
+        if (locked.length) return toast('This deal is sold. Only a manager can change its ' + locked.slice(0, 3).map(k => k.replace(/_/g, ' ')).join(', ') + '.');
+      }
+      const warn = R.dealWarnings(data, d?.id, S.data.deals);
+      const car = byId('vehicles', data.vehicle_id);
+      if (data.stage === 'sold' && !(data.price > 0)) warn.push('The selling price is blank.');
+      if (car?.deleted) warn.push('This car was deleted from inventory.');
+      if (d?.stage === 'sold' && data.stage !== 'sold') warn.push(`This undoes a sold deal. The car goes back to ${data.stage === 'cancelled' ? 'available' : 'pending'}.`);
+      if (!okWith(warn)) return;
+      const before = d ? { ...byId('deals', d.id) || d } : null;
+      const r = await store.save('deals', d?.id, data, { base: d });
+      await store.afterDeal(before, { ...(before || {}), ...r.changes, id: r.id });
+      close(); if (r.state !== 'queued') toast(r.state === 'same' ? 'Nothing changed' : 'Deal saved');
     });
-    $('#credit', el)?.addEventListener('click', () => creditApp({ ...d, ...readForm(f) }));
+    busy($('#del', el), async () => {
+      const car = byId('vehicles', d.vehicle_id);
+      if (!ask(`Delete deal #${d.deal_no || ''}${d.stage === 'sold' ? ', which is marked sold' : ''}?${car && d.stage !== 'cancelled' ? ` ${L.vehicleName(car)} goes back to available.` : ''} You can bring the deal back from Settings, Recently deleted.`)) return;
+      await store.remove('deals', d.id); await store.afterDeal(d, null); close(); toast('Deal deleted');
+    }, 'delete it');
+    $('#credit', el)?.addEventListener('click', () => creditApp({ ...(d || {}), ...readForm(f) }));
     $('#forms', el).onclick = () => {
       const v = readForm(f);
       if (!v.customer_id || !v.vehicle_id) return toast('Pick a buyer and a car first');
@@ -1040,28 +1190,15 @@ function nextDealNo() {
   const n = S.data.deals.map(d => parseInt(String(d.deal_no).replace(/\D/g, ''), 10)).filter(Number.isFinite);
   return String((n.length ? Math.max(...n) : 100) + 1);
 }
-// A sold deal marks the car and customer sold; a pending deal holds the car.
-async function dealSideEffects(d) {
-  const car = S.data.vehicles.find(v => v.id === d.vehicle_id);
-  const cust = S.data.customers.find(c => c.id === d.customer_id);
-  if (car) {
-    if (d.stage === 'sold' && car.status !== 'sold') await saveDoc('vehicles', car.id, { status: 'sold', sold_date: d.date || L.today() });
-    else if (['pending', 'in_transit', 'needs_financing'].includes(d.stage) && car.status === 'available') await saveDoc('vehicles', car.id, { status: 'pending' });
-    else if (d.stage === 'cancelled' && car.status === 'pending') await saveDoc('vehicles', car.id, { status: 'available' });
-  }
-  if (cust && d.stage === 'sold' && cust.status !== 'sold') await saveDoc('customers', cust.id, { status: 'sold' });
-  else if (cust && cust.status === 'lead' && d.stage !== 'cancelled') await saveDoc('customers', cust.id, { status: 'active' });
-}
-
 // ----- approvals -----
 VIEWS.approvals = main => {
   const tab = ui('aTab', 'pending');
   const rows = S.data.approvals.filter(a => tab === 'pending' ? a.status === 'pending' : a.status !== 'pending');
   const label = a => {
-    const rec = a.docId ? S.data[a.collection]?.find(r => r.id === a.docId) : null;
+    const rec = byId(a.collection, a.docId);
     const what = a.collection === 'vehicles' ? 'car' : a.collection === 'deals' ? 'deal' : 'customer';
     const name = rec ? (a.collection === 'vehicles' ? L.vehicleName(rec) : a.collection === 'deals' ? 'deal ' + (rec.deal_no || '') : L.customerName(rec))
-      : a.collection === 'vehicles' ? L.vehicleName(a.changes) : '';
+      : a.collection === 'vehicles' ? L.vehicleName(a.changes || {}) : '';
     return (a.docId ? 'Change ' : 'New ') + what + (name ? ': ' + name : '');
   };
   main.innerHTML = head('Approvals') + `
@@ -1071,23 +1208,23 @@ VIEWS.approvals = main => {
       <span class="muted">${esc(a.assistant)} · ${new Date(a.created).toLocaleString()}</span></div>
       ${a.reason ? `<p>“${esc(a.reason)}”</p>` : ''}
       <table class="diff"><thead><tr><th>Field</th>${a.before ? '<th>Now</th>' : ''}<th>${a.before ? 'Change to' : 'Value'}</th></tr></thead><tbody>
-      ${Object.entries(a.changes).map(([k, v]) => `<tr><td>${esc(k.replace(/_/g, ' '))}</td>${a.before ? `<td class="muted">${esc(fmtVal(k, a.before[k]))}</td>` : ''}<td><b>${esc(fmtVal(k, v))}</b></td></tr>`).join('')}
+      ${Object.entries(a.changes || {}).map(([k, v]) => `<tr><td>${esc(k.replace(/_/g, ' '))}</td>${a.before ? `<td class="muted">${esc(fmtVal(k, a.before[k]))}</td>` : ''}<td><b>${esc(fmtVal(k, v))}</b></td></tr>`).join('')}
       </tbody></table>
       ${a.status === 'pending' ? (isManager() ? `<div class="actions"><button class="btn" data-deny="${a.id}">Deny</button><button class="btn good" data-ok="${a.id}">Approve</button></div>` : '')
         : `<p>${pill({ approved: 'Approved', denied: 'Denied' }, a.status)} <span class="muted">by ${esc(a.decidedBy || '')}</span></p>`}
     </div>`).join('') || '<div class="card empty">Nothing waiting.</div>'}`;
   $$('[data-t]', main).forEach(b => b.onclick = () => { UI.aTab = b.dataset.t; render(true); });
-  $$('[data-ok]', main).forEach(b => b.onclick = () => decide(S.data.approvals.find(a => a.id === b.dataset.ok), true));
-  $$('[data-deny]', main).forEach(b => b.onclick = () => decide(S.data.approvals.find(a => a.id === b.dataset.deny), false));
+  $$('[data-ok]', main).forEach(b => busy(b, () => decide(S.data.approvals.find(a => a.id === b.dataset.ok), true)));
+  $$('[data-deny]', main).forEach(b => busy(b, () => decide(S.data.approvals.find(a => a.id === b.dataset.deny), false)));
 };
 function fmtVal(k, v) {
   if (v === undefined || v === null || v === '') return '—';
   if (k === 'status') return L.VEHICLE_STATUS[v] || L.STAGE[v] || L.CUST_STATUS[v] || v;
   if (k === 'stage') return L.STAGE[v] || v;
   if (k === 'title') return L.TITLE[v] || v;
-  if (k === 'customer_id') { const c = S.data.customers.find(x => x.id === v); return c ? L.customerName(c) : v; }
-  if (k === 'vehicle_id') { const c = S.data.vehicles.find(x => x.id === v); return c ? L.vehicleName(c) : v; }
-  if (['price', 'cost', 'recon', 'doc_fee', 'cash_down', 'payment', 'amount_financed', 'trade_allowance', 'trade_payoff', 'gap', 'service_contract', 'title_fees', 'other_fees', 'target_payment', 'total_sale_price'].includes(k)) return money(v);
+  if (k === 'customer_id') { const c = byId('customers', v); return c ? L.customerName(c) : v; }
+  if (k === 'vehicle_id') { const c = byId('vehicles', v); return c ? L.vehicleName(c) : v; }
+  if (['price', 'cost', 'recon', 'doc_fee', 'cash_down', 'payment', 'amount_financed', 'trade_allowance', 'trade_payoff', 'gap', 'service_contract', 'title_fees', 'other_fees', 'target_payment', 'total_sale_price', 'special_price', 'msrp', 'min_down', 'pack', 'write_down', 'back_gross', ...L.FEE_KEYS].includes(k)) return money(v);
   return String(v);
 }
 async function decide(a, ok) {
@@ -1095,22 +1232,29 @@ async function decide(a, ok) {
   try {
     if (ok) {
       let data = { ...a.changes };
+      const now = byId(a.collection, a.docId);
+      if (a.docId && !L.isLive(now)) return toast('That record was deleted, so there\'s nothing to change. Deny the request instead.');
+      const moved = now && a.before ? Object.keys(a.changes).filter(k => R.norm(k, now[k]) !== R.norm(k, a.before[k]) && R.norm(k, now[k]) !== R.norm(k, a.changes[k])) : [];
+      if (moved.length && !ask(`Changed since the assistant asked: ${moved.map(k => `${k.replace(/_/g, ' ')} is now ${fmtVal(k, now[k])}`).join(', ')}.\n\nApprove the assistant's value anyway?`)) return;
       if (a.collection === 'deals') {
-        const base = a.docId ? S.data.deals.find(x => x.id === a.docId) || {} : { type: 'bhph', stage: 'pending', date: L.today(), frequency: 'monthly', deal_no: nextDealNo(),
-          doc_fee: S.dealer.docFee ?? 150, tax_rate: S.dealer.taxRate ?? 6.25 };
+        const base = a.docId ? byId('deals', a.docId) || {} : { type: 'bhph', stage: 'pending', date: L.today(), frequency: 'monthly', deal_no: nextDealNo(),
+          doc_fee: S.dealer.docFee ?? 150, tax_rate: S.dealer.taxRate ?? 6.25, inv_tax_rate: S.dealer.invTaxRate ?? 0, ...feeDefaults() };
+        // One title and license amount from an assistant replaces the separate fee lines.
+        if ('title_fees' in data && !L.FEE_KEYS.some(k => k in data)) for (const f of L.FEE_LINES) if (f[2]) data[f[0]] = 0;
         const full = { ...base, ...data };
+        full.title_fees = L.govFees(full); data.title_fees = full.title_fees;
         const r = L.desk(full);
-        data = { ...(a.docId ? {} : base), ...data, amount_financed: r.amountFinanced, payment: r.payment, term: full.type === 'cash' ? 0 : r.term, total_sale_price: r.totalSalePrice };
+        data = { ...(a.docId ? {} : base), ...data, amount_financed: r.amountFinanced, payment: L.isFinanced(full.type) ? r.payment : 0, term: L.isFinanced(full.type) ? r.term : 0, total_sale_price: r.totalSalePrice };
       }
       if (a.collection === 'vehicles' && !a.docId) data = { status: 'available', title: 'in_hand', acquired: L.today(), ...data };
       if (a.collection === 'vehicles' && data.status === 'sold' && !data.sold_date) data.sold_date = L.today();
-      const id = await saveDoc(a.collection, a.docId, { ...data });
-      if (a.collection === 'deals') await dealSideEffects({ ...(S.data.deals.find(x => x.id === id) || {}), ...data, id });
+      const r = await store.save(a.collection, a.docId, data, { base: now });
+      if (a.collection === 'deals') await store.afterDeal(now, { ...(now || {}), ...data, id: r.id });
     }
-    await F.updateDoc(dref('approvals', a.id), { status: ok ? 'approved' : 'denied', decidedBy: me(), decided: Date.now() });
+    await settle(F.updateDoc(dref('approvals', a.id), { status: ok ? 'approved' : 'denied', decidedBy: me(), decided: Date.now() }));
     logActivity(ok ? 'approved' : 'denied', a.assistant + ': ' + a.collection);
     toast(ok ? 'Approved and saved' : 'Denied');
-  } catch (e) { toast('Couldn\'t save: ' + e.message); }
+  } catch (e) { toast('Couldn\'t save: ' + explain(e)); }
 }
 
 // ----- website add-on -----
@@ -1145,14 +1289,14 @@ VIEWS.website = main => {
       }
       await F.setDoc(F.doc(db, 'sites', s), site);
       await F.updateDoc(dref(), { slug: s, siteEnabled: enabled, tagline: v.tagline, hours: v.hours, about: v.about });
-      S.dealer.slug = s; watchLeads();
+      S.dealer.slug = s; S.dealer.siteEnabled = enabled; S.formDirty = false; watchLeads();
       if (enabled) await syncSite();
       toast(enabled ? 'Website published' : 'Website offline');
-    } catch (e) { toast('Couldn\'t publish: ' + e.message); }
+    } catch (e) { toast('Couldn\'t publish: ' + explain(e)); }
   };
-  $('#pub').onclick = () => publish(true);
+  busy($('#pub'), () => publish(true), 'publish');
   $('#off')?.addEventListener('click', () => publish(false));
-  $('#sync').onclick = async () => { await syncSite(); toast('Cars republished'); };
+  busy($('#sync'), async () => { await syncSite(); toast('Cars republished'); }, 'republish');
 };
 async function syncSite() {
   if (!S.dealer.slug) return;
@@ -1176,11 +1320,11 @@ VIEWS.lenders = main => {
       <p class="muted" style="font-size:12px">Sending straight into RouteOne or Dealertrack with one click needs Dealer Desk to be an approved partner with them. Until then, the credit application is built here and copied or downloaded into your portal.</p>
     </div>
     <div class="card"><h2>Financed deals</h2>${S.data.deals.filter(d => d.type !== 'cash' && d.stage !== 'cancelled').map(d => `<table><tbody>${dealRow(d, true)}</tbody></table>`).join('') || '<p class="muted">No financed deals yet.</p>'}</div>`;
-  $('#save').onclick = async () => { await F.updateDoc(dref(), { lenders: readForm($('#lf')) }); toast('Saved'); };
+  $('#save').onclick = async () => { await saveSettings({ lenders: readForm($('#lf')) }); };
   $$('[data-d]', main).forEach(r => r.onclick = () => creditApp(S.data.deals.find(d => d.id === r.dataset.d)));
 };
 function creditApp(d) {
-  const c = S.data.customers.find(x => x.id === d.customer_id) || {}, v = S.data.vehicles.find(x => x.id === d.vehicle_id) || {};
+  const c = byId('customers', d.customer_id) || {}, v = byId('vehicles', d.vehicle_id) || {};
   const r = L.desk(d);
   const app = {
     dealer: { name: S.dealer.name, phone: S.dealer.phone, address: [S.dealer.street, S.dealer.city, S.dealer.state, S.dealer.zip].filter(Boolean).join(', '),
@@ -1188,7 +1332,7 @@ function creditApp(d) {
     applicant: { first: c.first, middle: c.middle, last: c.last, dob: c.dob, phone: c.phone, email: c.email, street: c.street, city: c.city, state: c.state, zip: c.zip,
       dl_number: c.dl_number, dl_state: c.dl_state, dl_expiry: c.dl_expiry },
     vehicle: { vin: v.vin, year: v.year, make: v.make, model: v.model, trim: v.trim, miles: v.miles, stock: v.stock, condition: 'Used' },
-    structure: { cash_price: +d.price || 0, doc_fee: +d.doc_fee || 0, sales_tax: r.salesTax, title_fees: +d.title_fees || 0, service_contract: +d.service_contract || 0,
+    structure: { cash_price: +d.price || 0, doc_fee: +d.doc_fee || 0, sales_tax: r.salesTax, title_fees: r.govFees, service_contract: +d.service_contract || 0,
       gap: +d.gap || 0, trade_allowance: +d.trade_allowance || 0, trade_payoff: +d.trade_payoff || 0, cash_down: +d.cash_down || 0,
       amount_financed: r.amountFinanced, apr: +d.apr || 0, term: r.term, payment: r.payment, frequency: d.frequency, lender: d.lender || '' },
   };
@@ -1229,6 +1373,7 @@ VIEWS.credit = main => {
   $('#save').onclick = async () => {
     const v = readForm($('#crf'));
     if (v.prequalUrl && !/^https:\/\//.test(v.prequalUrl)) return toast('The link should start with https://');
+    S.formDirty = false;
     await F.updateDoc(dref(), { credit: { provider: v.provider, account: v.account, prequalUrl: v.prequalUrl, onSite: v.onSite } });
     if (S.dealer.slug) await F.updateDoc(F.doc(db, 'sites', S.dealer.slug), { prequalUrl: v.onSite ? v.prequalUrl : '' }).catch(() => {});
     toast('Saved');
@@ -1244,7 +1389,7 @@ function sendPrequal(c) {
     <button class="btn" id="cp">Copy</button><button class="btn" data-close>Close</button></div>`, el => {
     $('#cp', el).onclick = () => navigator.clipboard.writeText(text).then(() => toast('Copied'));
     $$('#sms, #mail', el).forEach(a => a.addEventListener('click', () => {
-      F.addDoc(dcol('notes'), { customer_id: c.id, date: L.today(), text: 'Sent credit pre-qualification link', by: me(), at: Date.now() });
+      store.addNote({ customer_id: c.id, text: 'Sent credit pre-qualification link' }).catch(() => {});
     }));
   });
 }
@@ -1298,23 +1443,30 @@ function addAssistant() {
 VIEWS.team = async main => {
   main.innerHTML = head('Team', isManager() ? '<button class="btn primary" id="inv">Invite someone</button>' : '') + `<div class="card" id="mem">Loading…</div><div class="card" id="pend"></div>`;
   $('#inv')?.addEventListener('click', () => modal(`<h2>Invite to ${esc(S.dealer.name)}</h2>
-    <form class="form" id="if">${field('email', 'Their email (the one they sign in with)', '', { type: 'email' })}${field('role', 'Role', 'sales', { options: { sales: 'Sales', manager: 'Manager (can approve)', owner: 'Owner' } })}</form>
-    <p class="muted">They sign in to Dealer Desk with that email and tap Join.</p>
+    <form class="form" id="if">${field('email', 'Their email (the one they sign in with)', '', { type: 'email' })}${field('role', 'Role', 'sales', { options: { sales: 'Sales', manager: 'Manager', ...(S.role === 'owner' ? { owner: 'Owner' } : {}) } })}</form>
+    <p class="muted">They sign in to Dealer Desk with that email and tap Join. Signing in with Google is quickest; with a password they confirm their email first.</p>
+    <p class="muted"><b>Sales</b> add and work cars, customers and deals. <b>Managers</b> also delete, approve, change costs and change sold deals. <b>Owners</b> also change settings and the team.</p>
     <div class="actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="send">Invite</button></div>`, (el, close) => {
     $('#send', el).onclick = async () => {
       const v = readForm($('#if', el));
       if (!v.email.includes('@')) return toast('Enter an email');
       if (v.role === 'owner' && S.role !== 'owner') return toast('Only an owner can add owners');
-      await F.setDoc(F.doc(db, 'invites', v.email.trim().toLowerCase()), { dealerId: S.dealer.id, dealerName: S.dealer.name, role: v.role, invitedBy: me(), at: Date.now() });
+      try { await F.setDoc(F.doc(db, 'invites', v.email.trim().toLowerCase()), { dealerId: S.dealer.id, dealerName: S.dealer.name, role: v.role, invitedBy: me(), at: Date.now() }); }
+      catch (e) { return toast(/permission-denied/.test(e.code || '') ? 'Couldn\'t invite them. That email may have an invite waiting from another dealership; it frees up after 14 days, or they can sign in and answer it.' : 'Couldn\'t invite them: ' + explain(e), 8000); }
       close(); toast('Invite saved'); render(true);
     };
   }));
   const [m, inv] = await Promise.all([F.getDocs(dcol('members')), F.getDocs(F.query(F.collection(db, 'invites'), F.where('dealerId', '==', S.dealer.id))).catch(() => ({ docs: [] }))]);
   if (!$('#mem')) return;
-  $('#mem').innerHTML = `<h2>People</h2><table><tbody>${m.docs.map(d => { const x = d.data(); return `<tr><td><b>${esc(x.name || x.email)}</b></td><td>${esc(x.email)}</td><td>${esc(x.role)}</td>
+  $('#mem').innerHTML = `<h2>People</h2><table><tbody>${m.docs.map(d => { const x = d.data(); return `<tr><td><b>${esc(x.name || x.email)}</b></td><td>${esc(x.email)}</td><td>${S.role === 'owner' && x.uid !== S.user.uid ? `<select data-role="${x.uid}" data-was="${esc(x.role)}" aria-label="Role of ${esc(x.name || x.email)}">${opts({ sales: 'Sales', manager: 'Manager', owner: 'Owner' }, x.role)}</select>` : esc(x.role)}</td>
     <td>${S.role === 'owner' && x.uid !== S.user.uid ? `<button class="btn small danger" data-rm="${x.uid}">Remove</button>` : ''}</td></tr>`; }).join('')}</tbody></table>`;
   $('#pend').innerHTML = `<h2>Invites waiting</h2>${inv.docs.length ? `<table><tbody>${inv.docs.map(d => `<tr><td>${esc(d.id)}</td><td>${esc(d.data().role)}</td><td>${isManager() ? `<button class="btn small" data-ci="${esc(d.id)}">Cancel</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">None.</p>'}`;
-  $$('[data-rm]').forEach(b => b.onclick = async () => { if (confirm('Remove this person?')) { await F.deleteDoc(dref('members', b.dataset.rm)); render(true); } });
+  $$('[data-rm]').forEach(b => b.onclick = async () => { if (confirm('Remove this person? They lose access right away.')) { await F.deleteDoc(dref('members', b.dataset.rm)); logActivity('removed member', b.dataset.rm); render(true); } });
+  $$('[data-role]').forEach(b => b.onchange = async () => {
+    if (b.value === 'owner' && !ask('Make this person an owner? Owners can change settings, the team and everything else.')) { b.value = b.dataset.was; return; }
+    try { await F.updateDoc(dref('members', b.dataset.role), { role: b.value }); logActivity('changed role', b.dataset.role + ' to ' + b.value); b.dataset.was = b.value; toast('Role changed'); }
+    catch (e) { b.value = b.dataset.was; toast('Couldn\'t change the role: ' + explain(e)); }
+  });
   $$('[data-ci]').forEach(b => b.onclick = async () => { await F.deleteDoc(F.doc(db, 'invites', b.dataset.ci)); render(true); });
 };
 
@@ -1337,6 +1489,12 @@ VIEWS.forms = main => {
   $$('[data-bp]', main).forEach(b => b.onclick = () => { const pk = packs[+b.dataset.bp]; const x = FM.blankContext(S.dealer, pk.for || ''); FM.show(pk.name + ' (blank)', FM.buildMany(FM.packItems(pk.items, x), x, pk.name)); });
 };
 
+async function saveSettings(data, msg = 'Saved') {
+  S.formDirty = false; // so the page redraws with what was saved
+  Object.assign(S.dealer, data);
+  const { state } = await settle(F.updateDoc(dref(), data), e => toast('Settings couldn\'t be saved: ' + explain(e), 8000));
+  toast(state === 'queued' ? 'Saved on this device; it will sync when you\'re back online.' : msg);
+}
 VIEWS.settings = main => {
   const d = S.dealer, a = d.addons || {};
   const own = S.role === 'owner';
@@ -1354,6 +1512,7 @@ VIEWS.settings = main => {
       ${field('docFee', 'Default doc fee', d.docFee, { type: 'number' })}${field('taxRate', 'Default sales tax %', d.taxRate, { type: 'number' })}
       ${field('invTaxRate', 'Vehicle inventory tax (VIT) %', d.invTaxRate, { type: 'number' })}
       ${field('attentionDays', 'Flag cars after this many days', d.attentionDays, { type: 'number' })}
+      ${field('idleMinutes', 'Sign out when not used for', String(d.idleMinutes || 0), { options: { 0: 'Never', 15: '15 minutes', 30: '30 minutes', 60: '1 hour', 240: '4 hours', 480: '8 hours' } })}
       <div class="f wide" style="margin-top:6px"><b>On your forms</b> <span class="muted" style="font-size:12px">These print on the bill of sale, Buyers Guide, contract and other forms.</span></div>
       ${field('license', 'Dealer license (GDN)', d.license)}${field('email', 'Email', d.email, { type: 'email' })}
       ${field('complaints', 'Complaints after sale go to (Buyers Guide)', d.complaints, { wide: true })}
@@ -1367,28 +1526,31 @@ VIEWS.settings = main => {
       <div class="plist" id="packs"></div>
       <div class="actions" style="justify-content:flex-start">${own ? '<button class="btn" id="newpack">New pack</button><button class="btn" id="resetpacks">Go back to the starting packs</button>' : ''}</div></div>
     <div class="card"><h2>Bring in data from the Dealer Desk phone app</h2>
-      <p class="muted">On the phone: Settings → Back up. Then pick that file here (.zip or .json). Cars, customers, deals and notes come in; running it again updates them instead of doubling them.</p>
-      <input type="file" id="imp" accept=".zip,.json"> <span id="impmsg" class="muted"></span></div>
-    <div class="card"><h2>Download your data</h2><div class="actions" style="justify-content:flex-start">
+      <p class="muted">On the phone: Settings → Back up. Then pick that file here (.zip or .json). Cars, customers, deals, notes and photos come in. Running it again updates them instead of doubling them, and anything newer here is kept.</p>
+      <input type="file" id="imp" accept=".zip,.json"> <span id="impmsg" class="muted" role="status"></span></div>
+    ${DC.cards(care())}
+    <div class="card"><h2>Spreadsheets</h2><div class="actions" style="justify-content:flex-start">
       ${['vehicles', 'customers', 'deals'].map(k => `<button class="btn" data-csv="${k}">${k[0].toUpperCase() + k.slice(1)} (CSV)</button>`).join('')}</div></div>`;
   $('#ao').onchange = async e => {
     await F.updateDoc(dref(), { ['addons.' + e.target.name]: e.target.checked });
     toast(e.target.checked ? 'Add-on turned on' : 'Add-on turned off');
   };
-  $('#save').onclick = async () => {
+  busy($('#save'), async () => {
     const v = readForm($('#df'));
-    await F.updateDoc(dref(), { name: v.name, phone: v.phone, street: v.street, city: v.city, state: v.state, zip: v.zip,
+    if (!v.name.trim()) return toast('Give the dealership a name');
+    if ([v.docFee, v.taxRate, v.invTaxRate, v.lateFee, v.lateDays, v.attentionDays].some(n => +n < 0) || +v.taxRate > 20 || +v.invTaxRate > 20) return toast('Check the numbers: fees can\'t be negative and tax is a percent');
+    await saveSettings({ idleMinutes: +v.idleMinutes || 0, name: v.name.trim(), phone: v.phone, street: v.street, city: v.city, state: v.state, zip: v.zip,
       docFee: +v.docFee || 0, taxRate: +v.taxRate || 0, invTaxRate: +v.invTaxRate || 0, attentionDays: +v.attentionDays || 60,
       license: v.license.trim(), email: v.email.trim(), complaints: v.complaints.trim(), lateFee: +v.lateFee || 0, lateDays: +v.lateDays || 0,
       serviceContracts: v.serviceContracts === 'yes' });
-    toast('Saved');
-  };
-  $('#savefees').onclick = async () => {
+  });
+  busy($('#savefees'), async () => {
     const v = readForm($('#feef'));
-    const fees = Object.fromEntries(L.FEE_KEYS.map(k => [k, +v[k] || 0]));
-    await F.updateDoc(dref(), { fees }); S.dealer.fees = fees; toast('Fees saved');
-  };
-  const savePacks = async list => { await F.updateDoc(dref(), { packs: list }); S.dealer.packs = list; drawPacks(); toast('Packs saved'); };
+    const bad = L.badNumbers(L.FEE_KEYS, v);
+    if (bad.length) return toast(bad.join('. ') + '.');
+    await saveSettings({ fees: Object.fromEntries(L.FEE_KEYS.map(k => [k, +v[k] || 0])) }, 'Fees saved');
+  });
+  const savePacks = async list => { await saveSettings({ packs: list }, 'Packs saved'); if ($('#packs')) drawPacks(); };
   const drawPacks = () => {
     const list = FM.packsOf(S.dealer);
     $('#packs').innerHTML = list.map((pk, i) => `<div class="prow"><div style="flex:1"><b>${esc(pk.name)}</b>${pk.for ? ` <span class="pill">${esc(L.DEAL_TYPE[pk.for] || pk.for)}</span>` : ''}
@@ -1401,6 +1563,7 @@ VIEWS.settings = main => {
   $('#newpack')?.addEventListener('click', () => packEditor(null, pk => savePacks([...FM.packsOf(S.dealer), pk])));
   $('#resetpacks')?.addEventListener('click', () => { if (confirm('Replace your packs with the starting packs?')) savePacks(FM.DEFAULT_PACKS.map(p => ({ ...p }))); });
   $('#imp').onchange = e => importBackup(e.target.files[0]);
+  DC.bindCards(care(), main);
   $$('[data-csv]').forEach(b => b.onclick = () => downloadCsv(b.dataset.csv));
 };
 
@@ -1409,34 +1572,16 @@ async function importBackup(file) {
   if (!file) return;
   msg('Reading…');
   try {
-    let json;
-    if (file.name.toLowerCase().endsWith('.zip')) {
-      if (!window.JSZip) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vendor/jszip.min.js'; s.onload = res; s.onerror = rej; document.head.append(s); });
-      const zip = await window.JSZip.loadAsync(file);
-      json = JSON.parse(await zip.file('backup.json').async('string'));
-    } else json = JSON.parse(await file.text());
-    if (json.app !== 'Dealer Desk') throw new Error('This isn\'t a Dealer Desk backup.');
-    const id = (p, n) => n ? 'phone-' + p + '-' + n : '';
-    const write = [];
-    for (const v of json.vehicles || []) write.push(['vehicles', id('v', v.id), L.clean(L.VEHICLE_FIELDS, v)]);
-    for (const c of json.customers || []) write.push(['customers', id('c', c.id), L.clean(L.CUSTOMER_FIELDS, c)]);
-    for (const d of json.deals || []) write.push(['deals', id('d', d.id), { ...L.clean(L.DEAL_FIELDS, d), customer_id: id('c', d.customer_id), vehicle_id: id('v', d.vehicle_id) }]);
-    for (const n of json.notes || []) write.push(['notes', id('n', n.id), { customer_id: id('c', n.customer_id), date: n.date || '', text: n.text || '', by: 'Phone app' }]);
-    for (let i = 0; i < write.length; i += 400) {
-      const b = F.writeBatch(db);
-      for (const [col, docId, data] of write.slice(i, i + 400)) b.set(dref(col, docId), { ...data, updated: Date.now(), updated_by: 'Phone import' }, { merge: true });
-      await b.commit();
-      msg(`Saving… ${Math.min(i + 400, write.length)} of ${write.length}`);
-    }
-    logActivity('imported phone backup', `${json.vehicles?.length || 0} cars, ${json.customers?.length || 0} customers, ${json.deals?.length || 0} deals`);
-    msg(`Done: ${json.vehicles?.length || 0} cars, ${json.customers?.length || 0} customers, ${json.deals?.length || 0} deals, ${json.notes?.length || 0} notes.`);
-    if (addon('website')) setTimeout(syncSite, 1500);
-  } catch (e) { msg('Couldn\'t import: ' + e.message); }
+    const done = await DC.importPhone(care(), file, msg);
+    setTimeout(() => msg(done), 100);
+    if (addon('website')) setTimeout(() => syncSite().catch(() => {}), 1500);
+  } catch (e) { msg('Couldn\'t import: ' + explain(e) + '.'); }
 }
 
 function downloadCsv(name) {
   const fields = { vehicles: L.VEHICLE_FIELDS, customers: L.CUSTOMER_FIELDS, deals: L.DEAL_FIELDS }[name];
-  const q = v => /[",\n]/.test(String(v ?? '')) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v ?? '');
+  // A cell that starts like a formula gets a ' so a spreadsheet shows it instead of running it.
+  const q = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v) && !/^-?\d+(\.\d+)?$/.test(v)) v = "'" + v; return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   const csv = [fields.join(','), ...S.data[name].map(r => fields.map(f => q(r[f])).join(','))].join('\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
@@ -1444,5 +1589,5 @@ function downloadCsv(name) {
 }
 
 // redraw after a modal closes if live data changed meanwhile
-new MutationObserver(() => { if (renderQueued && !document.querySelector('.modal-back')) { renderQueued = false; render(true); } })
+new MutationObserver(() => { if (renderQueued && !S.formDirty && !document.querySelector('.modal-back')) { renderQueued = false; render(true); } })
   .observe(document.body, { childList: true });

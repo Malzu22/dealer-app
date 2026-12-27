@@ -41,15 +41,20 @@ export function buildServer(who) {
 
   const log = (tool, detail) => col('activity').add({ at: Date.now(), who: who.name, kind: 'assistant', tool, detail: String(detail || '').slice(0, 500) })
     .catch(() => {});
-  const all = async name => (await col(name).get()).docs.map(d => ({ id: d.id, ...d.data() }));
+  // Deleted records stay in the database so the dealership can bring them back; assistants never see them.
+  const rows = s => s.docs.map(d => { const { rev, ...x } = d.data(); return { id: d.id, ...x }; });
+  const all = async name => L.live(rows(await col(name).get()));
   const one = async (name, id) => {
     const s = await col(name).doc(String(id)).get();
-    return s.exists ? { id: s.id, ...s.data() } : null;
+    const [x] = s.exists ? rows({ docs: [s] }) : [];
+    return L.isLive(x) ? x : null;
   };
+  // Every write carries the server's own time, which the phone app uses to find what changed.
+  const stamp = data => ({ ...data, updated: Date.now(), updated_by: who.name, rev: FieldValue.serverTimestamp() });
 
   const server = new McpServer({ name: 'dealer-desk', version: '1.0.0' }, {
     instructions: `You are connected to Dealer Desk for ${who.dealer.name}. You are "${who.name}". ` +
-      'Read anything. Customers, notes and non-money car details save right away. Prices, costs, recon, title status, ' +
+      'Read anything. Customers, notes and non-money car details save right away. Prices, costs, recon, lot pack, title status, ' +
       'marking cars sold and any deal change go to the owner as an approval request; tell the user it is waiting for their OK.',
   });
 
@@ -84,9 +89,9 @@ export function buildServer(who) {
   tool('get_vehicle', 'Everything about one car, with its deals.', { id: z.string() }, async ({ id }) => {
     const v = await one('vehicles', id);
     if (!v) return fail('No car with that id.');
-    const deals = (await col('deals').where('vehicle_id', '==', id).get()).docs.map(d => ({ id: d.id, ...d.data() }));
+    const deals = L.live(rows(await col('deals').where('vehicle_id', '==', id).get()));
     const { photos, ...car } = v; // photos are pictures saved in the database; just count them
-    return text({ ...car, photo_count: (photos || []).length, days_in_stock: L.daysInStock(v), deals });
+    return text({ ...car, photo_count: Array.isArray(photos) ? photos.length : 0, days_in_stock: L.daysInStock(v), deals });
   });
 
   tool('search_customers', 'List or search customers and leads by name, phone or email; filter by status (lead, active, sold, lost) or follow-ups due.', {
@@ -106,11 +111,11 @@ export function buildServer(who) {
     if (!c) return fail('No customer with that id.');
     const [notes, deals] = await Promise.all([
       col('notes').where('customer_id', '==', id).get(), col('deals').where('customer_id', '==', id).get()]);
-    return text({ ...c, notes: notes.docs.map(d => d.data()), deals: deals.docs.map(d => ({ id: d.id, ...d.data() })) });
+    return text({ ...c, notes: L.live(rows(notes)), deals: L.live(rows(deals)) });
   });
 
-  tool('list_deals', 'List deals, optionally by stage (pending, in_transit, sold, cancelled).', {
-    stage: z.enum(['pending', 'in_transit', 'sold', 'cancelled']).optional(),
+  tool('list_deals', 'List deals, optionally by stage (pending, needs_financing, in_transit, sold, cancelled).', {
+    stage: z.enum(['pending', 'needs_financing', 'in_transit', 'sold', 'cancelled']).optional(),
   }, async ({ stage }) => {
     const [deals, vehicles, customers] = await Promise.all([all('deals'), all('vehicles'), all('customers')]);
     const v = Object.fromEntries(vehicles.map(x => [x.id, x]));
@@ -146,6 +151,8 @@ export function buildServer(who) {
     const fields = COLS[collection];
     const c = L.clean(fields, changes || {});
     if (!Object.keys(c).length) return fail('No known fields to change. Fields: ' + fields.join(', '));
+    const bad = L.badNumbers(fields, changes || {});
+    if (bad.length) return fail('Check these numbers: ' + bad.join('; ') + '.');
     const existing = id ? await one(collection, id) : null;
     if (id && !existing) return fail('No record with that id.');
     if (L.needsApproval(collection, c, !id)) {
@@ -153,7 +160,7 @@ export function buildServer(who) {
       const ref = await col('approvals').add({ collection, docId: id || null, changes: c, before, reason: reason || '', status: 'pending', created: Date.now(), ...by });
       return text({ saved: false, waiting_for_approval: true, approval_id: ref.id, message: 'Sent to the owner for approval. It changes nothing until they approve it on the Approvals page.' });
     }
-    const data = { ...c, updated: Date.now(), updated_by: who.name };
+    const data = stamp(c);
     if (id) {
       await col(collection).doc(id).set(data, { merge: true });
       return text({ saved: true, id });
@@ -164,13 +171,13 @@ export function buildServer(who) {
     return text({ saved: true, id: ref.id });
   }
 
-  tool('save_vehicle', 'Add a car or change one. Fields: ' + L.VEHICLE_FIELDS.join(', ') + '. Changes to cost, recon, price, status, title or sold_date go to the owner for approval.', changeSchema, a => save('vehicles', a));
+  tool('save_vehicle', 'Add a car or change one. Fields: ' + L.VEHICLE_FIELDS.join(', ') + '. Changes to ' + [...L.VEHICLE_NEEDS_OK].join(', ') + ' go to the owner for approval.', changeSchema, a => save('vehicles', a));
   tool('save_customer', 'Add a customer or lead, or change one. Fields: ' + L.CUSTOMER_FIELDS.join(', ') + '. Dates are YYYY-MM-DD.', changeSchema, a => save('customers', a));
   tool('save_deal', 'Propose a new deal or a change to one. Always goes to the owner for approval. Fields: ' + L.DEAL_FIELDS.join(', ') + '. customer_id and vehicle_id are ids from the search tools.', changeSchema, a => save('deals', a));
 
   tool('add_note', 'Add a note to a customer\'s file (a call, a visit, what they want).', { customer_id: z.string(), text: z.string() }, async ({ customer_id, text: t }) => {
     if (!(await one('customers', customer_id))) return fail('No customer with that id.');
-    await col('notes').add({ customer_id, date: L.today(), text: t.slice(0, 4000) + ' — ' + who.name, at: Date.now() });
+    await col('notes').add(stamp({ customer_id, date: L.today(), text: t.slice(0, 4000), by: who.name, at: Date.now() }));
     return text({ saved: true });
   });
 

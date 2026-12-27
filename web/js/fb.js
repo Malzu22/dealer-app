@@ -24,11 +24,19 @@ if (!config || !config.projectId) {
 export { config };
 export const app = F.initializeApp(config);
 export const auth = F.getAuth(app);
-export const db = F.getFirestore(app);
+// Staff screens keep a copy of the data on this device, so they open fast and keep working when the internet drops.
+// Changes made offline are sent when it's back. The public car site (site.html) keeps nothing.
+const publicSite = /site\.html$|\/s\//.test(location.pathname);
+export const db = publicSite ? F.getFirestore(app)
+  : F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
 export const storage = F.getStorage(app);
 if (local) {
   F.connectAuthEmulator(auth, 'http://' + location.hostname + ':9099', { disableWarnings: true });
   F.connectFirestoreEmulator(db, location.hostname, 8080);
   F.connectStorageEmulator(storage, location.hostname, 9199);
+}
+// The last sign-out couldn't clear the copy (another tab was open): clear it before anything is read.
+if (!publicSite && localStorage.getItem('dd.clear')) {
+  try { await F.clearIndexedDbPersistence(db); localStorage.removeItem('dd.clear'); } catch { /* another tab still has it open */ }
 }
 export { F };

@@ -24,22 +24,33 @@ export const FREQ = { monthly: 'Monthly', semimonthly: 'Semi-monthly', biweekly:
 export const WARRANTY = { as_is: 'As is, no dealer warranty', implied: 'Implied warranties only' };
 export const BRAND = { '': 'Clean (no brand)', rebuilt: 'Rebuilt salvage', salvage: 'Salvage', flood: 'Flood damage' };
 
-export const VEHICLE_FIELDS = ['stock', 'vin', 'year', 'make', 'model', 'trim', 'body', 'engine', 'color', 'miles',
-  'cost', 'recon', 'price', 'acquired', 'status', 'title', 'sold_date', 'notes', 'warranty', 'brand', 'seller_name', 'seller_address',
-  'seller_phone'];
-export const CUSTOMER_FIELDS = ['first', 'middle', 'last', 'phone', 'email', 'street', 'city', 'state', 'zip', 'dob',
-  'dl_number', 'dl_state', 'dl_expiry', 'source', 'status', 'follow_up', 'follow_up_note', 'notes'];
-export const DEAL_FIELDS = ['deal_no', 'customer_id', 'vehicle_id', 'type', 'stage', 'date', 'lender', 'price', 'doc_fee',
-  'tax_rate', 'title_fees', 'service_contract', 'gap', 'other_fees', 'trade_allowance', 'trade_payoff', 'trade_desc',
-  'cash_down', 'apr', 'target_payment', 'term', 'frequency', 'first_due', 'amount_financed', 'payment',
-  'total_sale_price', 'notes'];
-export const NUMBER_FIELDS = new Set(['year', 'miles', 'cost', 'recon', 'price', 'doc_fee', 'tax_rate', 'title_fees',
-  'service_contract', 'gap', 'other_fees', 'trade_allowance', 'trade_payoff', 'cash_down', 'apr', 'target_payment',
-  'term', 'amount_financed', 'payment', 'total_sale_price']);
+// Every field the car, customer and deal forms can save. A field missing here is silently lost on save,
+// so tools/webtest/logic.test.mjs fails when a form has a field that isn't listed.
+export const VEHICLE_FIELDS = ['stock', 'vin', 'year', 'make', 'model', 'trim', 'body', 'engine', 'color', 'int_color', 'miles', 'condition',
+  'status', 'sale_type', 'location', 'price', 'special_price', 'msrp', 'min_down', 'cost', 'recon', 'pack', 'write_down',
+  'title', 'brand', 'warranty', 'inspection', 'key_code', 'sold_date', 'acquired', 'source', 'pay_method',
+  'seller_name', 'seller_phone', 'seller_address', 'public_description', 'notes'];
+export const CUSTOMER_FIELDS = ['ctype', 'company', 'first', 'middle', 'last', 'phone', 'home_phone', 'work_phone', 'email', 'dob',
+  'street', 'city', 'county', 'state', 'zip', 'id_type', 'dl_number', 'dl_state', 'dl_issued', 'dl_expiry',
+  'status', 'source', 'lead_type', 'sales_rep', 'follow_up', 'follow_up_note', 'notes'];
+export const DEAL_FIELDS = ['deal_no', 'customer_id', 'cobuyer_id', 'vehicle_id', 'type', 'stage', 'date', 'salesperson', 'lender', 'price', 'doc_fee',
+  'tax_rate', 'inv_tax_rate', ...FEE_KEYS, 'title_fees', 'service_contract', 'gap', 'other_fees',
+  'trade_vin', 'trade_year', 'trade_make', 'trade_model', 'trade_miles', 'trade_allowance', 'trade_payoff', 'trade_desc',
+  'cash_down', 'apr', 'target_payment', 'term', 'frequency', 'first_due', 'back_gross', 'amount_financed', 'payment',
+  'total_sale_price', 'title_work', 'title_number', 'title_state', 'title_due', 'title_done', 'notes'];
+export const NUMBER_FIELDS = new Set(['year', 'miles', 'cost', 'recon', 'price', 'special_price', 'msrp', 'min_down', 'pack', 'write_down',
+  'doc_fee', 'tax_rate', 'inv_tax_rate', ...FEE_KEYS, 'title_fees', 'service_contract', 'gap', 'other_fees',
+  'trade_year', 'trade_miles', 'trade_allowance', 'trade_payoff', 'cash_down', 'apr', 'target_payment',
+  'term', 'back_gross', 'amount_financed', 'payment', 'total_sale_price']);
+
+// Only managers change what a car cost, and only managers change a sold deal (staff can still follow its title).
+// firestore.rules has the same two lists.
+export const COST_FIELDS = ['cost', 'recon', 'pack', 'write_down'];
+export const AFTER_SALE_FIELDS = ['title_work', 'title_number', 'title_state', 'title_due', 'title_done', 'notes'];
 
 // Assistants can change anything else directly. These wait for the owner's OK:
 // money on a car, its title, and marking it sold. Every deal change counts as money.
-export const VEHICLE_NEEDS_OK = new Set(['cost', 'recon', 'price', 'status', 'title', 'sold_date']);
+export const VEHICLE_NEEDS_OK = new Set(['cost', 'recon', 'price', 'special_price', 'msrp', 'min_down', 'pack', 'write_down', 'status', 'title', 'sold_date']);
 export function needsApproval(collection, changes, isNew) {
   if (collection === 'deals') return true;
   if (collection === 'vehicles') {
@@ -64,6 +75,32 @@ export function clean(fields, input) {
   return out;
 }
 
+/** Numbers that can't be right, as readable messages. Empty is fine; blank fields save as 0. */
+export function badNumbers(fields, input) {
+  const out = [];
+  const label = k => (FEE_LINES.find(f => f[0] === k) || [])[1] || k.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+  const maxYear = new Date().getFullYear() + 2;
+  for (const k of fields) {
+    if (!NUMBER_FIELDS.has(k)) continue;
+    const raw = input[k];
+    if (raw === undefined || raw === null || raw === '') continue;
+    const v = Number(raw);
+    if (!Number.isFinite(v)) out.push(`${label(k)} isn't a number`);
+    else if (v === 0) continue;
+    else if ((k === 'year' || k === 'trade_year') && (v < 1900 || v > maxYear || !Number.isInteger(v))) out.push(`${label(k)} ${raw} isn't a model year`);
+    else if (v < 0 && k !== 'back_gross') out.push(`${label(k)} can't be negative`);
+    else if (['tax_rate', 'inv_tax_rate'].includes(k) && v > 20) out.push(`${label(k)} of ${v}% is too high`);
+    else if (k === 'apr' && v > 100) out.push(`APR of ${v}% is too high`);
+    else if (k === 'term' && (v > 600 || !Number.isInteger(v))) out.push('Number of payments should be a whole number up to 600');
+    else if (v > 9999999) out.push(`${label(k)} is too large`);
+  }
+  return out;
+}
+
+/** Deleted records stay in the database so they can be brought back; everything else skips them. */
+export const isLive = r => !!r && !r.deleted;
+export const live = list => (list || []).filter(isLive);
+
 export const today = () => {
   const d = new Date();
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -71,7 +108,7 @@ export const today = () => {
 export const monthStart = () => today().slice(0, 8) + '01';
 
 export function daysInStock(v) {
-  if (!v.acquired) return 0;
+  if (!v?.acquired) return 0;
   const end = v.status === 'sold' && v.sold_date ? v.sold_date : today();
   const ms = Date.parse(end) - Date.parse(v.acquired);
   return Number.isFinite(ms) ? Math.max(0, Math.round(ms / 86400000)) : 0;
@@ -89,17 +126,22 @@ export function attentionReason(v, days = 60) {
 }
 
 export function vehicleName(v) {
+  if (!v) return 'Vehicle';
   return [v.year || '', v.make, v.model, v.trim].filter(Boolean).join(' ') || 'Vehicle';
 }
 export function customerName(c) {
+  if (!c) return 'Customer';
   if (c.ctype === 'business' && c.company) return c.company;
   return [c.first, c.last].filter(Boolean).join(' ') || c.company || 'Customer';
 }
 
-export function summary({ vehicles, customers, deals }, attentionDays = 60) {
+export function summary({ vehicles: allVehicles, customers, deals }, attentionDays = 60) {
   const ms = monthStart();
   const t = today();
-  const vById = Object.fromEntries(vehicles.map(v => [v.id, v]));
+  // A sold deal keeps its car's cost even if the car was deleted later.
+  const vById = Object.fromEntries(allVehicles.map(v => [v.id, v]));
+  const vehicles = live(allVehicles);
+  customers = live(customers); deals = live(deals);
   const open = vehicles.filter(v => v.status !== 'sold');
   const soldMonth = deals.filter(d => d.stage === 'sold' && (d.date || '') >= ms);
   return {

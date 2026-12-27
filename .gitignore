@@ -9,3 +9,4 @@ node_modules/
 .firebase/
 tools/webtest/shots/
 tools/webtest/showcase/
+node_modules
