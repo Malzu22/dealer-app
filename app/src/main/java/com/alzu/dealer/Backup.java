@@ -33,33 +33,36 @@ final class Backup {
         root.put("app", "Dealer Desk");
         root.put("version", 1);
         root.put("saved", Fmt.today());
+        if (!Fmt.empty(device)) root.put("device", device);
         root.put("vehicles", rows(db.allVehicles().size(), new Rows() {
             public void fill(JSONArray a) throws JSONException {
-                for (Db.Vehicle v : db.allVehicles()) a.put(obj(v.id, Db.values(v)));
+                for (Db.Vehicle v : db.allVehicles()) a.put(obj(v, Db.values(v)));
             }
         }));
         root.put("customers", rows(0, new Rows() {
             public void fill(JSONArray a) throws JSONException {
-                for (Db.Customer c : db.allCustomers()) a.put(obj(c.id, Db.values(c)));
+                for (Db.Customer c : db.allCustomers()) a.put(obj(c, Db.values(c)));
             }
         }));
         root.put("deals", rows(0, new Rows() {
             public void fill(JSONArray a) throws JSONException {
-                for (Db.Deal d : db.allDeals()) a.put(obj(d.id, Db.values(d)));
+                for (Db.Deal d : db.allDeals()) a.put(obj(d, Db.values(d)));
             }
         }));
         JSONArray notes = new JSONArray();
         for (Db.Note n : db.notes(0)) {
-            JSONObject o = new JSONObject();
-            o.put("id", n.id);
-            o.put("customer_id", n.customerId);
-            o.put("date", n.date);
-            o.put("text", n.text);
-            notes.put(o);
+            ContentValues cv = new ContentValues();
+            cv.put("customer_id", n.customerId);
+            cv.put("date", n.date);
+            cv.put("text", n.text);
+            notes.put(obj(n, cv));
         }
         root.put("notes", notes);
         return root.toString(1);
     }
+
+    /** Tells the website's import which phone a backup came from. Set by the app when it starts. */
+    static String device = "";
 
     private interface Rows {
         void fill(JSONArray a) throws JSONException;
@@ -71,9 +74,12 @@ final class Backup {
         return a;
     }
 
-    private static JSONObject obj(long id, ContentValues cv) throws JSONException {
+    /** Website fields the phone has no column for go in next to the others. Sharing details stay out. */
+    private static JSONObject obj(Db.Rec r, ContentValues cv) throws JSONException {
         JSONObject o = new JSONObject();
-        o.put("id", id);
+        for (String k : SyncStore.keys(r.more)) o.put(k, r.more.get(k));
+        o.put("id", r.id);
+        o.put("updated", r.updated);
         for (String k : cv.keySet()) {
             Object v = cv.get(k);
             o.put(k, v == null ? JSONObject.NULL : v);
@@ -157,6 +163,39 @@ final class Backup {
         return restore(db, new String(data, "UTF-8"));
     }
 
+    /** Throws, with the reason, when a file isn't a backup that can be read. Changes nothing. */
+    static void check(byte[] data) throws Exception {
+        String json = null;
+        if (data.length > 1 && data[0] == 'P' && data[1] == 'K') {
+            ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(data));
+            try {
+                ZipEntry e;
+                byte[] buf = new byte[16384];
+                while ((e = z.getNextEntry()) != null) {
+                    if (!"backup.json".equals(e.getName())) continue;
+                    ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                    int r;
+                    while ((r = z.read(buf)) > 0) {
+                        bo.write(buf, 0, r);
+                        if (bo.size() > 40 * 1024 * 1024) throw new Exception("The backup file is too large.");
+                    }
+                    json = bo.toString("UTF-8");
+                }
+            } finally {
+                z.close();
+            }
+        } else {
+            json = new String(data, "UTF-8");
+        }
+        JSONObject root;
+        try {
+            root = new JSONObject(json == null ? "" : json);
+        } catch (JSONException e) {
+            throw new Exception("This file isn't a Dealer Desk backup.");
+        }
+        if (!root.has("vehicles") || !root.has("customers") || !root.has("deals")) throw new Exception("This file isn't a Dealer Desk backup.");
+    }
+
     /** Replaces everything on the phone with the backup. Returns a short summary. */
     static String restore(Db db, String json) throws JSONException {
         JSONObject root = new JSONObject(json);
@@ -179,14 +218,22 @@ final class Backup {
     }
 
     private static int load(Db db, String table, JSONArray a) throws JSONException {
+        java.util.Set<String> cols = db.backupCols(table);
         for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.getJSONObject(i);
             ContentValues cv = new ContentValues();
+            JSONObject more = new JSONObject();
+            if ("vehicles".equals(table) && !(o.opt("photos") instanceof String)) o.remove("photos");
             Iterator<String> keys = o.keys();
             while (keys.hasNext()) {
                 String k = keys.next();
                 if ("id".equals(k)) continue;
                 Object val = o.get(k);
+                if (!cols.contains(k)) {
+                    // A backup from a newer app or another phone: keep what this version has no place for.
+                    if (!Db.syncCol(k)) more.put(k, val);
+                    continue;
+                }
                 if (val == JSONObject.NULL) cv.putNull(k);
                 else if (val instanceof Integer) cv.put(k, (Integer) val);
                 else if (val instanceof Long) cv.put(k, (Long) val);
@@ -194,6 +241,7 @@ final class Backup {
                 else if (val instanceof Boolean) cv.put(k, (Boolean) val);
                 else cv.put(k, String.valueOf(val));
             }
+            cv.put("more", more.toString());
             db.insertWithId(table, o.getLong("id"), cv);
         }
         return a.length();
@@ -227,19 +275,20 @@ final class Backup {
 
     static String csvDeals(Db db) {
         StringBuilder b = new StringBuilder();
-        line(b, "Deal #", "Date", "Stage", "Type", "Lender", "Customer", "Phone", "Stock", "Car", "VIN", "Sale price", "Doc fee",
-                "Tax %", "Title and license", "Service contract", "GAP", "Other fees", "Trade", "Trade allowance", "Trade payoff",
+        line(b, "Deal #", "Date", "Stage", "Type", "Lender", "Salesperson", "Customer", "Co-buyer", "Phone", "Stock", "Car", "VIN", "Sale price", "Doc fee",
+                "Tax %", "Title and license", "Service contract", "GAP", "Other fees", "Inventory tax %", "Lender fee", "Trade", "Trade VIN", "Trade allowance", "Trade payoff",
                 "Cash down", "Amount financed", "APR", "Payments", "Frequency", "Payment", "First due", "Total sale price", "Front gross", "Notes");
         List<Db.Deal> deals = db.allDeals();
         for (Db.Deal d : deals) {
             Db.Customer c = db.customer(d.customerId);
             Db.Vehicle v = db.vehicle(d.vehicleId);
-            double gross = v == null ? 0 : d.price - v.cost - v.recon;
-            line(b, d.dealNo, d.date, Ui.label(Ui.STAGE, Ui.STAGE_L, d.stage), Ui.label(Ui.DEAL_TYPE, Ui.DEAL_TYPE_L, d.type), d.lender,
-                    c == null ? "" : c.name(), c == null ? "" : c.phone, v == null ? "" : v.stock, v == null ? "" : v.name(),
-                    v == null ? "" : v.vin, Fmt.num(d.price), Fmt.num(d.docFee), Fmt.num(d.taxRate), Fmt.num(d.titleFees),
-                    Fmt.num(d.serviceContract), Fmt.num(d.gap), Fmt.num(d.otherFees), d.tradeDesc, Fmt.num(d.tradeAllowance),
-                    Fmt.num(d.tradePayoff), Fmt.num(d.cashDown), Fmt.num(d.amountFinanced), Fmt.num(d.apr),
+            Db.Customer co = d.cobuyerId > 0 ? db.customer(d.cobuyerId) : null;
+            double gross = v == null ? 0 : Finance.front(d.price, d.docFee, v);
+            line(b, d.dealNo, d.date, Ui.label(Ui.STAGE, Ui.STAGE_L, d.stage), Ui.label(Ui.DEAL_TYPE, Ui.DEAL_TYPE_L, d.type), d.lender, d.get("salesperson"),
+                    c == null ? "" : c.name(), co == null ? "" : co.name(), c == null ? "" : c.phone, v == null ? "" : v.stock, v == null ? "" : v.name(),
+                    v == null ? "" : v.vin, Fmt.num(d.price), Fmt.num(d.docFee), Fmt.rate(d.taxRate), Fmt.num(Finance.govFees(d)),
+                    Fmt.num(d.serviceContract), Fmt.num(d.gap), Fmt.num(d.otherFees), Fmt.rate(d.num("inv_tax_rate")), Fmt.num(d.num("lender_fee")), d.tradeDesc, d.get("trade_vin"), Fmt.num(d.tradeAllowance),
+                    Fmt.num(d.tradePayoff), Fmt.num(d.cashDown), Fmt.num(d.amountFinanced), Fmt.rate(d.apr),
                     d.term > 0 ? String.valueOf(d.term) : "", d.financed() ? Finance.freqLabel(d.frequency) : "",
                     Fmt.num(d.payment), d.firstDue, Fmt.num(d.totalSalePrice), Fmt.num(gross), d.notes);
         }

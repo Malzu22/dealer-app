@@ -47,7 +47,8 @@ final class Docs {
     static final String PACK_FINANCE = "pack_finance";
     static final String PACK_BHPH = "pack_bhph";
     static final String PACK_TRADE = "pack_trade";
-    static final String[] PACKS = {PACK_CASH, PACK_FINANCE, PACK_BHPH, PACK_TRADE};
+    static final String PACK_WHOLESALE = "pack_wholesale";
+    static final String[] PACKS = {PACK_CASH, PACK_FINANCE, PACK_BHPH, PACK_TRADE, PACK_WHOLESALE};
 
     // Official TxDMV forms. They're listed in each pack but printed from TxDMV or webDEALER, not drawn here.
     static final String TX_130U = "tx_130u";
@@ -84,6 +85,7 @@ final class Docs {
     static String packFor(String dealType) {
         if ("bhph".equals(dealType)) return PACK_BHPH;
         if ("finance".equals(dealType)) return PACK_FINANCE;
+        if ("wholesale".equals(dealType)) return PACK_WHOLESALE;
         return PACK_CASH;
     }
 
@@ -92,6 +94,7 @@ final class Docs {
             case PACK_FINANCE: return "Finance deal pack";
             case PACK_BHPH: return "BHPH deal pack";
             case PACK_TRADE: return "Trade-in pack";
+            case PACK_WHOLESALE: return "Wholesale pack";
             default: return "Cash deal pack";
         }
     }
@@ -100,6 +103,7 @@ final class Docs {
         switch (pack) {
             case PACK_FINANCE: return "Title application, Buyers Guide and power of attorney. The lender's contract comes from the lender.";
             case PACK_BHPH: return "Everything in the cash pack plus the installment contract and payment schedule.";
+            case PACK_WHOLESALE: return "For a sale to another dealer: bill of sale, odometer statement and power of attorney.";
             case PACK_TRADE: return "For a deal with a trade-in: as-is page and odometer statements for both cars.";
             default: return "Bill of sale, title papers, insurance, disclosures, Buyers Guide and We Owe.";
         }
@@ -112,6 +116,8 @@ final class Docs {
                 return new String[]{TX_130U, BUYERS_GUIDE, TX_POA};
             case PACK_BHPH:
                 return new String[]{CREDIT_APP, BILL_OF_SALE, CONTRACT, SCHEDULE, PRIVACY, RECEIPT, TX_130U, TX_POA, INSURANCE, ODOMETER, AIRBAG, CONTACT, PRODUCTS, BUYERS_GUIDE, WE_OWE};
+            case PACK_WHOLESALE:
+                return new String[]{BILL_OF_SALE, ODOMETER, TX_POA};
             case PACK_TRADE:
                 return new String[]{TX_130U, BILL_OF_SALE, AS_IS, ODOMETER, ODOMETER_TRADE, PAYOFF, BUYERS_GUIDE, TX_POA, TX_REPO};
             default:
@@ -238,6 +244,7 @@ final class Docs {
 
     private static File make(Context c, String key, Db.Deal d, Db.Vehicle v, Db.Customer cu, Prefs prefs, boolean blank) throws Exception {
         Data x = new Data(d, v, cu, prefs);
+        if (!blank && d != null && d.cobuyerId > 0) x.co = Db.get(c).customer(d.cobuyerId);
         List<String> items = new ArrayList<>();
         String pack = null;
         if (isPack(key)) {
@@ -349,6 +356,7 @@ final class Docs {
         d.date = "";
         if (PACK_BHPH.equals(key) || CONTRACT.equals(key) || SCHEDULE.equals(key)) d.type = "bhph";
         else if (PACK_FINANCE.equals(key)) d.type = "finance";
+        else if (PACK_WHOLESALE.equals(key)) d.type = "wholesale";
         Db.Vehicle v = new Db.Vehicle();
         v.warranty = "as_is";
         if (BRAND_ACK.equals(key) || BRAND_SIGN.equals(key)) v.brand = "rebuilt";
@@ -359,7 +367,7 @@ final class Docs {
     static List<String> packItems(String pack, Data x) {
         List<String> l = new ArrayList<>();
         for (String k : packContents(pack)) l.add(k);
-        boolean trade = x.d != null && (!Fmt.empty(x.d.tradeDesc) || x.d.tradeAllowance > 0);
+        boolean trade = x.trade();
         if (trade && !l.contains(ODOMETER_TRADE)) {
             int at = l.indexOf(ODOMETER);
             l.add(at < 0 ? l.size() : at + 1, ODOMETER_TRADE);
@@ -424,6 +432,8 @@ final class Docs {
         final Prefs p;
         final Finance.Input in;
         final Finance.Result r;
+        /** The second buyer on the deal, or null. */
+        Db.Customer co;
 
         Data(Db.Deal d, Db.Vehicle v, Db.Customer c, Prefs p) {
             this.d = d;
@@ -431,22 +441,8 @@ final class Docs {
             this.c = c == null ? new Db.Customer() : c;
             this.p = p;
             if (d != null) {
-                in = new Finance.Input();
-                in.cashPrice = d.price;
-                in.docFee = d.docFee;
-                in.taxRate = d.taxRate;
-                in.titleFees = d.titleFees;
-                in.serviceContract = d.serviceContract;
-                in.gap = d.gap;
-                in.otherFees = d.otherFees;
-                in.tradeAllowance = d.tradeAllowance;
-                in.tradePayoff = d.tradePayoff;
-                in.cashDown = d.cashDown;
-                in.apr = d.apr;
+                in = Finance.input(d);
                 in.term = Math.max(1, d.term);
-                in.frequency = d.frequency;
-                in.targetPayment = d.targetPayment;
-                in.financed = d.financed();
                 r = Finance.desk(in);
             } else {
                 in = null;
@@ -457,12 +453,47 @@ final class Docs {
         String dealNo() { return d == null ? "" : d.dealNo; }
         String date() { return d == null ? Fmt.nice(Fmt.today()) : Fmt.nice(d.date); }
 
+        private static String fullName(Db.Customer c) {
+            if (c.business() && !Fmt.empty(c.get("company"))) return c.get("company");
+            return (Fmt.nz(c.first) + " " + Fmt.nz(c.middle) + " " + Fmt.nz(c.last)).trim().replaceAll("\\s+", " ");
+        }
+
         String buyerName() {
-            String n = (Fmt.nz(c.first) + " " + Fmt.nz(c.middle) + " " + Fmt.nz(c.last)).trim().replaceAll("\\s+", " ");
-            return n;
+            return fullName(c);
+        }
+
+        String cobuyerName() {
+            return co == null ? "" : fullName(co);
+        }
+
+        String cobuyerAddress() {
+            return co == null ? "" : address(co);
+        }
+
+        /** What goes to the state and county. */
+        double govFees() {
+            return d == null ? 0 : Finance.govFees(d);
+        }
+
+        boolean trade() {
+            return d != null && (!Fmt.empty(d.tradeDesc) || !Fmt.empty(d.get("trade_vin")) || d.tradeAllowance > 0);
+        }
+
+        String tradeName() {
+            return d == null ? "" : tradeName(d);
+        }
+
+        static String tradeName(Db.Deal d) {
+            String n = (d.get("trade_year").equals("0") ? "" : d.get("trade_year")) + " " + d.get("trade_make") + " " + d.get("trade_model");
+            n = n.trim().replaceAll("\\s+", " ");
+            return n.isEmpty() ? Fmt.nz(d.tradeDesc) : n;
         }
 
         String buyerCity() {
+            return city(c);
+        }
+
+        private static String city(Db.Customer c) {
             StringBuilder b = new StringBuilder();
             if (!Fmt.empty(c.city)) b.append(c.city);
             if (!Fmt.empty(c.state)) b.append(b.length() > 0 ? ", " : "").append(c.state);
@@ -471,8 +502,12 @@ final class Docs {
         }
 
         String buyerAddress() {
+            return address(c);
+        }
+
+        private static String address(Db.Customer c) {
             String a = Fmt.nz(c.street);
-            String city = buyerCity();
+            String city = city(c);
             return (a + (a.isEmpty() || city.isEmpty() ? "" : ", ") + city).trim();
         }
 
@@ -609,24 +644,27 @@ final class Docs {
         p.boxes(new String[]{"ADDRESS", "DRIVER LICENSE # / STATE"},
                 new String[]{x.buyerAddress(), (Fmt.nz(x.c.dlNumber) + (Fmt.empty(x.c.dlState) ? "" : " / " + x.c.dlState)).trim()},
                 new float[]{0.65f, 0.35f});
-        p.boxes(new String[]{"CO-BUYER NAME", "CO-BUYER ADDRESS"}, new String[]{"", ""}, new float[]{0.45f, 0.55f});
+        p.boxes(new String[]{"CO-BUYER NAME", "CO-BUYER ADDRESS"}, new String[]{x.cobuyerName(), x.cobuyerAddress()}, new float[]{0.45f, 0.55f});
         p.gap(6);
         p.bar("VEHICLE");
         vehicleBoxes(p, x);
-        if (!Fmt.empty(x.d.tradeDesc) || x.d.tradeAllowance > 0) {
+        if (x.trade()) {
             p.gap(6);
             p.bar("TRADE-IN");
             p.boxes(new String[]{"TRADE-IN (YEAR, MAKE, MODEL)", "ALLOWANCE", "PAYOFF"},
-                    new String[]{x.d.tradeDesc, Fmt.money(x.d.tradeAllowance), Fmt.money(x.d.tradePayoff)}, new float[]{0.56f, 0.22f, 0.22f});
+                    new String[]{x.tradeName(), Fmt.money(x.d.tradeAllowance), Fmt.money(x.d.tradePayoff)}, new float[]{0.56f, 0.22f, 0.22f});
         }
+        if (!Fmt.empty(x.d.get("trade_vin"))) p.boxes(new String[]{"TRADE-IN VIN", "ODOMETER (MILES)"},
+                new String[]{x.d.get("trade_vin"), x.d.num("trade_miles") > 0 ? String.format(Locale.US, "%,d", (long) x.d.num("trade_miles")) : ""}, new float[]{0.6f, 0.4f});
         p.gap(6);
         p.bar("PRICE AND PAYMENT");
         Finance.Result r = x.r;
         p.money("Cash price of vehicle", x.d.price);
         if (x.d.docFee > 0) p.money("Documentary fee", x.d.docFee);
         if (x.d.tradeAllowance > 0) p.money("Less trade-in allowance (for tax)", -x.d.tradeAllowance);
-        p.money(String.format(Locale.US, "Sales tax (%s%% of %s)", Fmt.num(x.d.taxRate), Fmt.money(Math.max(0, x.d.price - x.d.tradeAllowance))), r.salesTax);
-        if (x.d.titleFees > 0) p.money("Title, license and registration fees", x.d.titleFees);
+        if (!x.in.wholesale) p.money(String.format(Locale.US, "Sales tax (%s%% of %s)", Fmt.rate(x.d.taxRate), Fmt.money(Math.max(0, x.d.price - x.d.tradeAllowance))), r.salesTax);
+        if (r.inventoryTax > 0) p.money("Vehicle inventory tax (" + Fmt.rate(x.in.invTaxRate) + "%)", r.inventoryTax);
+        feeLines(p, x, "Title, license and registration fees");
         if (x.d.serviceContract > 0) p.money("Service contract", x.d.serviceContract);
         if (x.d.gap > 0) p.money("GAP", x.d.gap);
         if (x.d.otherFees > 0) p.money("Other fees", x.d.otherFees);
@@ -657,6 +695,18 @@ final class Docs {
         p.gap(4);
         p.signatures("Buyer", "Date", "Co-buyer", "Date");
         p.signatures("Dealer representative", "Date", "Printed name and title", "");
+    }
+
+    /** Each state fee by name when the deal has them, otherwise the one amount; then the lender's own fee. */
+    private static void feeLines(P p, Data x, String one) {
+        boolean named = false;
+        for (String[] f : Finance.FEE_LINES) {
+            if (f[2].isEmpty() || x.d.num(f[0]) <= 0) continue;
+            p.money(f[1], x.d.num(f[0]));
+            named = true;
+        }
+        if (!named && x.govFees() > 0) p.money(one, x.govFees());
+        if (x.in.lenderFee > 0) p.money("Lender processing fee", x.in.lenderFee);
     }
 
     private static String warrantyLine(Data x) {
@@ -710,8 +760,8 @@ final class Docs {
         p.gap(8);
         p.bar(trade ? "VEHICLE TRADED IN" : "VEHICLE");
         if (trade) {
-            p.boxes(new String[]{"YEAR, MAKE, MODEL", "BODY", "COLOR"}, new String[]{x.d == null ? "" : x.d.tradeDesc, "", ""}, new float[]{0.6f, 0.2f, 0.2f});
-            p.boxes(new String[]{"VEHICLE IDENTIFICATION NUMBER (VIN)", "TITLE #", "PLATE"}, new String[]{"", "", ""}, new float[]{0.5f, 0.25f, 0.25f});
+            p.boxes(new String[]{"YEAR, MAKE, MODEL", "BODY", "COLOR"}, new String[]{x.tradeName(), "", ""}, new float[]{0.6f, 0.2f, 0.2f});
+            p.boxes(new String[]{"VEHICLE IDENTIFICATION NUMBER (VIN)", "TITLE #", "PLATE"}, new String[]{x.d == null ? "" : x.d.get("trade_vin"), "", ""}, new float[]{0.5f, 0.25f, 0.25f});
         } else {
             vehicleBoxes(p, x);
         }
@@ -1020,7 +1070,7 @@ final class Docs {
         p.boxes(new String[]{"ADDRESS"}, new String[]{x.buyerAddress()}, new float[]{1f});
         p.gap(6);
         p.bar("TRADE-IN");
-        p.boxes(new String[]{"YEAR, MAKE, MODEL", "VIN"}, new String[]{x.d == null ? "" : x.d.tradeDesc, ""}, new float[]{0.5f, 0.5f});
+        p.boxes(new String[]{"YEAR, MAKE, MODEL", "VIN"}, new String[]{x.tradeName(), x.d == null ? "" : x.d.get("trade_vin")}, new float[]{0.5f, 0.5f});
         p.gap(6);
         p.bar("LOAN TO BE PAID OFF");
         p.boxes(new String[]{"LIENHOLDER", "PHONE"}, new String[]{"", ""}, new float[]{0.65f, 0.35f});
@@ -1109,7 +1159,8 @@ final class Docs {
         for (int i = 2; i <= 4; i++) p.boxes(new String[]{"", "", ""}, new String[]{i + ".", "", ""}, rw);
         p.gap(6);
         p.bar("CO-APPLICANT (IF ANY)");
-        p.boxes(new String[]{"FULL NAME", "DATE OF BIRTH", "PHONE"}, new String[]{"", "", ""}, new float[]{0.5f, 0.2f, 0.3f});
+        p.boxes(new String[]{"FULL NAME", "DATE OF BIRTH", "PHONE"},
+                new String[]{x.cobuyerName(), x.co == null ? "" : Fmt.nice(x.co.dob), x.co == null ? "" : x.co.phone}, new float[]{0.5f, 0.2f, 0.3f});
         p.boxes(new String[]{"EMPLOYER", "GROSS INCOME"}, new String[]{"", ""}, new float[]{0.7f, 0.3f});
         p.gap(6);
         p.flow(P.L, P.CW, 8.5f, "I certify that the information in this application is true and complete. I authorize " + x.p.dealerName() + " to check my credit, employment and references, and to share this application with companies that may finance or buy my contract. If my application is denied, I may ask for the reasons.");
@@ -1126,7 +1177,7 @@ final class Docs {
         p.newPage();
         dealerHeader(p, x, "RETAIL INSTALLMENT CONTRACT");
         p.boxes(new String[]{"BUYER", "ADDRESS"}, new String[]{x.buyerName(), x.buyerAddress()}, new float[]{0.4f, 0.6f});
-        p.boxes(new String[]{"CO-BUYER", "SELLER-CREDITOR"}, new String[]{"", x.p.dealerName() + (x.dealerAddress().isEmpty() ? "" : ", " + x.dealerAddress())},
+        p.boxes(new String[]{"CO-BUYER", "SELLER-CREDITOR"}, new String[]{x.cobuyerName(), x.p.dealerName() + (x.dealerAddress().isEmpty() ? "" : ", " + x.dealerAddress())},
                 new float[]{0.4f, 0.6f});
         p.gap(4);
         p.flow(P.L, P.CW, 9, "You, the Buyer (and Co-Buyer, if any), may buy the vehicle below for cash or on credit. By signing this contract, you choose to buy the vehicle on credit under the agreements in this contract. You agree to pay the Seller-Creditor (called \"Seller\" in this contract) the Amount Financed and Finance Charge according to the payment schedule below.");
@@ -1138,7 +1189,7 @@ final class Docs {
                         "The amount of credit provided to you or on your behalf.",
                         "The amount you will have paid after you have made all payments as scheduled.",
                         "The total cost of your purchase on credit, including your down payment of " + Fmt.money(r.totalDown) + "."},
-                new String[]{Fmt.num(x.d.apr) + " %", Fmt.money(r.financeCharge), Fmt.money(r.amountFinanced),
+                new String[]{Fmt.rate(x.d.apr) + " %", Fmt.money(r.financeCharge), Fmt.money(r.amountFinanced),
                         Fmt.money(r.totalOfPayments), Fmt.money(r.totalSalePrice)});
         p.gap(6);
         p.flow(P.L, P.CW, 9.5f, "**Your payment schedule will be:**");
@@ -1175,12 +1226,14 @@ final class Docs {
         p.money("Cash down payment", x.d.cashDown);
         p.moneyBold("2. Total down payment", r.totalDown);
         p.moneyBold("3. Unpaid balance of cash price (1 minus 2)", x.d.price + r.salesTax + x.d.docFee - r.totalDown);
-        p.money("Paid to public officials: title, license and registration", x.d.titleFees);
+        p.money("Paid to public officials: title, license and registration", x.govFees());
+        if (r.inventoryTax > 0) p.money("Vehicle inventory tax", r.inventoryTax);
+        if (x.in.lenderFee > 0) p.money("Lender processing fee", x.in.lenderFee);
         p.money("Service contract", x.d.serviceContract);
         p.money("GAP waiver or contract", x.d.gap);
         p.money("Other charges", x.d.otherFees);
         if (r.negativeEquity > 0) p.money("Prior credit or lease balance (trade payoff above allowance)", r.negativeEquity);
-        p.moneyBold("4. Other charges, including amounts paid to others on your behalf", x.d.titleFees + x.d.serviceContract + x.d.gap + x.d.otherFees + r.negativeEquity);
+        p.moneyBold("4. Other charges, including amounts paid to others on your behalf", x.govFees() + r.inventoryTax + x.in.lenderFee + x.d.serviceContract + x.d.gap + x.d.otherFees + r.negativeEquity);
         p.moneyBold("5. Amount Financed (3 plus 4)", r.amountFinanced);
         p.gap(8);
 
@@ -1217,7 +1270,7 @@ final class Docs {
         p.boxes(new String[]{"BUYER", "VEHICLE", "VIN"},
                 new String[]{x.buyerName(), (x.yearStr() + " " + x.v.make + " " + x.v.model).trim(), x.v.vin}, new float[]{0.32f, 0.33f, 0.35f});
         p.boxes(new String[]{"AMOUNT FINANCED", "APR", "PAYMENT", "NUMBER OF PAYMENTS"},
-                new String[]{Fmt.money(r.amountFinanced), Fmt.num(x.d.apr) + " %", Fmt.money(r.payment) + " " + x.freq(), String.valueOf(r.term)},
+                new String[]{Fmt.money(r.amountFinanced), Fmt.rate(x.d.apr) + " %", Fmt.money(r.payment) + " " + x.freq(), String.valueOf(r.term)},
                 new float[]{0.25f, 0.15f, 0.35f, 0.25f});
         p.gap(8);
         List<Finance.Row> rows = Finance.amortize(r.amountFinanced, x.d.apr, r.term, x.d.frequency, r.payment);
@@ -1254,6 +1307,8 @@ final class Docs {
         p.kv("Name", x.buyerName());
         p.kv("ID / driver license", (Fmt.nz(x.c.dlNumber) + (Fmt.empty(x.c.dlState) ? "" : " (" + x.c.dlState + ")")).trim());
         p.kv("License expires", Fmt.nice(x.c.dlExpiry));
+        if (x.co != null) p.kv("Second applicant", x.cobuyerName() + (Fmt.empty(x.co.dlNumber) ? "" : "  ·  " + x.co.dlNumber + " (" + x.co.dlState + ")"));
+        if (!Fmt.empty(x.c.get("county"))) p.kv("County", x.c.get("county"));
         p.kv("Date of birth", Fmt.nice(x.c.dob));
         p.kv("Mailing address", x.buyerAddress());
         p.kv("Phone / email", (Fmt.nz(x.c.phone) + "  " + Fmt.nz(x.c.email)).trim());
@@ -1261,11 +1316,11 @@ final class Docs {
         p.bar("SALE AND TAX");
         p.kv("Date of sale", x.date());
         p.kv("Sales price", Fmt.money(x.d.price));
-        p.kv("Trade-in allowance", x.d.tradeAllowance > 0 ? Fmt.money(x.d.tradeAllowance) + "  (" + Fmt.nz(x.d.tradeDesc) + ")" : "None");
+        p.kv("Trade-in allowance", x.d.tradeAllowance > 0 ? Fmt.money(x.d.tradeAllowance) + "  (" + (x.tradeName() + " " + x.d.get("trade_vin")).trim() + ")" : "None");
         p.kv("Taxable amount", Fmt.money(Math.max(0, x.d.price - x.d.tradeAllowance)));
-        p.kv("Tax rate", Fmt.num(x.d.taxRate) + " %");
+        p.kv("Tax rate", x.in.wholesale ? "None (wholesale)" : Fmt.rate(x.d.taxRate) + " %");
         p.kv("Motor vehicle sales tax", Fmt.money(x.r.salesTax));
-        p.kv("Title and registration fees", Fmt.money(x.d.titleFees));
+        p.kv("Title and registration fees", Fmt.money(x.govFees()));
         p.gap(6);
         p.bar("LIENHOLDER");
         if ("bhph".equals(x.d.type)) {
@@ -1293,6 +1348,8 @@ final class Docs {
         p.newPage();
         dealerHeader(p, x, "DEAL RECAP");
         p.kv("Buyer", x.buyerName() + (Fmt.empty(x.c.phone) ? "" : "  ·  " + x.c.phone));
+        if (x.co != null) p.kv("Co-buyer", x.cobuyerName());
+        if (!Fmt.empty(x.d.get("salesperson"))) p.kv("Salesperson", x.d.get("salesperson"));
         p.kv("Vehicle", ("#" + Fmt.nz(x.v.stock) + "  " + x.yearStr() + " " + x.v.make + " " + x.v.model).trim());
         p.kv("Deal type", Ui.label(Ui.DEAL_TYPE, Ui.DEAL_TYPE_L, x.d.type) + (Fmt.empty(x.d.lender) ? "" : " (" + x.d.lender + ")"));
         p.kv("Stage", Ui.label(Ui.STAGE, Ui.STAGE_L, x.d.stage));
@@ -1302,9 +1359,15 @@ final class Docs {
         p.money("Sale price", x.d.price);
         p.money("Vehicle cost", -x.v.cost);
         p.money("Recon / repairs", -x.v.recon);
-        p.moneyBold("Front gross", x.d.price - x.v.cost - x.v.recon);
-        if (x.d.tradeAllowance > 0) p.money("Trade allowance (" + Fmt.nz(x.d.tradeDesc) + ")", x.d.tradeAllowance);
-        p.money("Doc fee", x.d.docFee);
+        if (Sync.linked()) {
+            // The same front gross the website shows.
+            p.money("Doc fee", x.d.docFee);
+            if (x.v.num("pack") > 0) p.money("Pack", -x.v.num("pack"));
+        }
+        p.moneyBold("Front gross", Finance.front(x.d.price, x.d.docFee, x.v));
+        if (x.d.tradeAllowance > 0) p.money("Trade allowance (" + x.tradeName() + ")", x.d.tradeAllowance);
+        if (!Sync.linked()) p.money("Doc fee", x.d.docFee);
+        if (x.d.num("back_gross") != 0) p.money("Back-end gross", x.d.num("back_gross"));
         p.gap(6);
         p.bar("PRODUCTS AND FINANCING");
         p.money("Service contract (sale price)", x.d.serviceContract);
@@ -1312,7 +1375,7 @@ final class Docs {
         p.money("Cash down", x.d.cashDown);
         if (x.d.financed()) {
             p.money("Amount financed", r.amountFinanced);
-            p.kv("APR / term", Fmt.num(x.d.apr) + " %  ·  " + r.term + " payments, " + x.freq());
+            p.kv("APR / term", Fmt.rate(x.d.apr) + " %  ·  " + r.term + " payments, " + x.freq());
             p.money("Payment", r.payment);
             p.money("Finance charge (interest over the term)", r.financeCharge);
             p.money("Total of payments", r.totalOfPayments);

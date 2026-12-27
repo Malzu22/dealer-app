@@ -40,18 +40,46 @@ final class Sync {
     private static volatile Cloud.Err last;
 
     static synchronized void start(Context c) {
-        if (app != null) return;
+        if (app == null) start(c, new Secret(), new Cloud());
+    }
+
+    /** Tests bring their own lock and servers. */
+    static synchronized void start(Context c, Secret secret, Cloud servers) {
+        if (worker != null) worker.shutdownNow();
+        ticking = null;
+        soon = null;
+        last = null;
         app = c.getApplicationContext();
-        acc = new Account(app, "account", new Secret());
+        acc = new Account(app, "account", secret);
+        template = servers;
         worker = new ScheduledThreadPoolExecutor(1);
+        // A name for this phone, only so the website can tell two phones' backups apart.
+        android.content.SharedPreferences p = app.getSharedPreferences("dealer_settings", Context.MODE_PRIVATE);
+        Backup.device = p.getString("device", "");
+        if (Backup.device.isEmpty()) {
+            Backup.device = Cloud.newId().substring(0, 10);
+            p.edit().putString("device", Backup.device).apply();
+        }
         fresh();
     }
 
     /** A connection for whoever is signed in now. */
     private static void fresh() {
-        cloud = new Cloud();
+        cloud = connection();
         acc.into(cloud);
         engine = null;
+    }
+
+    private static Cloud template;
+
+    private static Cloud connection() {
+        Cloud c = new Cloud();
+        c.apiKey = template.apiKey;
+        c.project = template.project;
+        c.authBase = template.authBase;
+        c.tokenBase = template.tokenBase;
+        c.dataBase = template.dataBase;
+        return c;
     }
 
     static boolean linked() {
@@ -237,6 +265,17 @@ final class Sync {
         return linked() && (acc.removed() || (last != null && last.kind != Cloud.Err.OFFLINE) || SyncStore.stuck(db()) > 0);
     }
 
+    static boolean signInEnded() {
+        return linked() && last != null && last.kind == Cloud.Err.SIGN_IN;
+    }
+
+    /** The same person signs in again after their sign-in ended. */
+    static void again(String password) throws Cloud.Err {
+        signIn(acc.email(), password);
+        acc.signedIn(cloud);
+        last = null;
+    }
+
     static boolean waitingToSend() {
         return linked() && SyncStore.waiting(db()) + SyncStore.stuck(db()) > 0;
     }
@@ -279,12 +318,7 @@ final class Sync {
 
     /** Signs in without joining yet. */
     static void signIn(String email, String password) throws Cloud.Err {
-        Cloud c = new Cloud();
-        c.apiKey = cloud.apiKey;
-        c.project = cloud.project;
-        c.authBase = cloud.authBase;
-        c.tokenBase = cloud.tokenBase;
-        c.dataBase = cloud.dataBase;
+        Cloud c = connection();
         c.signIn(email, password);
         final Account a = acc;
         c.saver = new Cloud.TokenSaver() {

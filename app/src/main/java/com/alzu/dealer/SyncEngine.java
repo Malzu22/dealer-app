@@ -84,6 +84,7 @@ final class SyncEngine {
         Cloud.Doc d = cloud.get(root());
         Cloud.Doc m = cloud.get(root() + "/members/" + cloud.uid);
         if (d == null || m == null) throw new Cloud.Err(Cloud.Err.DENIED, "gone");
+        acc.setRemoved(false);
         acc.member(m.data.optString("role"), !m.data.optString("name").isEmpty() ? m.data.optString("name") : cloud.name);
         acc.dealerDoc(d.data);
         settings.save(d.data);

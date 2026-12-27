@@ -565,15 +565,6 @@ final class Db extends SQLiteOpenHelper {
         return out;
     }
 
-    void insertNote(Note n) {
-        ContentValues c = new ContentValues();
-        if (n.id > 0) c.put("id", n.id);
-        c.put("customer_id", n.customerId);
-        c.put("date", n.date);
-        c.put("text", n.text);
-        getWritableDatabase().insert("notes", null, c);
-    }
-
     // ---------- Deals ----------
 
     private static ContentValues cv(Deal d) {
@@ -667,6 +658,65 @@ final class Db extends SQLiteOpenHelper {
 
     List<Deal> allDeals() {
         return deals(null, null);
+    }
+
+    private static boolean counts(Deal d) {
+        return d != null && !"cancelled".equals(d.stage);
+    }
+
+    /**
+     * Keeps the car and the buyer in step with a deal that was saved or deleted (after is null). Same rules as
+     * dealEffects() in web/js/records.js, so the phone and the website never argue about a car's status.
+     */
+    void afterDeal(Deal before, Deal after) {
+        Deal b = counts(before) ? before : null, a = counts(after) ? after : null;
+        long self = after != null ? after.id : before != null ? before.id : 0;
+        java.util.Set<Long> cars = new java.util.LinkedHashSet<>(), people = new java.util.LinkedHashSet<>();
+        for (Deal d : new Deal[]{b, a}) {
+            if (d == null) continue;
+            if (d.vehicleId > 0) cars.add(d.vehicleId);
+            if (d.customerId > 0) people.add(d.customerId);
+        }
+        for (long id : cars) {
+            Vehicle v = vehicle(id);
+            if (v == null) continue;
+            List<Deal> on = deals("vehicle_id=? AND id<>? AND stage<>'cancelled'", new String[]{String.valueOf(id), String.valueOf(self)});
+            boolean mine = a != null && a.vehicleId == id, held = b != null && b.vehicleId == id;
+            if (mine) on.add(a);
+            Deal sold = null;
+            for (Deal d : on) if (sold == null && "sold".equals(d.stage)) sold = d;
+            if (sold != null) {
+                if (!"sold".equals(v.status)) {
+                    v.status = "sold";
+                    v.soldDate = Fmt.empty(sold.date) ? Fmt.today() : sold.date;
+                } else if (sold == a && b != null && "sold".equals(b.stage) && !b.date.equals(a.date) && v.soldDate.equals(b.date)) {
+                    v.soldDate = Fmt.empty(a.date) ? Fmt.today() : a.date;
+                }
+            } else if (!on.isEmpty()) {
+                if ("available".equals(v.status)) {
+                    v.status = "pending";
+                } else if ("sold".equals(v.status) && held && "sold".equals(b.stage)) {
+                    v.status = "pending";
+                    v.soldDate = "";
+                }
+            } else if (held && ("pending".equals(v.status) || ("sold".equals(v.status) && "sold".equals(b.stage)))) {
+                v.status = "available";
+                v.soldDate = "";
+            }
+            save(v);
+        }
+        for (long id : people) {
+            Customer c = customer(id);
+            if (c == null) continue;
+            List<Deal> on = deals("customer_id=? AND id<>? AND stage<>'cancelled'", new String[]{String.valueOf(id), String.valueOf(self)});
+            if (a != null && a.customerId == id) on.add(a);
+            boolean sold = false;
+            for (Deal d : on) sold |= "sold".equals(d.stage);
+            if (sold) c.status = "sold";
+            else if ("sold".equals(c.status) && b != null && b.customerId == id && "sold".equals(b.stage)) c.status = on.isEmpty() ? "lead" : "active";
+            else if ("lead".equals(c.status) && !on.isEmpty()) c.status = "active";
+            save(c);
+        }
     }
 
     void deleteDeal(long id) {
@@ -811,6 +861,17 @@ final class Db extends SQLiteOpenHelper {
     void insertWithId(String table, long id, ContentValues c) {
         c.put("id", id);
         getWritableDatabase().insertOrThrow(table, null, c);
+    }
+
+    static boolean syncCol(String k) {
+        return ("," + SYNC_COLS.replaceAll("(TEXT|INTEGER DEFAULT 0| )", "") + ",").contains("," + k + ",");
+    }
+
+    /** The columns a backup may fill. */
+    java.util.Set<String> backupCols(String table) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        for (String c : cols(table)) if (!"id".equals(c) && !syncCol(c)) out.add(c);
+        return out;
     }
 
     static ContentValues values(Vehicle v) { return cv(v); }

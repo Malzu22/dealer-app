@@ -198,6 +198,9 @@ final class OfficialForms {
         m.put("buyer_address", x.buyerAddress());
         m.put("buyer_phone", Fmt.nz(c.phone));
         m.put("buyer_email", Fmt.nz(c.email));
+        m.put("buyer_county", c.get("county"));
+        m.put("cobuyer_name", x.cobuyerName());
+        m.put("cobuyer_date", x.co != null && x.d != null ? usDate(x.d.date) : "");
         m.put("dl_number", Fmt.nz(c.dlNumber));
         m.put("dl_state", Fmt.nz(c.dlState));
         m.put("dealer_name", p.dealerName());
@@ -215,11 +218,14 @@ final class OfficialForms {
         else m.put("date", "");
         if (d != null && d.price > 0) {
             double taxable = Math.max(0, d.price - d.tradeAllowance);
-            m.put("price", amount(d.price));
-            m.put("trade_allowance", amount(d.tradeAllowance));
-            m.put("taxable", amount(taxable));
-            m.put("sales_tax", amount(x.r != null ? x.r.salesTax : Math.round(taxable * d.taxRate) / 100.0));
-            m.put("trade_desc", Fmt.nz(d.tradeDesc));
+            boolean resale = "wholesale".equals(d.type); // no sales tax on a sale to another dealer
+            m.put("price", resale ? "" : amount(d.price));
+            m.put("trade_allowance", d.tradeAllowance > 0 ? amount(d.tradeAllowance) : "");
+            m.put("taxable", resale ? "" : amount(taxable));
+            // The box on the form is for the state's 6.25%.
+            m.put("sales_tax", resale ? "" : amount(Math.round(taxable * 6.25) / 100.0));
+            String trade = (d.num("trade_year") > 0 ? d.get("trade_year") : "") + "   " + d.get("trade_make") + "   " + d.get("trade_vin");
+            m.put("trade_desc", trade.trim().isEmpty() ? Fmt.nz(d.tradeDesc) : trade.trim());
             if (d.financed()) {
                 m.put("lien_date", usDate(d.date));
                 m.put("lienholder", "bhph".equals(d.type) ? p.dealerName() + ", " + x.dealerAddress() : Fmt.nz(d.lender));
@@ -234,9 +240,14 @@ final class OfficialForms {
         w.put("implied", implied);
         w.put("as_is", !blank && !implied);
         w.put("always", !blank);
-        w.put("dl", !blank && !Fmt.empty(x.c.dlNumber));
-        w.put("sale", !blank && x.d != null && x.d.price > 0);
-        w.put("trade", !blank && x.d != null && (x.d.tradeAllowance > 0 || !Fmt.empty(x.d.tradeDesc)));
+        String id = x.c.get("id_type");
+        w.put("individual", !blank && !x.c.business());
+        w.put("business", !blank && x.c.business());
+        w.put("dl", !blank && (id.isEmpty() || "dl".equals(id)) && !Fmt.empty(x.c.dlNumber));
+        w.put("passport", !blank && "passport".equals(id) && !Fmt.empty(x.c.dlNumber));
+        w.put("military", !blank && "military".equals(id) && !Fmt.empty(x.c.dlNumber));
+        w.put("sale", !blank && x.d != null && x.d.price > 0 && !"wholesale".equals(x.d.type));
+        w.put("trade", !blank && x.trade());
         w.put("lien", !blank && x.d != null && x.d.financed());
         return w;
     }
