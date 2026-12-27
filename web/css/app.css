@@ -305,7 +305,7 @@ label.f input[readonly] { background: var(--concrete); color: var(--muted); }
 .toast {
   position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 1100;
   display: flex; align-items: center; gap: 10px; background: var(--asphalt); color: #fff; padding: 12px 18px 12px 14px;
-  border-radius: 12px; font-weight: 600; box-shadow: var(--shadow-lift);
+  border-radius: 12px; font-weight: 600; box-shadow: var(--shadow-lift); width: max-content; max-width: min(560px, calc(100vw - 32px));
 }
 .toast::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--lot); }
 .photos { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -431,3 +431,8 @@ details.fees > .form { padding-bottom: 12px; }
 .plist .pcat { margin-top: 10px; }
 .pill.needs_financing { background: var(--warn-bg); color: var(--warn); }
 .pill.cancelled { background: var(--concrete); color: var(--muted); }
+
+/* messages that stay on top of a page (offline, couldn't load) */
+#notices .card { margin-bottom: 14px; }
+.check input[type="radio"] { flex: none; }
+td select { min-height: 34px; border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 0 8px; font: inherit; }

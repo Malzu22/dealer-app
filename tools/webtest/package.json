@@ -1,10 +1,18 @@
 {
   "private": true,
-  "description": "Tests for the Dealer Desk website. npm i, then: npm test (logic and click-through), npm run rules (needs Java), npm run browser (needs Playwright's Chromium).",
+  "description": "Tests for the Dealer Desk website. See the README.",
   "scripts": {
     "test": "node --test logic.test.mjs && node dom.js",
     "rules": "node rules.test.mjs",
+    "emulator": "cd ../.. && firebase emulators:exec --only auth,firestore --project demo-dealer-desk \"node tools/webtest/emulator.test.mjs\"",
     "browser": "node run.js"
   },
-  "dependencies": { "@firebase/rules-unit-testing": "^5.0.0", "firebase": "^12.0.0", "jsdom": "^31.3.0", "playwright": "^1.50.0" }
+  "dependencies": {
+    "@firebase/rules-unit-testing": "^5.0.0",
+    "firebase": "^12.0.0",
+    "jsdom": "^31.3.0",
+    "playwright": "^1.50.0",
+    "fake-indexeddb": "^6.0.0",
+    "firebase-tools": "^14.0.0"
+  }
 }

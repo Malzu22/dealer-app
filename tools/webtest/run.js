@@ -20,6 +20,7 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
     if (u.hostname !== 'dealer.test') return route.abort();
     let p = u.pathname;
     if (p === '/__/firebase/init.json') return route.fulfill({ contentType: 'application/json', body: '{"projectId":"test"}' });
+    if (p === '/js/firebase-config.js') return route.fulfill({ contentType: 'text/javascript', body: 'export const FIREBASE_CONFIG = null;' }); // never the live project
     if (p === '/vendor/firebase.js') return route.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(path.join(__dirname, 'mockfirebase.js')) });
     if (p.startsWith('/s/')) p = '/site.html';
     let file = path.join(WEB, p);
@@ -29,7 +30,8 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  page.on('dialog', d => d.accept());
+  const dialogs = [];
+  page.on('dialog', d => { dialogs.push(d.message()); return d.accept(); });
   const shot = n => page.screenshot({ path: path.join(SHOTS, n + '.png') });
   const wait = (ms = 250) => page.waitForTimeout(ms);
 
@@ -100,6 +102,13 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   check(await page.isVisible('text=Pending'), 'deal saved as pending');
   await page.click('a[href="#/inventory"]'); await wait();
   check(await page.isVisible('.pill.pending'), 'car is held as pending by the deal');
+
+  // the saved deal keeps its details, and unsaved typing asks before closing
+  await page.click('a[href="#/deals"]'); await wait();
+  await page.click('tr[data-d]'); await wait();
+  check(await page.inputValue('[name=title_fee]') === '33' && await page.inputValue('[name=salesperson]') !== '', 'reopened deal still has its fee lines and salesperson');
+  await page.fill('#df [name=notes]', 'not saved yet'); await page.keyboard.press('Escape'); await wait();
+  check(dialogs.some(m => m.includes('aren\'t saved')), 'Escape asks before losing typing');
 
   // print screen: packs and the forms library, with the official forms filled in
   await page.click('a[href="#/deals"]'); await wait();
@@ -219,6 +228,20 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   await page.click('#inv'); await wait();
   await page.fill('[name=email]', 'sales@rush.test'); await page.click('#send'); await wait(500);
   check(await page.isVisible('td:has-text("sales@rush.test")'), 'invite listed');
+
+  // backup, delete and bring back
+  await page.click('a[href="#/settings"]'); await wait();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#bk')]);
+  check(/backup-\d{4}-\d\d-\d\d\.zip$/.test(dl.suggestedFilename()), 'backup file downloads'); await wait(400);
+  await page.locator('#backupcard').scrollIntoViewIfNeeded(); await shot('15-settings-data');
+  await page.click('a[href="#/inventory"]'); await wait();
+  await page.click('tr:has-text("Honda")'); await wait(); await page.click('#del'); await wait(500);
+  check(!(await page.isVisible('td:has-text("Honda")')), 'deleted car leaves the inventory');
+  await page.click('a[href="#/settings"]'); await wait();
+  check(await page.isVisible('#deletedcard:has-text("Honda")'), 'and shows in Recently deleted'); await page.locator('#deletedcard').scrollIntoViewIfNeeded(); await shot('16-recently-deleted');
+  await page.click('[data-back]'); await wait(500);
+  await page.click('a[href="#/inventory"]'); await wait();
+  check(await page.isVisible('td:has-text("Honda")'), 'bringing it back works');
 
   // phone mobile layout
   await page.setViewportSize({ width: 390, height: 844 });

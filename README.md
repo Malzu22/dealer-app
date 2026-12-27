@@ -59,7 +59,23 @@ Live at https://dealer-desk-app.web.app (Firebase project `dealer-desk-app`, fre
    then `firebase deploy --only firestore,hosting`.
 3. The AI assistant connector (`functions/`) needs the Blaze plan: `cd functions && npm i && cd .. && firebase deploy --only functions`.
 
+### Data safety
+- Saves send only the fields that changed, stamped with the server's time (`rev`). If two people change the same field, the second one is asked.
+- The site keeps working offline: changes stay on the device and sync later. Signing out clears the device's copy.
+- Delete marks a record; owners and managers bring it back from Settings, Recently deleted.
+- Owners save a full backup (records, settings, photos) from Settings and can restore it.
+- Joining with an invite needs a confirmed email. Google sign-in is always confirmed; a password login gets an email link.
+- Every write to cars, customers, deals and notes goes through `web/js/store.js`. The fields that are kept are listed in `web/js/logic.js`.
+
 ### Tests
-- `cd functions && npm test` (assistant connector, against an in-memory database)
-- `node tools/webtest/run.js` (clicks through the whole website with an in-memory Firebase; screenshots in `tools/webtest/shots`)
-- Rebuild the bundled Firebase library: `cd tools/vendor && npm i && npm run build`
+- `cd functions && npm i && npm test` (assistant connector, against an in-memory database)
+- `cd tools/webtest && npm i`, then:
+  - `npm test`: saved fields, deal and import rules, and a click-through of the site in Node (no browser)
+  - `npm run rules`: `firestore.rules` against the Firestore emulator, for two dealerships and every role (needs Java)
+  - `npm run emulator`: the site with the real Firebase library against the local emulators (needs Java)
+  - `npm run browser`: the click-through in Chromium, with screenshots in `tools/webtest/shots`
+- Rebuild the bundled Firebase library: `cd tools/vendor && npm ci && npm run build`
+
+### Releasing the website and the database rules
+Publish the website first, then `firestore.rules`: the new rules refuse saves from the older site, which doesn't send the server's time.
+Until the new rules are published the new site works, but the old access gaps stay open.
