@@ -203,6 +203,14 @@
    "topmostSubform[0].BG-Implied[0].Warranty[0]": [
     "implied",
     "/As Is"
+   ],
+   "topmostSubform[0].BG-AsIs[0].ServiceContract[0]": [
+    "service_contracts",
+    "/1"
+   ],
+   "topmostSubform[0].BG-Implied[0].ServiceContract[0]": [
+    "service_contracts",
+    "/1"
    ]
   }
  }

@@ -145,7 +145,7 @@ export function summary({ vehicles: allVehicles, customers, deals }, attentionDa
   customers = live(customers); deals = live(deals);
   const open = vehicles.filter(v => v.status !== 'sold');
   // A delivered car is a sale even while the lender's money is on its way, the same as in the tax reports.
-  const soldMonth = deals.filter(d => ['sold', 'in_transit'].includes(d.stage) && (d.date || '') >= ms);
+  const soldMonth = deals.filter(d => ['sold', 'in_transit'].includes(d.stage) && (d.date || '') >= ms && d.date.slice(0, 7) === ms.slice(0, 7));
   return {
     pendingDeals: deals.filter(d => d.stage === 'pending').length,
     contractsInTransit: deals.filter(d => d.stage === 'in_transit').length,
@@ -168,22 +168,24 @@ export const r2 = n => Math.round(n * 100) / 100;
 export function perYear(freq) {
   return freq === 'weekly' ? 52 : freq === 'biweekly' ? 26 : freq === 'semimonthly' ? 24 : 12;
 }
+/** Periods in a 365-day year for figuring interest: the contract earns 1/365 a day, so 7 or 14 days exactly. */
+const rateYear = freq => freq === 'weekly' ? 365 / 7 : freq === 'biweekly' ? 365 / 14 : perYear(freq);
 export function paymentAmount(principal, apr, n, freq) {
   if (n <= 0 || principal <= 0) return 0;
-  const i = apr / 100 / perYear(freq);
+  const i = apr / 100 / rateYear(freq);
   if (i === 0) return Math.ceil(principal / n * 100) / 100;
   const pmt = principal * i / (1 - Math.pow(1 + i, -n));
   return Math.ceil(pmt * 100 - 1e-9) / 100;
 }
 export function termForPayment(principal, apr, payment, freq) {
   if (payment <= 0 || principal <= 0) return 0;
-  const i = apr / 100 / perYear(freq);
+  const i = apr / 100 / rateYear(freq);
   if (i === 0) return Math.ceil(principal / payment);
   if (payment <= principal * i) return -1;
   return Math.ceil(-Math.log(1 - principal * i / payment) / Math.log(1 + i) - 1e-9);
 }
 export function amortize(principal, apr, n, freq, payment) {
-  const i = apr / 100 / perYear(freq);
+  const i = apr / 100 / rateYear(freq);
   let bal = principal;
   const rows = [];
   for (let p = 0; p < n; p++) {

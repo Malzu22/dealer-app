@@ -264,6 +264,11 @@ check(fsAll()[D() + '/vehicles/rv'].status === 'sold' && fsAll()[D() + '/vehicle
 await go('accounts'); check(/Repossessed/.test(page()), 'the account shows as repossessed'); await go('taxes/quarter/' + qtr); check(/Loss on repossessed cars/.test(page()) && !broken(page()), 'the loss shows in the quarter');
 await acct(); await click('#repo', top()); await wait(80); check(!rdeal().repo_date && row('vehicles', x => x.repo_deal === 'rd').deleted > 0, 'a repossession can be undone');
 
+await other((m, d) => { m[`${d}/vehicles/pv`] = { stock: 'P1', year: 2018, make: 'Mini', model: 'Clubman', status: 'available', cost: 5000 }; m[`${d}/deals/pd`] = { deal_no: '991', customer_id: 'rc', vehicle_id: 'pv', type: 'cash', stage: 'pending', date: L.today(), price: 9000 }; });
+await go('deals'); await click($$('.seg button').find(b => b.dataset.s === '')); await click($$('#main tr.click').find(t => t.dataset.d === 'pd')); await click('#money', top()); await wait(40);
+fill({ amount: '4000', kind: 'full', method: 'check' }, $('#mf')); await click('#madd'); await wait(60); check(row('payments', x => x.deal_id === 'pd').kind === 'part' && /Still owed ?\$5,000\.00/i.test(text(top())), 'part of the money is never called payment in full, and what is still owed shows');
+await click('[data-r]', top()); check(/Part payment\. \$5,000\.00 still due/.test(text($('.pf-view'))), 'its receipt says what is still due'); await click('#pf-close'); await click('[data-close]', top()); await click('[data-close]', top());
+
 // ---------- what the first testers found ----------
 {
   const FMx = await import(pathToFileURL(path.join(WEB, 'js/forms.js')).href), CPx = await import(pathToFileURL(path.join(WEB, 'js/compliance.js')).href);

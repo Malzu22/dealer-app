@@ -137,3 +137,21 @@ test('contracts in transit are sales, refunds come off, and too much down is cau
   assert.equal(L.desk({ type: 'cash', price: 9500, trade_allowance: 15000 }).owedToBuyer, 5500);
   const w = check({ deal: Dl('1', 'A', 'c', '2026-12-01'), vehicle: V('A', { source: 'repo' }), customer: C('c'), dealer: {}, cash: 12000 }); assert.ok(has(w, 'tx_repo') && has(w, 'f8300'));
 });
+test('a biweekly contract discloses what paying on time really costs, to the cent', () => {
+  for (const [frequency, term, k] of [['biweekly', 78, 14], ['weekly', 104, 7]]) {
+    const d = { ...bhph, date: '2026-12-10', first_due: T.addDays('2026-12-10', k), trade_allowance: 1000, price: 12500, cash_down: 2000, apr: 17.9, term, frequency, repo_date: '' }, r = L.desk(d);
+    const sched = L.amortize(r.amountFinanced, 17.9, r.term, frequency, r.payment), pays = sched.map((s, i) => ({ id: 'p' + i, deal_id: '9', date: T.addDays(d.first_due, k * i), amount: s.payment, kind: 'payment', at: i }));
+    const led = T.ledger({ ...d, amount_financed: r.amountFinanced, payment: r.payment, term: r.term }, pays, '2035-01-01');
+    assert.ok(Math.abs(led.interest - r.financeCharge) < 0.6, `${led.interest} against ${r.financeCharge}`); assert.ok(led.balance < 1);
+  }
+});
+test('column A is never under column B, and holds the sales taxed at the county', () => {
+  const own = { ...bhph, date: '2026-12-01', title_filed: '2026-12-02', repo_date: '' }, a = all([own, Dl('1', 'A', 'x', '2026-12-03', { price: 8000 })]), r = T.sf117(a, [], dealer, '2026-12');
+  assert.ok(r.counties[0].receipts >= r.counties[0].taxable + 8000); assert.equal(r.taxable, 1500); assert.equal(r.others.length, 1);
+});
+test('no inventory tax is charged in a first partial year, and a wrong rate is called out', () => {
+  assert.equal(T.vitRate({ ...dealer, businessStart: '2026-03-01' }, 2026), 0); assert.equal(T.vitRate(dealer, 2026), 0.2);
+  const a = all([Dl('1', 'A', 'x', '2026-12-03')]);
+  assert.match(T.vitMonth(a, { ...dealer, businessStart: '2026-03-01' }, '2026-12').problems.join(), /sends none that year/);
+  a.deals[0].inv_tax_rate = 0.1; assert.match(T.vitMonth(a, dealer, '2026-12').problems.join(), /don't match/);
+});

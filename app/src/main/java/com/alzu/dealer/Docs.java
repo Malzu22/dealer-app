@@ -696,7 +696,7 @@ final class Docs {
         p.check(false, 9.5f, "**OTHER USED VEHICLE WARRANTY APPLIES.**");
         p.indentFlow(9, "Ask the dealer for a copy of the warranty document and an explanation of warranty coverage, exclusions, and repair obligations.");
         p.gap(4);
-        p.check(x.p.serviceContracts(), 9.5f, "**SERVICE CONTRACT.** A service contract on this vehicle is available for an extra charge. Ask for details about coverage, deductible, price, and exclusions. If you buy a service contract within 90 days of your purchase of this vehicle, implied warranties under your state’s laws may give you additional rights.");
+        p.check(x.p.serviceContracts() || (x.d != null && x.d.serviceContract > 0), 9.5f, "**SERVICE CONTRACT.** A service contract on this vehicle is available for an extra charge. Ask for details about coverage, deductible, price, and exclusions. If you buy a service contract within 90 days of your purchase of this vehicle, implied warranties under your state’s laws may give you additional rights.");
         p.gap(8);
         p.flow(P.L, P.CW, 10, "**ASK THE DEALER IF YOUR MECHANIC CAN INSPECT THE VEHICLE ON OR OFF THE LOT.**");
         p.gap(5);
@@ -847,6 +847,7 @@ final class Docs {
     }
 
     private static String warrantyLine(Data x) {
+        if (x.d != null && "wholesale".equals(x.d.type)) return "**Sold as is, dealer to dealer:** The seller gives no warranty on this vehicle and the buyer will pay for any repairs after the sale.";
         if ("implied".equals(x.v.warranty)) {
             return "**Warranty:** The dealer gives no written warranty on this vehicle. Implied warranties under Texas law apply, as shown on the Buyers Guide.";
         }
@@ -1270,16 +1271,17 @@ final class Docs {
         String n = x.dealer();
         p.footer = Fmt.empty(x.p.dealerName()) ? "Privacy notice" : n + "  ·  Privacy notice";
         p.newPage();
+        p.flow(P.L, P.CW, 8, "Rev. 12/2026");
         p.boxes(new String[]{"FACTS"}, new String[]{"WHAT DOES " + n.toUpperCase(Locale.US) + " DO WITH YOUR PERSONAL INFORMATION?"}, new float[]{1f});
         p.gap(4);
         p.flow(P.L, P.CW, 10, "**Why?**");
-        p.flow(P.L, P.CW, 9, "Financial companies choose how they share your personal information. Federal law gives consumers the right to limit some but not all sharing. Federal law also requires us to tell you how we collect, share, and protect your personal information. Please read this notice carefully to understand what we do.");
+        p.flow(P.L, P.CW, 10, "Financial companies choose how they share your personal information. Federal law gives consumers the right to limit some but not all sharing. Federal law also requires us to tell you how we collect, share, and protect your personal information. Please read this notice carefully to understand what we do.");
         p.gap(4);
         p.flow(P.L, P.CW, 10, "**What?**");
-        p.flow(P.L, P.CW, 9, "The types of personal information we collect and share depend on the product or service you have with us. This information can include: Social Security number and income; account balances and payment history; credit history and credit scores. When you are no longer our customer, we continue to share your information as described in this notice.");
+        p.flow(P.L, P.CW, 10, "The types of personal information we collect and share depend on the product or service you have with us. This information can include: Social Security number and income; account balances and payment history; credit history and credit scores. When you are no longer our customer, we continue to share your information as described in this notice.");
         p.gap(4);
         p.flow(P.L, P.CW, 10, "**How?**");
-        p.flow(P.L, P.CW, 9, "All financial companies need to share customers' personal information to run their everyday business. In the section below, we list the reasons financial companies can share their customers' personal information; the reasons " + n + " chooses to share; and whether you can limit this sharing.");
+        p.flow(P.L, P.CW, 10, "All financial companies need to share customers' personal information to run their everyday business. In the section below, we list the reasons financial companies can share their customers' personal information; the reasons " + n + " chooses to share; and whether you can limit this sharing.");
         p.gap(6);
         float[] w = {0.6f, 0.2f, 0.2f};
         p.boxes(new String[]{"REASONS WE CAN SHARE YOUR PERSONAL INFORMATION", "DO WE SHARE?", "CAN YOU LIMIT THIS SHARING?"},
@@ -1290,20 +1292,18 @@ final class Docs {
         for (String r : rows) p.boxes(new String[]{"", "", ""}, new String[]{r, "No", "We don't share"}, w);
         p.gap(6);
         p.kv("Questions?", "Call " + (Fmt.empty(x.p.phone()) ? "_______________" : x.p.phone()) + " or visit us at " + (x.dealerAddress().isEmpty() ? "the dealership" : x.dealerAddress()) + ".");
-        p.gap(8);
+        p.newPage();
         p.bar("WHAT WE DO");
-        p.flow(P.L, P.CW, 9, "**How do we protect your personal information?** To protect your personal information from unauthorized access and use, we use security measures that comply with federal law. These measures include computer safeguards and secured files and buildings.");
+        p.flow(P.L, P.CW, 10, "**How do we protect your personal information?** To protect your personal information from unauthorized access and use, we use security measures that comply with federal law. These measures include computer safeguards and secured files and buildings.");
         p.gap(3);
-        p.flow(P.L, P.CW, 9, "**How do we collect your personal information?** We collect your personal information, for example, when you apply for financing, give us your income information, provide employment information, give us your contact information, or make a payment. We also collect your personal information from others, such as credit bureaus.");
+        p.flow(P.L, P.CW, 10, "**How do we collect your personal information?** We collect your personal information, for example, when you apply for financing, give us your income information, provide employment information, give us your contact information, or make a payment. We also collect your personal information from others, such as credit bureaus.");
         p.gap(3);
-        p.flow(P.L, P.CW, 9, "**Why can't you limit all sharing?** Federal law gives you the right to limit only sharing for affiliates' everyday business purposes (information about your creditworthiness), affiliates from using your information to market to you, and sharing for nonaffiliates to market to you. State laws and individual companies may give you additional rights to limit sharing.");
+        p.flow(P.L, P.CW, 10, "**Why can't you limit all sharing?** Federal law gives you the right to limit only sharing for affiliates' everyday business purposes (information about your creditworthiness), affiliates from using your information to market to you, and sharing for nonaffiliates to market to you. State laws and individual companies may give you additional rights to limit sharing.");
         p.gap(6);
         p.bar("DEFINITIONS");
-        p.flow(P.L, P.CW, 9, "**Affiliates:** companies related by common ownership or control. " + n + " has no affiliates that share your information.");
-        p.flow(P.L, P.CW, 9, "**Nonaffiliates:** companies not related by common ownership or control. " + n + " does not share with nonaffiliates so they can market to you.");
-        p.flow(P.L, P.CW, 9, "**Joint marketing:** a formal agreement between nonaffiliated financial companies that together market financial products or services to you. " + n + " doesn't jointly market.");
-        p.gap(8);
-        p.flow(P.L, P.CW, 8.5f, "Based on the federal model privacy form. If you share information in ways not shown here, change this notice with your attorney before you use it.");
+        p.flow(P.L, P.CW, 10, "**Affiliates:** companies related by common ownership or control. " + n + " has no affiliates that share your information.");
+        p.flow(P.L, P.CW, 10, "**Nonaffiliates:** companies not related by common ownership or control. " + n + " does not share with nonaffiliates so they can market to you.");
+        p.flow(P.L, P.CW, 10, "**Joint marketing:** a formal agreement between nonaffiliated financial companies that together market financial products or services to you. " + n + " doesn't jointly market.");
         p.signatures("Received by buyer", "Date", "", "");
     }
 
@@ -1341,7 +1341,7 @@ final class Docs {
         p.gap(6);
         p.flow(P.L, P.CW, 8.5f, "I certify that the information in this application is true and complete. I authorize " + x.dealer() + " to check my credit, employment and references, and to share this application with companies that may finance or buy my contract. If my application is denied, I may ask for the reasons.");
         p.gap(2);
-        p.box(8, "**Equal Credit Opportunity Act notice:** The federal Equal Credit Opportunity Act prohibits creditors from discriminating against credit applicants on the basis of race, color, religion, national origin, sex, marital status, age (provided the applicant has the capacity to enter into a binding contract); because all or part of the applicant's income derives from any public assistance program; or because the applicant has in good faith exercised any right under the Consumer Credit Protection Act. The federal agency that administers compliance with this law concerning this creditor is the Federal Trade Commission, Consumer Response Center, Washington, DC 20580.");
+        p.box(8, "**Equal Credit Opportunity Act notice:** The federal Equal Credit Opportunity Act prohibits creditors from discriminating against credit applicants on the basis of race, color, religion, national origin, sex, marital status, age (provided the applicant has the capacity to enter into a binding contract); because all or part of the applicant's income derives from any public assistance program; or because the applicant has in good faith exercised any right under the Consumer Credit Protection Act. The federal agency that administers compliance with this law concerning this creditor is the Federal Trade Commission, Consumer Response Center, 600 Pennsylvania Avenue NW, Washington, DC 20580.");
         p.signatures("Applicant", "Date", "Co-applicant", "Date");
     }
 
@@ -1400,12 +1400,13 @@ final class Docs {
         Finance.Result r = x.r;
         p.footer = x.footer("Retail installment contract");
         p.newPage();
+        p.label = 8; // Finance Code 348.101(c): nothing on the contract under 8 point
         dealerHeader(p, x, "RETAIL INSTALLMENT CONTRACT");
         p.boxes(new String[]{"BUYER", "ADDRESS"}, new String[]{x.buyerName(), x.buyerAddress()}, new float[]{0.4f, 0.6f});
         p.gap(2);
         p.check(true, 9, "Used vehicle");
-        p.check(false, 9, "Personal, family or household use");
-        p.check(false, 9, "Business or commercial use");
+        p.check(!x.c.business(), 9, "Personal, family or household use");
+        p.check(x.c.business(), 9, "Business or commercial use");
         p.gap(2);
         p.boxes(new String[]{"CO-BUYER", "SELLER-CREDITOR"}, new String[]{x.cobuyerName(), x.p.dealerName() + (x.dealerAddress().isEmpty() ? "" : ", " + x.dealerAddress())},
                 new float[]{0.4f, 0.6f});
@@ -1467,7 +1468,7 @@ final class Docs {
         p.flow(P.L, P.CW, 8.5f, "**Finance charge.** The Seller figures the Finance Charge by the true daily earnings method: each day it earns 1/365 of the Annual Percentage Rate on the unpaid principal balance. Payments go first to finance charge earned, then to principal. The figures above assume you pay on the scheduled days. If you pay early or pay more, your Finance Charge will be less; if you pay late or miss a payment, it will be more.");
         p.flow(P.L, P.CW, 8.5f, "**Insurance.** You agree to keep the vehicle insured against loss and physical damage until this contract is paid in full, naming the Seller as loss payee. You may use a policy you already have or get one from any insurer authorized to do business in Texas.");
         p.gap(3);
-        p.box(8.5f, "**" + Legal.NO_LIABILITY + "**");
+        p.box(10, "**" + Legal.NO_LIABILITY + "**");
         p.gap(3);
         p.flow(P.L, P.CW, 8.5f, "**Default.** You will be in default if you do not pay any payment in full when it is due, or if you break any other promise in this contract. If you default, the Seller may use the remedies Texas law allows, including requiring you to pay the rest of what you owe at once and taking back the vehicle, after giving you any notice and chance to cure that the law requires.");
         p.flow(P.L, P.CW, 8.5f, "**Title.** The Seller will be shown as lienholder on the vehicle's title until this contract is paid in full.");
@@ -1477,12 +1478,12 @@ final class Docs {
         p.gap(3);
         p.flow(P.L, P.CW, 9, "**The Annual Percentage Rate may be negotiated with the Seller. The Seller may assign this contract and retain its right to receive a part of the Finance Charge.**");
         p.gap(3);
-        p.box(8.5f, "**NOTICE: " + Legal.HOLDER + "**");
+        p.box(10, "**NOTICE: " + Legal.HOLDER + "**");
         p.gap(3);
         String contact = x.dealer() + (Fmt.empty(x.p.phone()) ? "" : " at " + x.p.phone());
         p.box(8.5f, "For questions or complaints about this contract, contact " + contact + ". " + Legal.OCCC);
         p.gap(3);
-        p.box(8.5f, "**" + Legal.TO_BUYER + "**");
+        p.box(10, "**" + Legal.TO_BUYER + "**");
         p.gap(3);
         // The copy statement stays on the page with the signatures under it.
         String copy = "**" + Legal.COPY + "**";
@@ -1490,6 +1491,7 @@ final class Docs {
         p.flow(P.L, P.CW, 10, copy);
         p.signatures("Buyer signs", "Date", "Co-buyer signs", "Date");
         p.signatures("Seller: " + x.p.dealerName() + "  By", "Title", "", "");
+        p.label = 6.5f;
     }
 
     private static String capital(String s) {
@@ -1805,8 +1807,10 @@ final class Docs {
         }
 
         /** A row of labeled boxes, like a printed form. */
+        float label = 6.5f;
+
         void boxes(String[] labels, String[] values, float[] fractions) {
-            Paint lab = font(6.5f, false);
+            Paint lab = font(label, false);
             Paint val = font(10, false);
             // A long value wraps and the row grows: nothing on a contract or a notice may be cut off.
             List<List<String>> text = new ArrayList<>();
@@ -1844,7 +1848,7 @@ final class Docs {
 
         /** Truth in Lending box: five cells with heading, meaning and amount. */
         void tila(String[] heads, String[] meanings, String[] values) {
-            float h = 92;
+            float h = 112;
             need(h + 4);
             float w = CW / heads.length;
             stroke.setStrokeWidth(1.6f);
@@ -1855,7 +1859,7 @@ final class Docs {
                 if (i > 0) cv.drawLine(x, y, x, y + h, stroke);
                 float save = y;
                 flow(x + 4, w - 8, i < 2 ? 8.5f : 8, i < 2 ? "**" + heads[i] + "**" : "**" + heads[i] + "**");
-                flow(x + 4, w - 8, 7, meanings[i]);
+                flow(x + 4, w - 8, 8, meanings[i]);
                 y = save;
                 Paint v = font(11, true);
                 cv.drawText(values[i], x + 4, save + h - 8, v);
@@ -1919,7 +1923,7 @@ final class Docs {
             need(42);
             y += 26;
             float half = (CW - 20) / 2f;
-            Paint lab = font(7.5f, false);
+            Paint lab = font(Math.max(7.5f, label), false);
             sig(L, half, a, aDate, lab);
             if (!b.isEmpty()) sig(L + half + 20, half, b, bDate, lab);
             y += 14;

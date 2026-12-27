@@ -154,6 +154,7 @@ export function packItems(items, x) {
     for (const k of must) if (k && !l.includes(k)) k === 'bill_of_sale' ? l.unshift(k) : l.push(k);
   }
   if (hasTrade(d) && L.isFinanced(d.type) && !l.includes('trade_equity')) { const at = l.indexOf('contract'); l.splice(at < 0 ? l.length : at, 0, 'trade_equity'); }
+  if (!x.blank && d && !l.includes('receipt') && receivedAtSale(x) > 0) l.push('receipt');
   if (!x.blank && d && l.includes('receipt') && receiptAmount(x) <= 0) l.splice(l.indexOf('receipt'), 1);
   return l.filter(k => applies(k, x));
 }
@@ -203,7 +204,7 @@ const bar = t => `<div class="pf-bar">${esc(t)}</div>`;
 const r2 = L.r2;
 const p = (t, size) => `<p class="pf-p" ${size ? `style="font-size:${size}pt"` : ''}>${md(t)}</p>`;
 const check = (on, t, size) => `<div class="pf-check" ${size ? `style="font-size:${size}pt"` : ''}><span class="pf-box">${on ? '✕' : ''}</span><span>${md(t)}</span></div>`;
-const notice = t => `<div class="pf-notice">${md(t)}</div>`;
+const notice = (t, size) => `<div class="pf-notice"${size ? ` style="font-size:${size}pt"` : ''}>${md(t)}</div>`;
 const sigs = (a, ad, b, bd) => `<div class="pf-sigs">${sig(a, ad)}${sig(b, bd)}</div>`;
 const sig = (l, d) => l ? `<div class="pf-sig"><div class="pf-line"></div><div class="pf-sl"><span>${esc(l)}</span>${d ? `<span>${esc(d)}</span>` : ''}</div></div>` : '<div class="pf-sig"></div>';
 const line = (label, value, bold) => `<div class="pf-money ${bold ? 'b' : ''}"><span>${md(label)}</span><span>${esc(value)}</span></div>`;
@@ -223,6 +224,7 @@ function vehicleBoxes(x) {
     + boxes(['VEHICLE IDENTIFICATION NUMBER (VIN)', 'STOCK #', 'ODOMETER (MILES)'], [x.v.vin, x.v.stock, D.miles(x)], [5, 2, 3]);
 }
 function warrantyLine(x) {
+  if (x.d?.type === 'wholesale') return '**Sold as is, dealer to dealer:** The seller gives no warranty on this vehicle and the buyer will pay for any repairs after the sale.';
   return x.v.warranty === 'implied'
     ? '**Warranty:** The dealer gives no written warranty on this vehicle. Implied warranties under Texas law apply, as shown on the Buyers Guide.'
     : '**Sold as is:** The dealer gives no warranty on this vehicle and the buyer will pay for any repairs after the sale, as shown on the Buyers Guide ("As Is – No Dealer Warranty").';
@@ -275,7 +277,7 @@ F.buyers_guide_dd = x => {
     ${check(false, '**MANUFACTURER’S WARRANTY STILL APPLIES.** The manufacturer’s original warranty has not expired on some components of the vehicle.')}
     ${check(false, '**MANUFACTURER’S USED VEHICLE WARRANTY APPLIES.**')}${check(false, '**OTHER USED VEHICLE WARRANTY APPLIES.**')}
     ${p('Ask the dealer for a copy of the warranty document and an explanation of warranty coverage, exclusions, and repair obligations.', 9)}
-    ${check(!!x.p.serviceContracts, '**SERVICE CONTRACT.** A service contract on this vehicle is available for an extra charge. Ask for details about coverage, deductible, price, and exclusions. If you buy a service contract within 90 days of your purchase of this vehicle, implied warranties under your state’s laws may give you additional rights.')}
+    ${check(!!x.p.serviceContracts || +x.d?.service_contract > 0, '**SERVICE CONTRACT.** A service contract on this vehicle is available for an extra charge. Ask for details about coverage, deductible, price, and exclusions. If you buy a service contract within 90 days of your purchase of this vehicle, implied warranties under your state’s laws may give you additional rights.')}
     ${gap()}${p('**ASK THE DEALER IF YOUR MECHANIC CAN INSPECT THE VEHICLE ON OR OFF THE LOT.**', 10)}
     ${p('**OBTAIN A VEHICLE HISTORY REPORT AND CHECK FOR OPEN SAFETY RECALLS.** For information on how to obtain a vehicle history report, visit ftc.gov/usedcars. To check for open safety recalls, visit safercar.gov. You will need the vehicle identification number (VIN) shown above to make the best use of the resources on these sites.')}
     ${p('**SEE OTHER SIDE** for important additional information, including a list of major defects that may occur in used motor vehicles.')}
@@ -428,7 +430,7 @@ F.contract = x => {
   const contact = D.name(x) + (x.p.phone ? ' at ' + x.p.phone : '');
   return form(`${header(x, 'RETAIL INSTALLMENT CONTRACT')}
     ${boxes(['BUYER', 'ADDRESS'], [D.buyer(x), D.buyerAddress(x)], [40, 60])}
-    ${check(true, 'Used vehicle', 9)}${check(false, 'Personal, family or household use', 9)}${check(false, 'Business or commercial use', 9)}
+    ${check(true, 'Used vehicle', 9)}${check(x.c.ctype !== 'business', 'Personal, family or household use', 9)}${check(x.c.ctype === 'business', 'Business or commercial use', 9)}
     ${boxes(['CO-BUYER', 'SELLER-CREDITOR'], [D.cobuyer(x), [D.name(x), D.address(x)].filter(Boolean).join(', ')], [40, 60])}
     ${p('You, the Buyer (and Co-Buyer, if any), may buy the vehicle below for cash or on credit. By signing this contract, you choose to buy the vehicle on credit under the agreements in this contract. You agree to pay the Seller-Creditor (called "Seller" in this contract) the Amount Financed and Finance Charge according to the payment schedule below.', 9)}
     ${vehicleBoxes(x)}
@@ -453,17 +455,17 @@ F.contract = x => {
     ${gap()}${bar('OTHER TERMS')}
     ${p('**Finance charge.** The Seller figures the Finance Charge by the true daily earnings method: each day it earns 1/365 of the Annual Percentage Rate on the unpaid principal balance. Payments go first to finance charge earned, then to principal. The figures above assume you pay on the scheduled days. If you pay early or pay more, your Finance Charge will be less; if you pay late or miss a payment, it will be more.', 8.5)}
     ${p('**Insurance.** You agree to keep the vehicle insured against loss and physical damage until this contract is paid in full, naming the Seller as loss payee. You may use a policy you already have or get one from any insurer authorized to do business in Texas.', 8.5)}
-    ${notice('**' + LEGAL.noLiability + '**')}
+    ${notice('**' + LEGAL.noLiability + '**', 10)}
     ${p('**Default.** You will be in default if you do not pay any payment in full when it is due, or if you break any other promise in this contract. If you default, the Seller may use the remedies Texas law allows, including requiring you to pay the rest of what you owe at once and taking back the vehicle, after giving you any notice and chance to cure that the law requires.', 8.5)}
     ${p("**Title.** The Seller will be shown as lienholder on the vehicle's title until this contract is paid in full.", 8.5)}
     ${p(warrantyLine(x), 8.5)}
     ${notice('In this box only, the word "you" refers to the Buyer. **' + LEGAL.buyersGuide + '**')}
     ${p('**The Annual Percentage Rate may be negotiated with the Seller. The Seller may assign this contract and retain its right to receive a part of the Finance Charge.**', 9)}
-    ${notice('**NOTICE: ' + LEGAL.holder + '**')}
+    ${notice('**NOTICE: ' + LEGAL.holder + '**', 10)}
     ${notice(`For questions or complaints about this contract, contact ${contact}. ${LEGAL.occc}`)}
-    ${notice('**' + LEGAL.toBuyer + '**')}
+    ${notice('**' + LEGAL.toBuyer + '**', 10)}
     ${p('**' + LEGAL.copy + '**', 10)}
-    ${sigs('Buyer signs', 'Date', 'Co-buyer signs', 'Date')}${sigs('Seller: ' + D.name(x) + '  By', 'Title', '', '')}`, footFor(x, 'Retail installment contract'));
+    ${sigs('Buyer signs', 'Date', 'Co-buyer signs', 'Date')}${sigs('Seller: ' + D.name(x) + '  By', 'Title', '', '')}`, footFor(x, 'Retail installment contract'), 'pf-legal');
 };
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
 
@@ -591,8 +593,8 @@ export function receivedAtSale(x) {
 F.receipt = x => {
   const pay = x.pay, due = x.blank ? 0 : receiptAmount(x), amt = x.blank ? 0 : pay ? +pay.amount : receivedAtSale(x), fin = L.isFinanced(x.d?.type), refund = pay?.kind === 'refund';
   const used = [...new Set((x.pays || []).filter(p => !p.void && !p.deleted).map(p => p.method))], how = pay?.method || (amt > 0 && used.length === 1 ? used[0] : '');
-  const what = { payment: 'Contract payment', down: 'Down payment', full: 'Payment in full', payoff: 'Contract payoff', other: pay?.note || 'Payment', refund: 'Refund to the buyer' };
-  const why = x.blank ? '' : pay ? what[pay.kind] || 'Payment' : fin ? 'Down payment' : amt <= 0 ? '' : amt >= due - 0.005 ? 'Payment in full' : `Part payment. ${money(due - amt)} still due`;
+  const what = { payment: 'Contract payment', down: 'Down payment', part: 'Part payment', full: 'Payment in full', payoff: 'Contract payoff', other: pay?.note || 'Payment', refund: 'Refund to the buyer' };
+  const why = x.blank ? '' : pay ? (what[pay.kind] || 'Payment') + (x.owes > 0.004 ? `. ${money(x.owes)} still due` : '') : fin ? 'Down payment' : amt <= 0 ? '' : amt >= due - 0.005 ? 'Payment in full' : `Part payment. ${money(due - amt)} still due`;
   return form(`${header(x, refund ? 'REFUND RECEIPT' : 'PAYMENT RECEIPT')}${boxes([refund ? 'REFUNDED TO' : 'RECEIVED FROM', 'PHONE'], [D.buyer(x), x.c.phone], [65, 35])}${vehicleBoxes(x)}
     ${pay || x.blank ? boxes([refund ? 'AMOUNT REFUNDED' : 'AMOUNT RECEIVED', 'FOR'], [amt > 0 ? money(amt) : '', why], [35, 65])
       : boxes(['DUE AT THE SALE', 'AMOUNT RECEIVED', 'FOR'], [money(due), amt > 0 ? money(amt) : '', why], [25, 30, 45])}
@@ -622,22 +624,21 @@ F.privacy = x => {
     "For our affiliates' everyday business purposes: information about your transactions and experiences",
     "For our affiliates' everyday business purposes: information about your creditworthiness", 'For our affiliates to market to you', 'For nonaffiliates to market to you'];
   const w = [60, 20, 20];
-  return form(`${boxes(['FACTS'], ['WHAT DOES ' + n.toUpperCase() + ' DO WITH YOUR PERSONAL INFORMATION?'], [1])}
-    ${p('**Why?** Financial companies choose how they share your personal information. Federal law gives consumers the right to limit some but not all sharing. Federal law also requires us to tell you how we collect, share, and protect your personal information. Please read this notice carefully to understand what we do.', 9)}
-    ${p('**What?** The types of personal information we collect and share depend on the product or service you have with us. This information can include: Social Security number and income; account balances and payment history; credit history and credit scores. When you are no longer our customer, we continue to share your information as described in this notice.', 9)}
-    ${p(`**How?** All financial companies need to share customers' personal information to run their everyday business. In the section below, we list the reasons financial companies can share their customers' personal information; the reasons ${n} chooses to share; and whether you can limit this sharing.`, 9)}
+  return form(`<div style="text-align:right;font-size:8pt">Rev. 12/2026</div>${boxes(['FACTS'], ['WHAT DOES ' + n.toUpperCase() + ' DO WITH YOUR PERSONAL INFORMATION?'], [1])}
+    ${p('**Why?** Financial companies choose how they share your personal information. Federal law gives consumers the right to limit some but not all sharing. Federal law also requires us to tell you how we collect, share, and protect your personal information. Please read this notice carefully to understand what we do.', 10)}
+    ${p('**What?** The types of personal information we collect and share depend on the product or service you have with us. This information can include: Social Security number and income; account balances and payment history; credit history and credit scores. When you are no longer our customer, we continue to share your information as described in this notice.', 10)}
+    ${p(`**How?** All financial companies need to share customers' personal information to run their everyday business. In the section below, we list the reasons financial companies can share their customers' personal information; the reasons ${n} chooses to share; and whether you can limit this sharing.`, 10)}
     ${boxes(['REASONS WE CAN SHARE YOUR PERSONAL INFORMATION', 'DO WE SHARE?', 'CAN YOU LIMIT THIS SHARING?'], ['For our everyday business purposes (process your transactions, maintain your account, respond to court orders and legal investigations, or report to credit bureaus)', 'Yes', 'No'], w)}
     ${no.map(r => boxes(['', '', ''], [r, 'No', "We don't share"], w)).join('')}
     ${kv('Questions?', `Call ${x.p.phone || '_______________'} or visit us at ${D.address(x) || 'the dealership'}.`)}
-    ${bar('WHAT WE DO')}
-    ${p('**How do we protect your personal information?** To protect your personal information from unauthorized access and use, we use security measures that comply with federal law. These measures include computer safeguards and secured files and buildings.', 9)}
-    ${p('**How do we collect your personal information?** We collect your personal information, for example, when you apply for financing, give us your income information, provide employment information, give us your contact information, or make a payment. We also collect your personal information from others, such as credit bureaus.', 9)}
-    ${p("**Why can't you limit all sharing?** Federal law gives you the right to limit only sharing for affiliates' everyday business purposes (information about your creditworthiness), affiliates from using your information to market to you, and sharing for nonaffiliates to market to you. State laws and individual companies may give you additional rights to limit sharing.", 9)}
+    <div class="pf-break"></div>${bar('WHAT WE DO')}
+    ${p('**How do we protect your personal information?** To protect your personal information from unauthorized access and use, we use security measures that comply with federal law. These measures include computer safeguards and secured files and buildings.', 10)}
+    ${p('**How do we collect your personal information?** We collect your personal information, for example, when you apply for financing, give us your income information, provide employment information, give us your contact information, or make a payment. We also collect your personal information from others, such as credit bureaus.', 10)}
+    ${p("**Why can't you limit all sharing?** Federal law gives you the right to limit only sharing for affiliates' everyday business purposes (information about your creditworthiness), affiliates from using your information to market to you, and sharing for nonaffiliates to market to you. State laws and individual companies may give you additional rights to limit sharing.", 10)}
     ${bar('DEFINITIONS')}
-    ${p(`**Affiliates:** companies related by common ownership or control. ${n} has no affiliates that share your information.`, 9)}
-    ${p(`**Nonaffiliates:** companies not related by common ownership or control. ${n} does not share with nonaffiliates so they can market to you.`, 9)}
-    ${p(`**Joint marketing:** a formal agreement between nonaffiliated financial companies that together market financial products or services to you. ${n} doesn't jointly market.`, 9)}
-    ${p('Based on the federal model privacy form. If you share information in ways not shown here, change this notice with your attorney before you use it.', 8.5)}
+    ${p(`**Affiliates:** companies related by common ownership or control. ${n} has no affiliates that share your information.`, 10)}
+    ${p(`**Nonaffiliates:** companies not related by common ownership or control. ${n} does not share with nonaffiliates so they can market to you.`, 10)}
+    ${p(`**Joint marketing:** a formal agreement between nonaffiliated financial companies that together market financial products or services to you. ${n} doesn't jointly market.`, 10)}
     ${sigs('Received by buyer', 'Date', '', '')}`, [n, 'Privacy notice'].join('  ·  '));
 };
 
@@ -659,7 +660,7 @@ F.credit_app = x => {
     ${boxes(['NAME', 'PHONE', 'RELATIONSHIP / CITY'], ['1.', '', ''], rw)}${[2, 3, 4].map(i => boxes(['', '', ''], [i + '.', '', ''], rw)).join('')}
     ${bar('CO-APPLICANT (IF ANY)')}${boxes(['FULL NAME', 'DATE OF BIRTH', 'PHONE'], x.co ? [D.cobuyer(x), nice(x.co.dob), x.co.phone] : ['', '', ''], [50, 20, 30])}${boxes(['EMPLOYER', 'GROSS INCOME'], ['', ''], [70, 30])}
     ${p(`I certify that the information in this application is true and complete. I authorize ${D.name(x)} to check my credit, employment and references, and to share this application with companies that may finance or buy my contract. If my application is denied, I may ask for the reasons.`, 8.5)}
-    ${notice("**Equal Credit Opportunity Act notice:** The federal Equal Credit Opportunity Act prohibits creditors from discriminating against credit applicants on the basis of race, color, religion, national origin, sex, marital status, age (provided the applicant has the capacity to enter into a binding contract); because all or part of the applicant's income derives from any public assistance program; or because the applicant has in good faith exercised any right under the Consumer Credit Protection Act. The federal agency that administers compliance with this law concerning this creditor is the Federal Trade Commission, Consumer Response Center, Washington, DC 20580.")}
+    ${notice("**Equal Credit Opportunity Act notice:** The federal Equal Credit Opportunity Act prohibits creditors from discriminating against credit applicants on the basis of race, color, religion, national origin, sex, marital status, age (provided the applicant has the capacity to enter into a binding contract); because all or part of the applicant's income derives from any public assistance program; or because the applicant has in good faith exercised any right under the Consumer Credit Protection Act. The federal agency that administers compliance with this law concerning this creditor is the Federal Trade Commission, Consumer Response Center, 600 Pennsylvania Avenue NW, Washington, DC 20580.")}
     ${sigs('Applicant', 'Date', 'Co-applicant', 'Date')}`, footFor(x, 'Credit application'));
 };
 
@@ -719,7 +720,7 @@ function condition(c, x) {
   if (c === 'tax_exempt') return d.tax_status === 'deferred';
   if (c === 'trade') return hasTrade(d);
   if (c === 'sale') return +d.price > 0 && d.type !== 'wholesale';
-  if (c === 'service_contracts') return !!x.p.serviceContracts;
+  if (c === 'service_contracts') return !!x.p.serviceContracts || +d.service_contract > 0;
   return false;
 }
 function overlay(f, text) {
@@ -815,6 +816,7 @@ const CSS = `
 .pf-table{width:100%;border-collapse:collapse;margin-top:8pt;font-size:8.5pt}.pf-table th,.pf-table td{text-align:right;padding:1.5pt 4pt;border-bottom:1px solid #ddd}
 .pf-table th:nth-child(-n+2),.pf-table td:nth-child(-n+2){text-align:left}.pf-table tr:nth-child(even) td{background:#f3f4f6}
 .pf-tight{padding:.35in .5in .3in;line-height:1.22}.pf-tight .pf-bar{margin:4pt 0 2pt;padding:1.5pt 5pt}.pf-tight .pf-money{padding:.7pt 0}.pf-tight p.pf-p{margin:2pt 0;font-size:8.3pt!important}.pf-tight .pf-sigs{margin-top:6pt}.pf-tight .pf-v{min-height:12pt;font-size:9.5pt}
+.pf-legal .pf-l,.pf-legal .pf-ts,.pf-legal .pf-sl,.pf-legal .pf-foot{font-size:8pt}.pf-legal .pf-th{font-size:8.5pt}
 .pf-foot{position:absolute;left:.5in;right:.5in;bottom:.22in;font-size:7pt;color:#555;border-top:1px solid #ccc;padding-top:2pt}
 .pf-bg{font-size:32pt;font-weight:800;margin-bottom:4pt}
 .pf-big{font-size:17pt;font-weight:700;margin-bottom:6pt}
@@ -839,10 +841,12 @@ const CSS = `
 @media screen and (max-width:900px){.pf-form{transform-origin:top left;margin-left:8px}}
 @media print{
   @page{size:letter;margin:0}
+  html,body{background:#fff!important}
   body>*:not(.pf-view){display:none!important}
   .pf-view{position:static;background:#fff;overflow:visible}
   .pf-bar-top{display:none}.pf-pages{padding:0}
-  .pf-form{box-shadow:none;margin:0;break-after:page;zoom:1!important}
+  .pf-form{box-shadow:none;margin:0;break-after:page;zoom:1!important;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+  .pf-notice,.pf-sigs,.pf-row,.pf-tila{break-inside:avoid}.pf-bar{break-after:avoid}
   .pf-form:last-child{break-after:auto}
 }`;
 

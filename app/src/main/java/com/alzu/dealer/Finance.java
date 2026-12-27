@@ -27,13 +27,18 @@ final class Finance {
         return "Monthly";
     }
 
+    /** Periods in a 365-day year for figuring interest: the contract earns 1/365 a day, so 7 or 14 days exactly. */
+    static double rateYear(String freq) {
+        return "weekly".equals(freq) ? 365.0 / 7 : "biweekly".equals(freq) ? 365.0 / 14 : perYear(freq);
+    }
+
     static double r2(double n) {
         return Math.round(n * 100.0) / 100.0;
     }
 
     static double paymentAmount(double principal, double apr, int n, String freq) {
         if (n <= 0 || principal <= 0) return 0;
-        double i = apr / 100.0 / perYear(freq);
+        double i = apr / 100.0 / rateYear(freq);
         if (i == 0) return Math.ceil(principal / n * 100) / 100;
         double pmt = principal * i / (1 - Math.pow(1 + i, -n));
         return Math.ceil(pmt * 100 - 1e-9) / 100;
@@ -42,7 +47,7 @@ final class Finance {
     /** Number of payments for a target payment. Returns -1 when the payment can't cover the interest. */
     static int termForPayment(double principal, double apr, double payment, String freq) {
         if (payment <= 0 || principal <= 0) return 0;
-        double i = apr / 100.0 / perYear(freq);
+        double i = apr / 100.0 / rateYear(freq);
         if (i == 0) return (int) Math.ceil(principal / payment);
         if (payment <= principal * i) return -1;
         return (int) Math.ceil(-Math.log(1 - principal * i / payment) / Math.log(1 + i) - 1e-9);
@@ -54,7 +59,7 @@ final class Finance {
     }
 
     static List<Row> amortize(double principal, double apr, int n, String freq, double payment) {
-        double i = apr / 100.0 / perYear(freq);
+        double i = apr / 100.0 / rateYear(freq);
         double bal = principal;
         List<Row> rows = new ArrayList<>();
         for (int p = 0; p < n; p++) {

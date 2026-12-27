@@ -767,7 +767,7 @@ final class Db extends SQLiteOpenHelper {
         k.pendingDeals = count("SELECT COUNT(*) FROM deals WHERE " + LIVE + " AND stage='pending'", null);
         k.needsFinancing = count("SELECT COUNT(*) FROM deals WHERE " + LIVE + " AND stage='needs_financing'", null);
         k.inTransit = count("SELECT COUNT(*) FROM deals WHERE " + LIVE + " AND stage='in_transit'", null);
-        k.soldThisMonth = count("SELECT COUNT(*) FROM deals WHERE " + LIVE + " AND stage IN ('sold','in_transit') AND date>=?", new String[]{Fmt.monthStart()});
+        k.soldThisMonth = count("SELECT COUNT(*) FROM deals WHERE " + LIVE + " AND stage IN ('sold','in_transit') AND substr(date,1,7)=?", new String[]{Fmt.monthStart().substring(0, 7)});
         k.missingTitles = count("SELECT COUNT(*) FROM vehicles WHERE " + LIVE + " AND title='missing'", null);
         int active = 0, attention = 0;
         for (Vehicle v : vehicles("status<>'sold'", null, null)) {

@@ -276,6 +276,7 @@ final class OfficialForms {
         w.put("sale", !blank && x.d != null && x.d.price > 0 && !"wholesale".equals(x.d.type));
         w.put("trade", !blank && x.trade());
         w.put("odo_exempt", !blank && x.v.year > 0 && !Compliance.odometerNeeded(x.v.year, Docs.year(x.d == null || Fmt.empty(x.d.date) ? Fmt.today() : x.d.date)));
+        w.put("service_contracts", !blank && (x.p.serviceContracts() || (x.d != null && x.d.serviceContract > 0)));
         w.put("tax_exempt", !blank && x.d != null && "deferred".equals(x.d.get("tax_status")));
         return w;
     }

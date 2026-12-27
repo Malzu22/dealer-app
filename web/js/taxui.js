@@ -71,7 +71,7 @@ export function report(ctx, kind, period) {
     return { id: 'sf-' + period, title: `Seller-financed sales tax, ${r.label}`, form: 'Form 14-117', due: r.due, rep: r, problems: r.problems, headline: `${$m(r.total)} due to the Comptroller`,
       sections: [['By county where the title was filed', table([col('county', 'County'), col('receipts', 'Gross receipts collected (A)', { m: 1 }), col('taxable', 'Receipts subject to tax (B)', { m: 1 })], r.counties, { empty: 'No taxable receipts. The report still has to be filed.' })],
         ['Tax', lines([['Line 2a. Total receipts subject to tax', $m(r.taxable)], ['Line 4a. Tax at 6.25%', $m(r.line4)], ['Line 8a. Discount for filing on time (0.5%)', '-' + $m(r.discount)], ['Line 9a. Total due', $m(r.total), true]])],
-        ['Every receipt', table(COLS.sf, r.rows, { click: true }) + '<p class="muted">Interest is not taxed. It is spread evenly over each contract to find the taxable part of a payment. Have your accountant check the method before the first filing. Title fees and other receipts that belong in column A but not B are not included.</p>']],
+        ['Every receipt', table(COLS.sf, r.rows, { click: true }) + '<p class="muted">Interest is not taxed. It is spread evenly over each contract to find the taxable part of a payment. Have your accountant check the method before the first filing. Column A also counts this period\'s sales whose tax went to the county, without that tax; it doesn\'t change what you owe.</p>' + (r.others.length ? table([col('date', 'Date', { d: 1 }), col('deal_no', 'Deal'), col('buyer', 'Buyer'), col('county', 'Title county'), col('amount', 'In column A only', { m: 1 })], r.others, { click: true }) : '')]],
       send: 'File with the Comptroller. Webfile works too.', csv: ['sf', r.rows] };
   }
   const r = T.results(all, pays, exps, d, period), g = T.range(period), tax = T.salesTaxRows(all, g).map(x => ({ ...x, how: HOW[x.status] || '' })), year = g.kind === 'year';
@@ -96,7 +96,7 @@ export function report(ctx, kind, period) {
 
 // ---------- printing ----------
 const PRINT_CSS = `.tx-p{height:auto!important;font-size:9pt}.tx-p h3{font-size:10.5pt;margin:12pt 0 4pt;border-bottom:1.5px solid #000}.tx-p table{width:100%;border-collapse:collapse;font-size:8pt}.tx-p th{text-align:left;font-size:7.5pt;vertical-align:bottom}.tx-p th,.tx-p td{padding:2pt 3pt;border-bottom:1px solid #ccc}
-.tx-p thead{display:table-header-group}.tx-p tr{break-inside:avoid}.tx-p .num{text-align:right;white-space:nowrap}.tx-p .muted{color:#444;font-size:7.5pt}.tx-p .warnbox{border:1px solid #000;padding:4pt 6pt;margin:6pt 0}`;
+.tx-p thead{display:table-header-group}.tx-p tr{break-inside:avoid}.tx-p .num{text-align:right;white-space:nowrap}.tx-p .muted{color:#444;font-size:7.5pt}.tx-p h3{break-after:avoid}.tx-p .warnbox{border:1px solid #000;padding:4pt 6pt;margin:6pt 0}`;
 export function printReport(ctx, r) {
   const d = ctx.S.dealer, t = d.tax || {};
   if (!document.getElementById('tx-css')) { const s = document.createElement('style'); s.id = 'tx-css'; s.textContent = PRINT_CSS; document.head.append(s); }
@@ -160,7 +160,7 @@ export function view(ctx, main, route) {
       ${past.length ? `<div class="card"><h2>Dates that passed and aren't closed here</h2><table><tbody>${past.map(row).join('')}</tbody></table><p class="muted">If you already filed one, open it and choose Close period.</p></div>` : ''}
       <div class="card"><h2>Titles and sales tax to file for buyers</h2>${titles.length ? `<div class="tw"><table><thead><tr><th>Deal</th><th>Buyer</th><th>Car</th><th class="num">Tax</th><th>File by</th></tr></thead><tbody>${titles.map(x => `<tr class="click" data-deal="${esc(x.deal)}"><td>${esc(x.deal_no)}</td><td>${esc(x.buyer)}</td><td>${esc(x.car)}</td><td class="num">${$m(x.tax)}</td><td>${esc(day(x.due))} ${x.late ? '<span class="pill missing">Late</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Every sold deal has its title filed.</p>'}</div>
       ${cash.length ? `<div class="card"><h2>Cash over $10,000</h2><table><tbody>${cash.map(x => `<tr><td><b>${esc(x.buyer)}</b><div class="muted">Deal ${esc(x.deals)}: ${$m(x.total)} in cash by ${esc(day(x.date))}</div></td><td>File Form 8300 by ${esc(day(x.due))}</td></tr>`).join('')}</tbody></table></div>` : ''}
-      <p class="muted">Dealer Desk prepares the figures. You or your accountant file them. Dates come from the rules as read on December 27, 2026, moved off weekends and holidays.</p>`);
+      <p class="muted">Dealer Desk prepares the figures. You or your accountant file them. Tax dates come from the rules as read on December 27, 2026, moved off weekends and holidays. Title dates are the plain count of days, so file before a weekend.</p>`);
     $$('tr[data-h]').forEach(b => b.onclick = () => { location.hash = '#/' + b.dataset.h; });
     return;
   }
@@ -179,7 +179,8 @@ export function view(ctx, main, route) {
     if (own) busy($('#ts'), async () => {
       const v = readForm($('#tf')), out = { ...vit };
       for (const k of [y - 1, y, y + 1]) { const f = +v['factor_' + k] || 0; if (f < 0 || f > 0.01) return toast(`The ${k} factor should look like 0.0019. If you have the combined rate per $100, divide it by 1200.`, 8000); if (f) out[k] = { factor: f }; else delete out[k]; }
-      await saveSettings({ vit: out, businessStart: v.businessStart, sfPermit: v.sfPermit.trim(), tax: { entity: v.entity, payroll: v.payroll === 'yes', bhph: v.bhph === 'yes', sfPeriod: v.sfPeriod, salesPermit: v.salesPermit, account: v.account.trim() } });
+      // The deals charge the same rate the report uses.
+      await saveSettings({ ...(out[y] ? { invTaxRate: Math.round(out[y].factor * 1e8) / 1e6 } : {}), vit: out, businessStart: v.businessStart, sfPermit: v.sfPermit.trim(), tax: { entity: v.entity, payroll: v.payroll === 'yes', bhph: v.bhph === 'yes', sfPeriod: v.sfPeriod, salesPermit: v.salesPermit, account: v.account.trim() } });
     });
     return;
   }
@@ -238,21 +239,23 @@ async function add(ctx, col, data, msg) {
 export function moneyDialog(ctx, deal) {
   const { S, modal, field, readForm, toast, ask, busy, dcol, store } = ctx, mgr = ['owner', 'manager'].includes(S.role), own = deal.type === 'bhph', r = L.desk(deal);
   let list = [], stop = () => {};
+  // What a cash or wholesale buyer still has to pay; a lender's deal and an in-house contract have their own balance.
+  const owes = l => own || deal.type === 'finance' ? 0 : Math.max(0, L.r2((+deal.cash_down || 0) + Math.max(0, r.amountFinanced) - T.received(l)));
   const c = store.byId('customers', deal.customer_id) || {};
   modal(`<h2>Money received · Deal ${esc(deal.deal_no || '')}</h2><p class="muted">${esc(L.customerName(c))}. These feed the receipts, the in-house balance, the $10,000 cash check and the tax reports.</p><div id="mlist"><p class="muted">Loading…</p></div>
-    <form class="form" id="mf">${field('date', 'Date', L.today(), { type: 'date' })}${field('kind', 'What it is for', own ? 'payment' : 'full', { options: own ? { payment: 'Contract payment', down: 'Down payment', payoff: 'Contract payoff', other: 'Other', refund: 'Refund to the buyer' } : { full: 'Payment in full', down: 'Down payment', other: 'Other', refund: 'Refund to the buyer' } })}
+    <form class="form" id="mf">${field('date', 'Date', L.today(), { type: 'date' })}${field('kind', 'What it is for', own ? 'payment' : deal.type === 'finance' ? 'down' : 'full', { options: own ? { payment: 'Contract payment', down: 'Down payment', payoff: 'Contract payoff', other: 'Other', refund: 'Refund to the buyer' } : { part: 'Part payment', full: 'Payment in full', down: 'Down payment', other: 'Other', refund: 'Refund to the buyer' } })}
     ${field('amount', 'Amount', '', { type: 'number' })}${field('method', 'How they paid', 'cash', { options: T.METHODS })}${own ? field('late_fee', 'Late fee included', '', { type: 'number' }) : ''}${field('note', 'Note')}</form>
     <div class="actions">${mgr && own && deal.id && ['sold', 'in_transit'].includes(deal.stage) && !deal.note_sold ? `<button class="btn left" id="repo">${deal.repo_date ? 'Undo repossession' : 'Car repossessed'}</button>` : ''}<button class="btn" data-close>Close</button><button class="btn primary" id="madd">Add</button></div>`, (el, close) => {
     const $ = s => el.querySelector(s);
     const draw = () => {
       const live = L.live(list).filter(p => !p.void).sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.at || 0) - (b.at || 0)), led = own && T.ledger({ ...deal, amount_financed: r.amountFinanced, payment: r.payment, term: r.term }, list);
       const by = Object.fromEntries((led ? led.rows : []).map(x => [x.id, x])), voided = list.filter(p => p.void).length;
-      $('#mlist').innerHTML = `${led?.repossessed ? `<p class="warn-text">The car was repossessed on ${esc(day(deal.repo_date))}. Interest stopped that day.</p>` : ''}${led?.over ? `<p class="warn-text">${$m(led.over)} was paid over the payoff. It belongs to the customer.</p>` : ''}${led ? `<div class="mstat"><div><span>Balance</span><b>${$m(led.balance)}</b></div><div><span>Payoff today</span><b>${$m(led.payoff)}</b></div><div class="${led.pastDue ? 'bad' : ''}"><span>Past due</span><b>${$m(led.pastDue)}${led.daysLate ? ` · ${plural(led.daysLate, 'day', 'days')}` : ''}</b></div></div>` : ''}
+      $('#mlist').innerHTML = `${led?.repossessed ? `<p class="warn-text">The car was repossessed on ${esc(day(deal.repo_date))}. Interest stopped that day.</p>` : ''}${led?.over ? `<p class="warn-text">${$m(led.over)} was paid over the payoff. It belongs to the customer.</p>` : ''}${!own && deal.type !== 'finance' && r.amountFinanced + (+deal.cash_down || 0) > 0 ? `<div class="mstat"><div><span>Received</span><b>${$m(T.received(live))}</b></div><div class="${owes(live) > 0.004 ? 'bad' : ''}"><span>Still owed</span><b>${$m(owes(live))}</b></div></div>` : ''}${led ? `<div class="mstat"><div><span>Balance</span><b>${$m(led.balance)}</b></div><div><span>Payoff today</span><b>${$m(led.payoff)}</b></div><div class="${led.pastDue ? 'bad' : ''}"><span>Past due</span><b>${$m(led.pastDue)}${led.daysLate ? ` · ${plural(led.daysLate, 'day', 'days')}` : ''}</b></div></div>` : ''}
         ${live.length ? `<div class="tw"><table><thead><tr><th>Date</th><th>For</th><th>How</th>${own ? '<th class="num">Interest</th><th class="num">Principal</th>' : ''}<th class="num">Amount</th><th></th></tr></thead><tbody>${live.map(p => `<tr><td>${esc(day(p.date))}</td><td>${esc(T.PAY_KINDS[p.kind] || '')}${p.late_fee ? ` <span class="muted">(late fee ${$m(p.late_fee)})</span>` : ''}</td><td>${esc(T.METHODS[p.method] || '')}</td>${own ? `<td class="num">${by[p.id] ? $m(by[p.id].interest) : ''}</td><td class="num">${by[p.id] ? $m(by[p.id].principal) : ''}</td>` : ''}<td class="num"><b>${$m(T.signed(p))}</b></td><td style="white-space:nowrap"><button class="btn small" data-r="${esc(p.id)}">Receipt</button>${mgr ? ` <button class="btn small" data-v="${esc(p.id)}">Void</button>` : ''}</td></tr>`).join('')}
         <tr class="total"><td><b>Total</b></td><td></td><td></td>${own ? '<td></td><td></td>' : ''}<td class="num"><b>${$m(T.received(live))}</b></td><td></td></tr></tbody></table></div>` : '<p class="muted">Nothing received yet.</p>'}${voided ? `<p class="muted">${plural(voided, 'payment was', 'payments were')} voided. They stay on record.</p>` : ''}`;
       el.querySelectorAll('[data-r]').forEach(b => { b.onclick = () => {
         const p = live.find(q => q.id === b.dataset.r), x = context({ deal, vehicle: store.byId('vehicles', deal.vehicle_id) || {}, customer: c, cobuyer: store.byId('customers', deal.cobuyer_id), dealer: S.dealer });
-        show('Receipt', build('receipt', { ...x, pay: p, balance: by[p.id]?.balance }));
+        const left = owes(live.slice(0, live.indexOf(p) + 1)); show('Receipt', build('receipt', { ...x, pay: p, owes: left, balance: own ? by[p.id]?.balance : left }));
       }; });
       el.querySelectorAll('[data-v]').forEach(b => busy(b, async () => { const why = prompt('Why is this payment being voided?', ''); if (!why?.trim()) return toast('A reason is needed to void a payment'); await store.save('payments', b.dataset.v, { void: true, void_reason: why.trim(), void_by: ctx.me(), void_at: Date.now() }, { quiet: true }); toast('Payment voided'); }, 'void it'));
     };
@@ -274,7 +277,9 @@ export function moneyDialog(ctx, deal) {
       if (!own && v.kind !== 'refund' && amount + T.received(list) > r.totalCashPrice + 0.01) warn.push(`That brings the money received above the total price of ${$m(r.totalCashPrice)}.`);
       if (warn.length && !ask(warn.join('\n') + '\n\nAdd it anyway?')) return;
       if (list.some(p => !p.void && p.date === v.date && p.amount === amount) && !ask('The same amount is already recorded for that day. Add it again?')) return;
-      await add(ctx, 'payments', { deal_id: deal.id, customer_id: deal.customer_id || '', date: v.date, amount, late_fee: late, method: v.method, kind: v.kind, note: v.note.trim() }, 'Payment added');
+      // "Payment in full" is only written when it is.
+      const left = owes(list), kind = v.kind === 'full' && amount < left - 0.004 ? 'part' : v.kind === 'part' && left > 0 && amount >= left - 0.004 && !T.received(list) ? 'full' : v.kind;
+      await add(ctx, 'payments', { deal_id: deal.id, customer_id: deal.customer_id || '', date: v.date, amount, late_fee: late, method: v.method, kind, note: v.note.trim() }, 'Payment added');
       $('#mf').amount.value = ''; if ($('#mf').late_fee) $('#mf').late_fee.value = '';
       const big = T.cashWatch(S.all, [...(S.money?.payments || []).filter(p => p.deal_id !== deal.id), ...list, { deal_id: deal.id, date: v.date, amount, method: v.method }]);
       if (big.some(x => x.date === v.date)) toast(`That's over $10,000 in cash from this buyer. IRS Form 8300 is due by ${day(big[0].due)}.`, 9000);
@@ -296,6 +301,8 @@ function repoDialog(ctx, deal, payments) {
       if (deal.date && v.date < deal.date) return toast(`That's before the sale (${day(deal.date)}).`);
       if (value < 0 || miles < 0) return toast("Those numbers can't be negative");
       const led = T.ledger({ ...deal, amount_financed: r.amountFinanced, payment: r.payment, term: r.term }, payments, v.date), warn = [];
+      const later = L.live(payments).filter(p => !p.void && p.date > v.date).map(p => p.date).sort().at(-1);
+      if (later) return toast(`A payment is recorded on ${day(later)}, after that day. Check the date, or void that payment first.`, 8000);
       if (led.balance <= 0) return toast('This contract is already paid off.');
       if (!value) warn.push("There's no value for the car, so it goes into stock at $0 and the loss isn't counted.");
       if (miles && miles < (+car.miles || 0)) warn.push(`The miles are lower than when it was sold (${car.miles}).`);

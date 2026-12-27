@@ -108,6 +108,12 @@ function vitRows(list, factor, month) {
 }
 const byType = rows => Object.fromEntries(Object.keys(VIT_TYPES).map(t => { const l = rows.filter(r => r.type === t); return [t, { units: l.length, amount: sum(l, 'price') }]; }));
 
+/** The inventory tax % a new deal starts with: the year's factor from Tax setup, or the rate in Settings. None in a dealer's first partial year. */
+export function vitRate(dealer, year) {
+  const b = dealer?.businessStart || '';
+  if (b > year + '-01-01' && +b.slice(0, 4) === +year) return 0;
+  return Math.round(vitFactor(dealer, year).factor * 1e8) / 1e6;
+}
 /** Form 50-246 for one month. */
 export function vitMonth(all, dealer, month) {
   const g = range(month), { factor, source } = vitFactor(dealer, g.year);
@@ -119,13 +125,16 @@ export function vitMonth(all, dealer, month) {
     const miss = [!r.vin && 'VIN', !r.year && 'model year', !r.make && 'make', r.buyer === 'Customer' && 'buyer', !(r.price > 0) && 'price'].filter(Boolean);
     if (miss.length) problems.push(`Deal ${r.deal_no}: missing ${miss.join(', ')}.`);
   }
-  for (const r of rows) if (!r.tax && r.charged > 0) problems.push(`Deal ${r.deal_no} charged the buyer $${r.charged.toFixed(2)} of inventory tax, but none is due on it (${r.type}). Set "Inventory tax type" on the deal and settle it with the buyer.`);
+  const newThisYear = !!dealer?.businessStart && dealer.businessStart > g.year + '-01-01' && +dealer.businessStart.slice(0, 4) === g.year;
+  for (const r of rows) if (!newThisYear && r.reason && r.charged > 0) problems.push(`Deal ${r.deal_no} charged the buyer $${r.charged.toFixed(2)} of inventory tax, but none is due on it (${r.type}). Set "Inventory tax type" on the deal and settle it with the buyer.`);
   for (const s of mine) if (s.fleetFrom === month) { const early = list.filter(x => x.d.customer_id === s.d.customer_id && x.fleetFrom === month && x.date < g.from); if (early.length) problems.push(`${L.customerName(s.c)} bought a fifth car this month, so this year's sales to them are a fleet. ${early.length} were already reported with tax. Ask the county how to correct them.`); }
   for (const d of L.live(all.deals)) if (['pending', 'needs_financing'].includes(d.stage) && inRange(d.date, g)) problems.push(`Deal ${d.deal_no || ''} is dated this month but still ${L.STAGE[d.stage].toLowerCase()}. It isn't counted until it's sold.`);
   // A dealer that wasn't in business on January 1 files each month but may not assign or send unit tax that year (23.122(g)).
-  const firstYear = !!dealer?.businessStart && dealer.businessStart > g.year + '-01-01' && +dealer.businessStart.slice(0, 4) === g.year;
+  const firstYear = newThisYear;
   if (firstYear) for (const r of rows) { r.tax = 0; r.reason ||= 'Not in business on January 1'; }
-  const total = sum(rows, 'tax');
+  const total = sum(rows, 'tax'), taken = sum(rows.filter(r => firstYear || r.tax > 0), 'charged');
+  if (firstYear && taken > 0) problems.push(`Buyers were charged $${taken.toFixed(2)} of inventory tax, but a dealer that opened after January 1 sends none that year. Set the rate on those deals to 0 and settle it with the buyers.`);
+  else if (total > 0 && taken > 0 && Math.abs(taken - total) > 0.02 * rows.length) problems.push(`Buyers were charged $${taken.toFixed(2)} but the tax is $${total.toFixed(2)}. The rate on the deals and the ${g.year} factor don't match.`);
   return { period: month, label: g.label, due: nextBusinessDay(addDays(g.to, 10), 'county'), factor, source, rows, byType: byType(rows), total, payable: total, firstYear,
     charged: sum(rows, 'charged'), problems: [...new Set(problems)] };
 }
@@ -143,12 +152,14 @@ export function vitYear(all, dealer, taxYear) {
 
 // ---------- money on a contract ----------
 export const METHODS = { cash: 'Cash', cashiers: "Cashier's check", money_order: 'Money order', check: 'Personal check', card: 'Card', ach: 'Bank transfer', other: 'Other' };
-export const PAY_KINDS = { payment: 'Contract payment', down: 'Down payment', full: 'Payment in full', payoff: 'Contract payoff', other: 'Other', refund: 'Refund to the buyer' };
+export const PAY_KINDS = { payment: 'Contract payment', down: 'Down payment', part: 'Part payment', full: 'Payment in full', payoff: 'Contract payoff', other: 'Other', refund: 'Refund to the buyer' };
 /** Money in is positive, a refund is negative. */
 export const signed = p => p.kind === 'refund' ? -n(p.amount) : n(p.amount);
 export const received = l => sum(L.live(l).filter(p => !p.void), signed);
 const dealPayments = (payments, id) => L.live(payments).filter(p => p.deal_id === id && !p.void).sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.at || 0) - (b.at || 0));
 
+/** A deal with the financed amount, payment and term worked out fresh, so every report uses the same contract as the deal screen. */
+const full = d => { const r = L.desk(d); return { ...d, amount_financed: r.amountFinanced, payment: r.payment, term: r.term }; };
 /** An in-house contract day by day: interest earned on the balance, then principal. Late fees stay apart. */
 export function ledger(deal, payments, asOf = L.today()) {
   const apr = n(deal.apr) / 100, rows = [];
@@ -196,7 +207,7 @@ export function sellerFinanced(deal, payments, cust = {}) {
   const down = downs.length ? downs : n(deal.cash_down) > 0 ? [{ date: deal.date, amount: deal.cash_down }] : [];
   const downTotal = Math.min(tc, sum(down, 'amount'));
   const ratio = r.totalOfPayments > 0 ? (tc - downTotal) / r.totalOfPayments : 0;
-  const closes = new Set(ledger({ ...deal, amount_financed: r.amountFinanced, payment: r.payment, term: r.term }, payments, '9999-12-31').rows.filter(x => x.balance <= 0).map(x => x.id));
+  const closes = new Set(ledger(full(deal), payments, '9999-12-31').rows.filter(x => x.balance <= 0).map(x => x.id));
   const steps = [...down.map(p => ({ date: p.date, k: 'down', p })), ...mine.filter(p => ['payment', 'payoff'].includes(p.kind || 'payment')).map(p => ({ date: p.date, k: 'pay', p }))];
   const ends = [deal.note_sold && { date: deal.note_sold, k: 'end', why: 'Contract sold: all remaining tax is due' }];
   const day60 = deal.date ? addDays(deal.date, 60) : '';
@@ -221,9 +232,13 @@ export function sf117(all, payments, dealer, period) {
   if (deals.length && !dealer?.sfPermit) problems.push('Add your seller-financed sales tax permit number in Tax setup.');
   for (const d of L.live(all.deals)) if (d.type === 'bhph' && SOLD.includes(d.stage) && inRange(d.date, g) && !d.tax_status) problems.push(`Deal ${d.deal_no || ''} is in-house and marked as sales tax paid to the county. If you're paying as payments come in, change "Sales tax" on the deal.`);
   if (rows.some(r => !r.county)) problems.push('Some contracts have no title county. Add it on the deal or the customer.');
-  const counties = [...new Set(rows.map(r => r.county || '(no county)'))].sort().map(c => { const l = rows.filter(r => (r.county || '(no county)') === c); return { county: c, receipts: r2(sum(l, 'received') - sum(l.filter(e => e.received > 0), 'tax')), taxable: sum(l, 'taxable') }; });
+  // Column A also has the sales whose tax went to the county with the title, without that tax. It doesn't change what is due.
+  const others = sales(all).filter(s => inRange(s.date, g) && s.d.type !== 'wholesale' && !(s.d.type === 'bhph' && s.d.tax_status === 'deferred'))
+    .map(s => ({ deal: s.d.id, deal_no: s.d.deal_no || '', date: s.date, buyer: L.customerName(s.c), county: s.d.title_county || s.c.county || '', amount: r2(L.desk(s.d).totalCashPrice - L.desk(s.d).salesTax) }));
+  const cty = r => r.county || '(no county)';
+  const counties = rows.length ? [...new Set([...rows, ...others].map(cty))].sort().map(c => { const l = rows.filter(r => cty(r) === c), paid = l.filter(e => e.received > 0); return { county: c, receipts: r2(Math.max(sum(paid, 'received') - sum(paid, 'tax'), sum(paid, 'taxable')) + sum(others.filter(o => cty(o) === c), 'amount')), taxable: sum(l, 'taxable') }; }) : [];
   const taxable = sum(counties, 'taxable'), line4 = r2(taxable * 0.0625), discount = r2(line4 * 0.005);
-  return { period, label: g.label, due: nextBusinessDay(addDays(g.to, 20), 'state'), rows: rows.sort((a, b) => a.date.localeCompare(b.date)), counties, receipts: sum(counties, 'receipts'), taxable, line4, discount, total: r2(line4 - discount), problems };
+  return { period, label: g.label, due: nextBusinessDay(addDays(g.to, 20), 'state'), rows: rows.sort((a, b) => a.date.localeCompare(b.date)), others, counties, receipts: sum(counties, 'receipts'), taxable, line4, discount, total: r2(line4 - discount), problems };
 }
 
 // ---------- 6.25% sales tax on each deal ----------
@@ -290,7 +305,7 @@ export function results(all, payments, expenses, dealer, period) {
   const begin = inventoryOn(all, addDays(g.from, -1)), end = inventoryOn(all, g.to);
   const interestRows = [];
   const C = new Map(all.customers.map(c => [c.id, c]));
-  for (const d of L.live(all.deals).filter(x => x.type === "bhph" && SOLD.includes(x.stage) && dated(x))) for (const p of ledger(d, payments, g.to).rows) if (inRange(p.date, g)) interestRows.push({ deal: d.id, deal_no: d.deal_no || '', buyer: L.customerName(C.get(d.customer_id)), date: p.date, amount: p.amount, interest: p.interest, principal: p.principal, late: p.late });
+  for (const d of L.live(all.deals).filter(x => x.type === "bhph" && SOLD.includes(x.stage) && dated(x))) for (const p of ledger(full(d), payments, g.to).rows) if (inRange(p.date, g)) interestRows.push({ deal: d.id, deal_no: d.deal_no || '', buyer: L.customerName(C.get(d.customer_id)), date: p.date, amount: p.amount, interest: p.interest, principal: p.principal, late: p.late });
   const exp = L.live(expenses).filter(e => inRange(e.date, g)).sort((a, b) => a.date.localeCompare(b.date));
   const byCat = Object.entries(EXPENSES).map(([k, [label, line]]) => ({ cat: k, label, line, amount: sum(exp.filter(e => (e.category || 'other') === k), 'amount') })).filter(x => x.amount);
   const months = [];
@@ -299,7 +314,7 @@ export function results(all, payments, expenses, dealer, period) {
   // Cars taken back: what the buyer still owed on the car, less what it was worth, less sales tax that never came due.
   const repos = [];
   for (const d of L.live(all.deals)) if (d.type === 'bhph' && SOLD.includes(d.stage) && inRange(d.repo_date, g)) {
-    const k = L.desk(d), owed = ledger({ ...d, amount_financed: k.amountFinanced, payment: k.payment, term: k.term }, payments, d.repo_date).balance;
+    const owed = ledger(full(d), payments, d.repo_date).balance;
     const tax = d.tax_status === 'deferred' && !d.note_sold ? r2(sellerFinanced(d, payments).remaining * 0.0625) : 0, value = n(d.repo_value);
     repos.push({ deal: d.id, deal_no: d.deal_no || '', date: d.repo_date, buyer: L.customerName(C.get(d.customer_id)), owed, tax, value, loss: value > 0 ? r2(owed - tax - value) : 0 });
   }
@@ -332,7 +347,7 @@ export function vendors1099(expenses, year) {
 /** OCCC yearly report (7 TAC 84.710): contracts made in the year, and contracts still open on December 31. */
 export function occcYear(all, payments, year) {
   const g = range(String(year)), made = L.live(all.deals).filter(d => d.type === 'bhph' && SOLD.includes(d.stage) && inRange(d.date, g));
-  const open = L.live(all.deals).filter(d => d.type === 'bhph' && SOLD.includes(d.stage) && d.date <= g.to && !(d.note_sold && d.note_sold <= g.to)).map(d => ({ d, l: ledger(d, payments, g.to) }));
+  const open = L.live(all.deals).filter(d => d.type === 'bhph' && SOLD.includes(d.stage) && d.date <= g.to && !(d.note_sold && d.note_sold <= g.to)).map(d => ({ d, l: ledger(full(d), payments, g.to) }));
   const serviced = open.filter(x => x.l.balance > 0 || x.l.rows.some(r => inRange(r.date, g)));
   return { year, due: `${year + 1}-06-30`, made: made.length, madeAmount: sum(made, d => L.desk(d).amountFinanced), serviced: serviced.length, repossessed: L.live(all.deals).filter(d => d.type === 'bhph' && inRange(d.repo_date, g)).length, servicedBalance: sum(serviced.filter(x => !x.l.repossessed), x => x.l.balance) };
 }

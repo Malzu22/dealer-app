@@ -653,7 +653,7 @@ function vehicleForm(v = null) {
       const raw = readForm(f), data = L.clean(L.VEHICLE_FIELDS, raw);
       const bad = L.badNumbers(L.VEHICLE_FIELDS, raw);
       if (bad.length) return toast(bad.join('. ') + '.');
-      if (!data.vin && !data.make && !data.model && !data.stock) return toast('Add a VIN, or the make and model');
+      if (!data.vin && !data.make && !data.model) return toast('Add a VIN, or the make and model');
       if (data.status === 'sold' && !data.sold_date) data.sold_date = L.today();
       if (data.status !== 'sold' && data.sold_date) data.sold_date = '';
       const held = v && R.dealsUsing(S.data.deals, 'vehicles', v.id)[0];
@@ -1071,7 +1071,7 @@ const TX_FEES = { title_fee: 33, reg_fee: 78, plate_fee: 10, insp_fee: 7.5 };
 const feeDefaults = () => ({ ...Object.fromEntries(L.FEE_KEYS.map(k => [k, 0])), ...(S.dealer.fees || TX_FEES) });
 function dealForm(d = null, preset = {}) {
   const x = d || { type: 'cash', stage: 'pending', date: L.today(), frequency: 'monthly', term: 24, apr: 18,
-    doc_fee: S.dealer.docFee ?? 150, tax_rate: S.dealer.taxRate ?? 6.25, inv_tax_rate: S.dealer.invTaxRate ?? 0, ...feeDefaults(),
+    doc_fee: S.dealer.docFee ?? 150, tax_rate: S.dealer.taxRate ?? 6.25, inv_tax_rate: T.vitRate(S.dealer, L.today().slice(0, 4)), ...feeDefaults(),
     salesperson: me(), deal_no: nextDealNo(), ...preset };
   // The car and people already on this deal stay in the lists even if they were sold or deleted since.
   const vehicles = S.all.vehicles.filter(v => (L.isLive(v) && v.status !== 'sold') || v.id === x.vehicle_id);
@@ -1119,7 +1119,7 @@ function dealForm(d = null, preset = {}) {
 
     const f = $('#df', el);
     let autoDue = x.title_due && x.title_due === CP.titleDue(x) ? x.title_due : '';
-    let autoVit = '';
+    let autoVit = x.vit_type === 'SS' && T.autoType(S.all, x) === 'SS' ? 'SS' : '';
     const fin = () => L.isFinanced(f.type.value);
     const sync = () => {
       const v = readForm(f);
@@ -1209,6 +1209,7 @@ function dealForm(d = null, preset = {}) {
       if (!v.customer_id || !v.vehicle_id) return toast('Pick a buyer and a car');
       const bad = L.badNumbers(L.DEAL_FIELDS, v);
       if (bad.length) return toast(bad.join('. ') + '.');
+      if (L.isFinanced(v.type) && !(+v.term > 0) && !(+v.target_payment > 0)) return toast('Enter the number of payments');
       const data = collect();
       if (d && !isManager() && d.stage === 'sold') {
         const locked = Object.keys(R.changedFields(d, data)).filter(k => !L.AFTER_SALE_FIELDS.includes(k));
@@ -1219,13 +1220,14 @@ function dealForm(d = null, preset = {}) {
       warn.push(...R.dealSanity(data, CP.firstPaymentOff(data)));
       if (d?.stage === 'sold' && data.stage === 'sold' && ['price', 'cash_down', 'trade_allowance', 'apr', 'term'].some(k => (+d[k] || 0) !== (+data[k] || 0))) warn.push('This deal is already sold. Changing its numbers means the signed papers no longer match. Print and sign them again.');
       if (car?.deleted) warn.push('This car was deleted from inventory.');
+      if (car?.acquired && data.date && data.stage !== 'pending' && data.stage !== 'cancelled' && data.date < car.acquired) warn.push(`The sale date is before the day this car was bought (${car.acquired}).`);
       if (d?.stage === 'sold' && data.stage !== 'sold') warn.push(`This undoes a sold deal. The car goes back to ${data.stage === 'cancelled' ? 'available' : 'pending'}.`);
       if (!okWith(warn)) return;
       const before = d ? { ...byId('deals', d.id) || d } : null;
       const r = await store.save('deals', d?.id, data, { base: d });
       await store.afterDeal(before, { ...(before || {}), ...r.changes, id: r.id });
       close(); if (r.state !== 'queued') toast(r.state === 'same' ? 'Nothing changed' : 'Deal saved');
-      await tradeToStock({ ...data, id: r.id });
+      await tradeToStock({ ...data, id: r.id }, before);
     });
     busy($('#del', el), async () => {
       const car = byId('vehicles', d.vehicle_id);
@@ -1242,9 +1244,12 @@ function dealForm(d = null, preset = {}) {
   });
 }
 /** A trade on a sold deal becomes a car in inventory, at what it was taken in for. */
-async function tradeToStock(d) {
+async function tradeToStock(d, was = null) {
   if (!['sold', 'in_transit'].includes(d.stage) || !FM.hasTrade(d)) return;
   const vin = String(d.trade_vin || '').toUpperCase();
+  const had = S.data.vehicles.find(v => v.from_deal === d.id);
+  if (had && was && (+was.trade_allowance || 0) !== (+d.trade_allowance || 0) && (+had.cost || 0) === (+was.trade_allowance || 0) && isManager()
+    && ask(`The trade-in allowance changed. Change the cost of ${L.vehicleName(had)} in inventory to ${money(d.trade_allowance)} too?`)) await store.save('vehicles', had.id, { cost: +d.trade_allowance || 0 }, { base: had });
   if (S.all.vehicles.some(v => v.from_deal === d.id || (vin && v.vin === vin && L.isLive(v) && v.status !== 'sold'))) return;
   if (!ask(`Add the trade-in to inventory?\n\n${FM.tradeName(d)}, at a cost of ${money(d.trade_allowance)}. Change the cost on the car if it was worth less than the allowance.`)) return;
   await store.save('vehicles', null, { ...L.clean(L.VEHICLE_FIELDS, { stock: nextStock(), vin, year: d.trade_year, make: d.trade_make || (d.trade_year ? '' : d.trade_desc), model: d.trade_model, miles: d.trade_miles, cost: d.trade_allowance, status: 'available', title: +d.trade_payoff > 0 ? 'missing' : 'in_hand', source: 'trade', acquired: d.date, warranty: 'as_is', seller_name: L.customerName(byId('customers', d.customer_id) || {}) }), from_deal: d.id }, { isNew: true });
@@ -1302,7 +1307,7 @@ async function decide(a, ok) {
       if (moved.length && !ask(`Changed since the assistant asked: ${moved.map(k => `${k.replace(/_/g, ' ')} is now ${fmtVal(k, now[k])}`).join(', ')}.\n\nApprove the assistant's value anyway?`)) return;
       if (a.collection === 'deals') {
         const base = a.docId ? byId('deals', a.docId) || {} : { type: 'bhph', stage: 'pending', date: L.today(), frequency: 'monthly', deal_no: nextDealNo(),
-          doc_fee: S.dealer.docFee ?? 150, tax_rate: S.dealer.taxRate ?? 6.25, inv_tax_rate: S.dealer.invTaxRate ?? 0, ...feeDefaults() };
+          doc_fee: S.dealer.docFee ?? 150, tax_rate: S.dealer.taxRate ?? 6.25, inv_tax_rate: T.vitRate(S.dealer, L.today().slice(0, 4)), ...feeDefaults() };
         // One title and license amount from an assistant replaces the separate fee lines.
         if ('title_fees' in data && !L.FEE_KEYS.some(k => k in data)) for (const f of L.FEE_LINES) if (f[2]) data[f[0]] = 0;
         const full = { ...base, ...data };
@@ -1605,7 +1610,9 @@ VIEWS.settings = main => {
     if (!v.name.trim()) return toast('Give the dealership a name');
     if ([v.docFee, v.taxRate, v.invTaxRate, v.lateFee, v.lateDays, v.attentionDays].some(n => +n < 0) || +v.taxRate > 20 || +v.invTaxRate > 20) return toast('Check the numbers: fees can\'t be negative and tax is a percent');
     if (+v.lateDays > 0 && +v.lateDays < 15) return toast('Texas allows a late charge only after a payment is 15 days late. Set 15 or more.', 6000);
-    await saveSettings({ county: v.county.trim(), occc: v.occc.trim(), contractOk: v.contractOk === 'yes', idleMinutes: +v.idleMinutes || 0, name: v.name.trim(), phone: v.phone, street: v.street, city: v.city, state: v.state, zip: v.zip,
+    // This year's factor in Taxes, Setup is the same number, so the deals and the monthly report always agree.
+    const yr = L.today().slice(0, 4), vit = d.vit?.[yr]?.factor && +v.invTaxRate > 0 ? { vit: { ...d.vit, [yr]: { factor: Math.round(+v.invTaxRate * 1e6) / 1e8 } } } : {};
+    await saveSettings({ ...vit, county: v.county.trim(), occc: v.occc.trim(), contractOk: v.contractOk === 'yes', idleMinutes: +v.idleMinutes || 0, name: v.name.trim(), phone: v.phone, street: v.street, city: v.city, state: v.state, zip: v.zip,
       docFee: +v.docFee || 0, taxRate: +v.taxRate || 0, invTaxRate: +v.invTaxRate || 0, attentionDays: +v.attentionDays || 60,
       license: v.license.trim(), email: v.email.trim(), complaints: v.complaints.trim(), lateFee: +v.lateFee || 0, lateDays: +v.lateDays || 0,
       serviceContracts: v.serviceContracts === 'yes' });

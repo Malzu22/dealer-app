@@ -67,6 +67,7 @@ export function check({ deal: d, vehicle: v = {}, customer: c = {}, cobuyer: co 
   if (!ws && !oos && c.state && String(c.state).toUpperCase() !== 'TX' && !d.tax_status) add(F, 'fix', 'oosask', `Buyer lives in ${c.state}`, 'If the car is leaving Texas right away, change "Sales tax is" on the deal to the out-of-state exemption and get Form 14-312 signed.', '34 TAC 3.90');
   if (n(d.service_contract) > 0 && v.warranty !== 'implied') add(F, 'fix', 'asissc', 'Sold as is with a service contract', "If the dealership itself is a party to the service contract, federal law doesn't let it disclaim implied warranties. Ask your attorney which Buyers Guide box to use.", '15 USC 2308');
   if (L.desk(d).owedToBuyer > 0) add(F, 'fix', 'owed', 'The buyer paid more than the price', `Down payment and trade-in are ${L.desk(d).owedToBuyer.toFixed(2)} over the total. You would owe that back.`);
+  if (type === 'finance' && d.lender && !d.lender_address) add(F, 'fix', 'lenderaddr', "Lender's address is blank", 'Form 130-U asks for the first lienholder\'s mailing address.', 'Form 130-U');
   if (type === 'finance' && !d.lender) add(F, 'fix', 'lender', 'No lender entered', 'The title application prints the lender as lienholder.');
   if (bhph && firstPaymentOff(d)) add(F, 'fix', 'firstdue', 'First payment date', firstPaymentOff(d), '12 CFR 1026.17(c)(4)');
   if (v.vin && L.vinProblem(v.vin)) add(F, 'fix', 'vin', 'VIN looks wrong', L.vinProblem(v.vin));
@@ -91,7 +92,7 @@ export function check({ deal: d, vehicle: v = {}, customer: c = {}, cobuyer: co 
   } else add(P, 'print', 'bill_of_sale', 'Bill of sale', 'Date, VIN, names, addresses and miles.', '43 TAC 215.144');
   if (odometerNeeded(v.year, year)) add(P, 'print', 'odometer', 'Odometer statement', 'Required for 2011 and newer. When the title has the space, it is signed on the title itself; keep this copy 5 years.', '49 CFR 580');
   else add(P, 'ok', 'odometer', 'Odometer statement not required', `Model year ${v.year} is exempt.`, '49 CFR 580.17');
-  if (v.source === 'repo' && !oos) add(P, 'print', 'tx_repo', 'Repossession affidavit, Form VTR-264', 'The lienholder signs it before a notary. It goes to the county with this title.', 'Form VTR-264');
+  if (v.source === 'repo' && !oos) add(P, 'print', 'tx_repo', 'Repossession affidavit, Form VTR-264', 'Tick how the car was repossessed and print the name of the person signing. They sign it before a notary, and it goes to the county with this title.', 'Form VTR-264');
   if (v.brand === 'rebuilt') add(P, 'print', 'brand_ack', 'Rebuilt salvage disclosure', 'Its own signature. The window notice must be on the car while it is for sale.', '43 TAC 215.160');
   if (v.brand === 'rebuilt') add(P, 'print', 'brand_sign', 'Rebuilt notice for the window', 'On the car the whole time it is for sale. Print it from the Forms library.', '43 TAC 215.160');
   if (v.brand === 'salvage') add(E, 'todo', 'salvage', 'Salvage title: no plate, special form', 'Use TxDMV form ENF-SAL-221, and do not assign a plate.', 'TxDMV Dealer Manual');
