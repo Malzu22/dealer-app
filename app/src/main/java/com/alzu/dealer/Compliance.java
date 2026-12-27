@@ -71,6 +71,11 @@ final class Compliance {
         if (!d.get("trade_vin").isEmpty() && !vinProblem(d.get("trade_vin")).isEmpty()) out.add("Trade-in: " + vinProblem(d.get("trade_vin")));
         String first = "bhph".equals(d.type) ? firstPaymentOff(d.date, d.firstDue, d.frequency, d.term) : "";
         if (!first.isEmpty()) out.add(first);
+        if ("finance".equals(d.type) && !"pending".equals(d.stage) && !"needs_financing".equals(d.stage) && !"cancelled".equals(d.stage) && Fmt.empty(d.lender))
+            out.add("No lender is entered. The title and the buyer's papers need its name.");
+        double financed = Finance.desk(Finance.input(d)).amountFinanced;
+        if (financed < -0.004) out.add("The down payment and trade-in are " + Fmt.money(-financed) + " more than the total price, so you'd owe the buyer that money.");
+        if (d.financed() && !(financed > 0)) out.add("Nothing is left to finance. Change the type to Cash.");
         return out;
     }
 

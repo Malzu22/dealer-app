@@ -38,11 +38,11 @@ export const DEAL_FIELDS = ['deal_no', 'customer_id', 'cobuyer_id', 'vehicle_id'
   'trade_vin', 'trade_year', 'trade_make', 'trade_model', 'trade_miles', 'trade_allowance', 'trade_payoff', 'trade_desc',
   'cash_down', 'apr', 'target_payment', 'term', 'frequency', 'first_due', 'back_gross', 'amount_financed', 'payment',
   'total_sale_price', 'title_work', 'title_number', 'title_state', 'title_county', 'title_due', 'title_filed', 'title_done',
-  'tax_status', 'vit_type', 'note_sold', 'notes'];
+  'tax_status', 'vit_type', 'note_sold', 'repo_date', 'repo_value', 'notes'];
 export const NUMBER_FIELDS = new Set(['year', 'miles', 'cost', 'recon', 'price', 'special_price', 'msrp', 'min_down', 'pack', 'write_down',
   'doc_fee', 'tax_rate', 'inv_tax_rate', ...FEE_KEYS, 'title_fees', 'service_contract', 'gap', 'other_fees',
   'trade_year', 'trade_miles', 'trade_allowance', 'trade_payoff', 'cash_down', 'apr', 'target_payment',
-  'term', 'back_gross', 'amount_financed', 'payment', 'total_sale_price']);
+  'term', 'back_gross', 'amount_financed', 'payment', 'total_sale_price', 'repo_value']);
 
 // Only managers change what a car cost, and only managers change a sold deal (staff can still follow its title).
 // firestore.rules has the same two lists.
@@ -144,7 +144,8 @@ export function summary({ vehicles: allVehicles, customers, deals }, attentionDa
   const vehicles = live(allVehicles);
   customers = live(customers); deals = live(deals);
   const open = vehicles.filter(v => v.status !== 'sold');
-  const soldMonth = deals.filter(d => d.stage === 'sold' && (d.date || '') >= ms);
+  // A delivered car is a sale even while the lender's money is on its way, the same as in the tax reports.
+  const soldMonth = deals.filter(d => ['sold', 'in_transit'].includes(d.stage) && (d.date || '') >= ms);
   return {
     pendingDeals: deals.filter(d => d.stage === 'pending').length,
     contractsInTransit: deals.filter(d => d.stage === 'in_transit').length,
@@ -231,6 +232,7 @@ export function desk(d) {
   r.totalDown = r2(num('cash_down') + Math.max(0, netTrade));
   r.amountFinanced = r2(r.totalCashPrice + r.negativeEquity - num('cash_down') - Math.max(0, netTrade));
   r.paymentTooLow = false;
+  r.owedToBuyer = Math.max(0, r2(-r.amountFinanced));
   if (!financed || r.amountFinanced <= 0) {
     Object.assign(r, { term: 0, payment: 0, lastPayment: 0, totalOfPayments: 0, financeCharge: 0 });
     r.totalSalePrice = r2(r.totalCashPrice + r.negativeEquity);

@@ -536,7 +536,7 @@ VIEWS.dashboard = main => {
 };
 
 // ----- taxes -----
-const taxCtx = () => ({ S, dref, dcol, store, toast, ask, modal, field, readForm, busy, head, me, logActivity, saveSettings, redraw: () => { if (/^#\/(taxes|accounts|dashboard|$)/.test(location.hash || '#/')) render(); },
+const taxCtx = () => ({ S, dref, dcol, store, toast, ask, modal, field, readForm, busy, head, me, logActivity, saveSettings, nextStock, redraw: () => { if (/^#\/(taxes|accounts|dashboard|$)/.test(location.hash || '#/')) render(); },
   openDeal: id => { const d = byId('deals', id); if (d) dealForm(d); } });
 VIEWS.taxes = (main, route) => TX.view(taxCtx(), main, route);
 VIEWS.accounts = main => TX.accounts(taxCtx(), main);
@@ -696,9 +696,10 @@ function printDialog(deal) {
   const car = byId('vehicles', deal.vehicle_id) || {};
   const cust = byId('customers', deal.customer_id) || {};
   const co = byId('customers', deal.cobuyer_id);
-  const x = FM.context({ deal, vehicle: car, customer: cust, cobuyer: co, dealer: S.dealer });
+  let x = FM.context({ deal, vehicle: car, customer: cust, cobuyer: co, dealer: S.dealer, payments: [] });
   const tail = deal.deal_no ? ' · Deal #' + deal.deal_no : '';
-  const checks = CP.check({ deal, vehicle: car, customer: cust, cobuyer: co, dealer: S.dealer }), fixes = checks.filter(c => c.state === 'fix').length;
+  const checkNow = () => CP.check({ deal, vehicle: car, customer: cust, cobuyer: co, dealer: S.dealer, cash: T.cashWatch(S.all, x.pays)[0]?.total || 0 });
+  let checks = checkNow(); const fixes = checks.filter(c => c.state === 'fix').length;
   const packs = FM.packsOf(S.dealer);
   const best = FM.packFor(S.dealer, deal);
   const offered = FM.dealForms(deal, car);
@@ -711,6 +712,11 @@ function printDialog(deal) {
     <div id="pbody"></div>
     <div class="actions">${S.role === 'owner' ? '<button class="btn left" id="mkpack" style="display:none">Save as a pack</button>' : ''}<button class="btn" data-close>Close</button><button class="btn primary" id="go">Print</button></div>`, (el, close) => {
     const body = $('#pbody', el);
+    // Receipts print what was really received, so the deal's payments load first.
+    if (deal.id) {
+      const stop = F.onSnapshot(F.query(dcol('payments'), F.where('deal_id', '==', deal.id)), s => { if (!el.isConnected) return stop(); x = { ...x, pays: s.docs.map(q => ({ ...q.data(), id: q.id })) }; checks = checkNow(); draw(); }, () => {});
+      S.unsub.push(() => stop());
+    }
     const draw = () => {
       $$('#ptabs button', el).forEach(b => b.classList.toggle('on', b.dataset.t === tab));
       if ($('#mkpack', el)) $('#mkpack', el).style.display = tab !== 'lib' || picked.length < 2 ? 'none' : '';
@@ -1113,6 +1119,7 @@ function dealForm(d = null, preset = {}) {
 
     const f = $('#df', el);
     let autoDue = x.title_due && x.title_due === CP.titleDue(x) ? x.title_due : '';
+    let autoVit = '';
     const fin = () => L.isFinanced(f.type.value);
     const sync = () => {
       const v = readForm(f);
@@ -1151,7 +1158,7 @@ function dealForm(d = null, preset = {}) {
         <div class="row"><span>Finance charge</span><span>${money(r.financeCharge)}</span></div>
         <div class="row"><span>Total of payments</span><span>${money(r.totalOfPayments)}</span></div>
         ${r.paymentTooLow ? '<p class="warn-text">That payment doesn\'t cover the interest.</p>' : ''}`
-        : `<div class="row"><span>${f.type.value === 'wholesale' ? 'Due from buyer' : 'Balance due'}</span><b>${money(Math.max(0, r.amountFinanced))}</b></div>`}
+        : r.owedToBuyer ? `<div class="row warn-text"><span>You owe the buyer</span><b>${money(r.owedToBuyer)}</b></div>` : `<div class="row"><span>${f.type.value === 'wholesale' ? 'Due from buyer' : 'Balance due'}</span><b>${money(Math.max(0, r.amountFinanced))}</b></div>`}
         <div class="row"><span>Total sale price</span><b>${money(r.totalSalePrice)}</b></div>
         ${car ? `<hr><div class="row"><span>Front gross</span><b>${money(g.front)}</b></div>${g.back ? `<div class="row"><span>Back gross</span><span>${money(g.back)}</span></div><div class="row"><span>Total gross</span><b>${money(g.total)}</b></div>` : ''}` : ''}${fixList(v)}`;
       return r;
@@ -1167,6 +1174,10 @@ function dealForm(d = null, preset = {}) {
       }
       // A car leaving Texas isn't titled or registered here, so those fees come off.
       if (n === 'tax_status' && e.target.value === 'out_of_state') for (const k of ['license_fee', 'reg_fee', 'title_fee', 'deputy_fee', 'proc_fee', 'mobility_fee', 'insp_fee', 'emissions_fee', 'rb_fee', 'ev_fee']) f[k].value = '';
+      // An in-house car that comes back and is sold in-house again the same year carries no inventory tax.
+      if (['vehicle_id', 'type', 'date'].includes(n) && (!f.vit_type.value || f.vit_type.value === autoVit)) {
+        const v = readForm(f); f.vit_type.value = autoVit = v.vehicle_id && v.date && T.autoType(S.all, { ...v, id: d?.id }) === 'SS' ? 'SS' : '';
+      }
       // The day to file the title by follows the deal until someone types their own.
       if (['stage', 'type', 'date', 'tax_status'].includes(n) && (!f.title_due.value || f.title_due.value === autoDue)) {
         const v = readForm(f), sold = ['sold', 'needs_financing', 'in_transit'].includes(v.stage) && v.type !== 'wholesale' && v.tax_status !== 'out_of_state';
@@ -1232,7 +1243,7 @@ function dealForm(d = null, preset = {}) {
 }
 /** A trade on a sold deal becomes a car in inventory, at what it was taken in for. */
 async function tradeToStock(d) {
-  if (d.stage !== 'sold' || !FM.hasTrade(d)) return;
+  if (!['sold', 'in_transit'].includes(d.stage) || !FM.hasTrade(d)) return;
   const vin = String(d.trade_vin || '').toUpperCase();
   if (S.all.vehicles.some(v => v.from_deal === d.id || (vin && v.vin === vin && L.isLive(v) && v.status !== 'sold'))) return;
   if (!ask(`Add the trade-in to inventory?\n\n${FM.tradeName(d)}, at a cost of ${money(d.trade_allowance)}. Change the cost on the car if it was worth less than the allowance.`)) return;

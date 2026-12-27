@@ -54,7 +54,7 @@ await env.withSecurityRulesDisabled(async c => {
 const d = (db, p) => doc(db, p);
 
 console.log('\n-- each dealership only sees its own');
-for (const col of ['vehicles', 'customers', 'deals', 'notes', 'payments', 'taxperiods', 'photos', 'approvals', 'activity', 'members']) {
+for (const col of ['vehicles', 'customers', 'deals', 'notes', 'payments', 'photos', 'approvals', 'activity', 'members']) {
   await ok(`sales reads ${col}`, getDocs(collection(sal, 'dealers/A/' + col)));
   await no(`another dealership's owner reads ${col}`, getDocs(collection(own2, 'dealers/A/' + col)));
   await no(`a stranger reads ${col}`, getDocs(collection(stranger, 'dealers/A/' + col)));

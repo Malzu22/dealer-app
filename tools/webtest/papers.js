@@ -22,6 +22,8 @@ deal('d4', '904', { type: 'bhph', customer_id: 'c1', cobuyer_id: 'c3', vehicle_i
 deal('d5', '905', { type: 'wholesale', customer_id: 'c4', vehicle_id: 't5', price: 7000, doc_fee: 0, inv_tax_rate: 0, title_fee: 0, reg_fee: 0, plate_fee: 0, insp_fee: 0, emissions_fee: 0 });
 deal('d6', '906', { type: 'cash', customer_id: 'c5', vehicle_id: 't6', price: 9000, tax_rate: 0, tax_status: 'out_of_state', reg_fee: 0, title_fee: 0, insp_fee: 0, emissions_fee: 0 });
 put('payments', 'p1', { deal_id: 'd4', date: '2026-12-10', amount: 2000, kind: 'down', method: 'cash', at: 1, by: 'Test Owner' }); put('payments', 'p2', { deal_id: 'd4', date: '2026-12-24', amount: 200, kind: 'payment', method: 'card', at: 2, by: 'Test Owner' });
+car('t7', { vin: '19XFC2F59KE000007', year: 2015, source: 'repo', repo_deal: 'd9', acquired: '2026-12-01', cost: 4000, price: 7900 });
+deal('d7', '907', { type: 'cash', customer_id: 'c2', vehicle_id: 't7', price: 7900 }); put('payments', 'p3', { deal_id: 'd7', date: '2026-12-10', amount: 5000, kind: 'down', method: 'cash', at: 3, by: 'Test Owner' });
 put('expenses', 'e1', { date: '2026-12-01', category: 'rent', amount: 2500, vendor: 'Sample Landlord', method: 'check' }); put('expenses', 'e2', { date: '2026-12-05', category: 'advertising', amount: 320.55, vendor: 'Sample Ads', method: 'card' });
 
 (async () => {
@@ -39,7 +41,7 @@ put('expenses', 'e1', { date: '2026-12-01', category: 'rent', amount: 2500, vend
   await page.click('text=Continue with Google'); await page.waitForSelector('.shell');
   const go = async h => { await page.evaluate(x => { location.hash = '#/' + x; }, h); await page.waitForTimeout(350); };
   const pdf = async n => { await page.waitForTimeout(400); await page.evaluate(() => Promise.all([...document.querySelectorAll('.pf-view img')].map(i => i.decode().catch(() => {})))); await page.pdf({ path: path.join(SHOTS, n + '.pdf'), preferCSSPageSize: true, printBackground: true }); await page.click('#pf-close'); };
-  for (const [no, name] of [['901', 'cash'], ['902', 'cash-trade'], ['903', 'finance-trade-cobuyer'], ['904', 'inhouse-trade'], ['905', 'wholesale'], ['906', 'rebuilt-out-of-state']]) {
+  for (const [no, name] of [['901', 'cash'], ['902', 'cash-trade'], ['903', 'finance-trade-cobuyer'], ['904', 'inhouse-trade'], ['905', 'wholesale'], ['906', 'rebuilt-out-of-state'], ['907', 'cash-repossessed-car']]) {
     await go('deals'); await page.click(`tr:has(td.dno:text-is("#${no}"))`); await page.waitForTimeout(250);
     if (no === '904') { await page.screenshot({ path: path.join(SHOTS, '20-deal.png') }); await page.click('#money'); await page.waitForTimeout(300); await page.screenshot({ path: path.join(SHOTS, '21-money.png') }); await page.locator('.modal-back').last().locator('[data-close]').click(); }
     await page.click('#forms'); await page.waitForTimeout(250);

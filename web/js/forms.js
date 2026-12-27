@@ -150,7 +150,7 @@ export function packItems(items, x) {
   // Papers this deal can't go without, added at the end when the pack doesn't have them.
   if (d && !x.blank) {
     const fin = L.isFinanced(d.type), ws = d.type === 'wholesale';
-    const must = [!ws && !l.includes('buyers_guide_dd') && 'buyers_guide', 'bill_of_sale', !ws && 'odometer', !ws && 'tx_130u', fin && 'credit_app', d.type === 'bhph' && 'contract', fin && 'privacy', (+d.gap > 0 || +d.service_contract > 0) && 'optional_products', hasTrade(d) && 'odometer_trade', +d.trade_payoff > 0 && 'trade_payoff'];
+    const must = [!ws && !l.includes('buyers_guide_dd') && 'buyers_guide', 'bill_of_sale', !ws && 'odometer', !ws && 'tx_130u', fin && 'credit_app', d.type === 'bhph' && 'contract', fin && 'privacy', (+d.gap > 0 || +d.service_contract > 0) && 'optional_products', hasTrade(d) && 'odometer_trade', +d.trade_payoff > 0 && 'trade_payoff', x.v.source === 'repo' && 'tx_repo'];
     for (const k of must) if (k && !l.includes(k)) k === 'bill_of_sale' ? l.unshift(k) : l.push(k);
   }
   if (hasTrade(d) && L.isFinanced(d.type) && !l.includes('trade_equity')) { const at = l.indexOf('contract'); l.splice(at < 0 ? l.length : at, 0, 'trade_equity'); }
@@ -167,8 +167,8 @@ export function dealForms(d, v) {
 // ---------- What the forms are filled from ----------
 
 /** x: { d: deal|null, v: vehicle, c: customer, dealer, blank }. */
-export function context({ deal = null, vehicle = {}, customer = {}, cobuyer = null, dealer = {}, blank = false }) {
-  const x = { d: deal, v: vehicle || {}, c: customer || {}, co: cobuyer, p: dealer || {}, blank };
+export function context({ deal = null, vehicle = {}, customer = {}, cobuyer = null, dealer = {}, blank = false, payments = null }) {
+  const x = { d: deal, v: vehicle || {}, c: customer || {}, co: cobuyer, p: dealer || {}, blank, pays: payments };
   x.r = deal ? L.desk(deal) : null;
   return x;
 }
@@ -227,7 +227,7 @@ function warrantyLine(x) {
     ? '**Warranty:** The dealer gives no written warranty on this vehicle. Implied warranties under Texas law apply, as shown on the Buyers Guide.'
     : '**Sold as is:** The dealer gives no warranty on this vehicle and the buyer will pay for any repairs after the sale, as shown on the Buyers Guide ("As Is – No Dealer Warranty").';
 }
-const form = (body, foot) => `<section class="pf-form">${body}${foot ? `<div class="pf-foot">${esc(foot)}</div>` : ''}</section>`;
+const form = (body, foot, cls = '') => `<section class="pf-form ${cls}">${body}${foot ? `<div class="pf-foot">${esc(foot)}</div>` : ''}</section>`;
 const footFor = (x, what) => [D.name(x), D.dealNo(x) ? 'Deal #' + D.dealNo(x) : '', what].filter(Boolean).join('  ·  ');
 
 // ---------- The forms ----------
@@ -309,11 +309,12 @@ F.bill_of_sale = x => {
   if (+d.cash_down > 0) rows += line('Less cash down payment', money(-d.cash_down));
   const bal = Math.max(0, r.amountFinanced);
   rows += fin ? line('Unpaid balance to be financed', m(x, bal), true) + p(d.type === 'bhph' ? 'Financed by the dealer under a separate retail installment contract.'
-    : 'Financed through ' + (d.lender || 'a lender') + ' under a separate contract.', 9) : line('Balance due at signing', m(x, bal), true);
+    : 'Financed through ' + (d.lender || 'a lender') + ' under a separate contract.', 9) : r.owedToBuyer > 0 ? line('Due from the dealer to the buyer', money(r.owedToBuyer), true) : line('Balance due at signing', m(x, bal), true);
   return form(`${header(x, "BUYER'S ORDER AND BILL OF SALE")}${bar('BUYER')}
     ${boxes(['BUYER NAME', 'PHONE', 'EMAIL'], [D.buyer(x), x.c.phone, x.c.email], [45, 22, 33])}
     ${boxes(['ADDRESS', 'DRIVER LICENSE # / STATE'], [D.buyerAddress(x), D.dl(x)], [65, 35])}
     ${boxes(['CO-BUYER NAME', 'CO-BUYER ADDRESS'], [D.cobuyer(x), D.cobuyerAddress(x)], [45, 55])}
+    ${x.c.gdn ? boxes(['BUYING DEALER LICENSE (GDN)'], [x.c.gdn], [1]) : ''}
     ${gap()}${bar('VEHICLE')}${vehicleBoxes(x)}
     ${x.v.brand ? boxes(['TITLE BRAND'], [brandName(x.v.brand)], [1]) : ''}
     ${hasTrade(d) ? gap() + bar('TRADE-IN') + boxes(['TRADE-IN (YEAR, MAKE, MODEL)', 'ALLOWANCE', 'PAYOFF'], [D.trade(x), money(trade), money(payoff)], [56, 22, 22]) + (d.trade_vin ? boxes(['TRADE-IN VIN', 'TRADE-IN MILES'], [d.trade_vin, +d.trade_miles > 0 ? Number(d.trade_miles).toLocaleString('en-US') : ''], [70, 30]) : '') : ''}
@@ -322,7 +323,7 @@ F.bill_of_sale = x => {
     ${p(warrantyLine(x), 9)}
     ${x.d?.type === 'wholesale' ? '' : p('**' + LEGAL.buyersGuide + '**', 9)}
     ${x.d?.type === 'wholesale' ? '' : p('I hereby acknowledge receipt of the Buyers Guide at the closing of this sale.', 9)}
-    ${sigs('Buyer', 'Date', 'Co-buyer', 'Date')}${sigs('Dealer representative', 'Date', 'Printed name and title', '')}`, footFor(x, "Buyer's order and bill of sale"));
+    ${sigs('Buyer', 'Date', 'Co-buyer', 'Date')}${sigs('Dealer representative', 'Date', 'Printed name and title', '')}`, footFor(x, "Buyer's order and bill of sale"), 'pf-tight');
 };
 
 F.odometer = (x, trade = false) => {
@@ -582,16 +583,24 @@ export function receiptAmount(x) {
   const fin = L.isFinanced(x.d.type);
   return fin ? +x.d.cash_down || 0 : (+x.d.cash_down || 0) + Math.max(0, x.r.amountFinanced);
 }
+/** Money already recorded on the deal for this receipt: what was paid at the sale, not later contract payments. */
+export function receivedAtSale(x) {
+  const fin = L.isFinanced(x.d?.type), l = L.live(x.pays || []).filter(p => !p.void && (fin ? ['down', 'refund'].includes(p.kind) : true));
+  return L.r2(l.reduce((s, p) => s + (p.kind === 'refund' ? -1 : 1) * (+p.amount || 0), 0));
+}
 F.receipt = x => {
-  const pay = x.pay, amt = x.blank ? 0 : pay ? +pay.amount : receiptAmount(x), fin = L.isFinanced(x.d?.type), how = pay?.method || '';
-  const what = { payment: 'Contract payment', down: 'Down payment', full: 'Payment in full', payoff: 'Contract payoff', other: pay?.note || 'Payment' };
-  return form(`${header(x, 'PAYMENT RECEIPT')}${boxes(['RECEIVED FROM', 'PHONE'], [D.buyer(x), x.c.phone], [65, 35])}${vehicleBoxes(x)}
-    ${boxes(['AMOUNT RECEIVED', 'FOR'], [amt > 0 ? money(amt) : '', x.blank ? '' : pay ? what[pay.kind] || 'Payment' : fin ? 'Down payment' : 'Payment in full'], [35, 65])}
+  const pay = x.pay, due = x.blank ? 0 : receiptAmount(x), amt = x.blank ? 0 : pay ? +pay.amount : receivedAtSale(x), fin = L.isFinanced(x.d?.type), refund = pay?.kind === 'refund';
+  const used = [...new Set((x.pays || []).filter(p => !p.void && !p.deleted).map(p => p.method))], how = pay?.method || (amt > 0 && used.length === 1 ? used[0] : '');
+  const what = { payment: 'Contract payment', down: 'Down payment', full: 'Payment in full', payoff: 'Contract payoff', other: pay?.note || 'Payment', refund: 'Refund to the buyer' };
+  const why = x.blank ? '' : pay ? what[pay.kind] || 'Payment' : fin ? 'Down payment' : amt <= 0 ? '' : amt >= due - 0.005 ? 'Payment in full' : `Part payment. ${money(due - amt)} still due`;
+  return form(`${header(x, refund ? 'REFUND RECEIPT' : 'PAYMENT RECEIPT')}${boxes([refund ? 'REFUNDED TO' : 'RECEIVED FROM', 'PHONE'], [D.buyer(x), x.c.phone], [65, 35])}${vehicleBoxes(x)}
+    ${pay || x.blank ? boxes([refund ? 'AMOUNT REFUNDED' : 'AMOUNT RECEIVED', 'FOR'], [amt > 0 ? money(amt) : '', why], [35, 65])
+      : boxes(['DUE AT THE SALE', 'AMOUNT RECEIVED', 'FOR'], [money(due), amt > 0 ? money(amt) : '', why], [25, 30, 45])}
     ${pay ? boxes(['DATE RECEIVED', 'RECEIVED BY', 'LATE FEE INCLUDED', 'BALANCE AFTER THIS PAYMENT'], [nice(pay.date), pay.by || '', +pay.late_fee ? money(pay.late_fee) : 'None', x.balance === undefined ? '' : money(x.balance)], [22, 30, 22, 26]) : ''}
     ${check(how === 'cash', 'Cash', 10)}${check(how === 'cashiers' || how === 'money_order', "Cashier's check or money order #______________", 10)}${check(how === 'check', 'Personal check #______________', 10)}
     ${check(how === 'card', 'Card (last 4 digits only) ________', 10)}${check(how === 'ach' || how === 'other', 'Other: ______________________________', 10)}
     ${p("**Cash over $10,000.** If the dealer receives more than $10,000 in cash for one sale (or related payments), the dealer must file IRS Form 8300 within 15 days. For a car sale, cash includes currency and cashier's checks, bank drafts and money orders of $10,000 or less.", 9)}
-    ${sigs('Received by (dealer)', 'Date', 'Buyer', 'Date')}`, footFor(x, 'Payment receipt'));
+    ${refund ? sigs('Received by (buyer)', 'Date', 'Dealer', 'Date') : sigs('Received by (dealer)', 'Date', 'Buyer', 'Date')}`, footFor(x, 'Payment receipt'));
 };
 
 F.trade_payoff = x => {
@@ -648,7 +657,7 @@ F.credit_app = x => {
     ${p("You don't have to list alimony, child support or separate maintenance income unless you want it counted.", 8)}
     ${bar('REFERENCES (NOT LIVING WITH YOU)')}
     ${boxes(['NAME', 'PHONE', 'RELATIONSHIP / CITY'], ['1.', '', ''], rw)}${[2, 3, 4].map(i => boxes(['', '', ''], [i + '.', '', ''], rw)).join('')}
-    ${bar('CO-APPLICANT (IF ANY)')}${boxes(['FULL NAME', 'DATE OF BIRTH', 'PHONE'], ['', '', ''], [50, 20, 30])}${boxes(['EMPLOYER', 'GROSS INCOME'], ['', ''], [70, 30])}
+    ${bar('CO-APPLICANT (IF ANY)')}${boxes(['FULL NAME', 'DATE OF BIRTH', 'PHONE'], x.co ? [D.cobuyer(x), nice(x.co.dob), x.co.phone] : ['', '', ''], [50, 20, 30])}${boxes(['EMPLOYER', 'GROSS INCOME'], ['', ''], [70, 30])}
     ${p(`I certify that the information in this application is true and complete. I authorize ${D.name(x)} to check my credit, employment and references, and to share this application with companies that may finance or buy my contract. If my application is denied, I may ask for the reasons.`, 8.5)}
     ${notice("**Equal Credit Opportunity Act notice:** The federal Equal Credit Opportunity Act prohibits creditors from discriminating against credit applicants on the basis of race, color, religion, national origin, sex, marital status, age (provided the applicant has the capacity to enter into a binding contract); because all or part of the applicant's income derives from any public assistance program; or because the applicant has in good faith exercised any right under the Consumer Credit Protection Act. The federal agency that administers compliance with this law concerning this creditor is the Federal Trade Commission, Consumer Response Center, Washington, DC 20580.")}
     ${sigs('Applicant', 'Date', 'Co-applicant', 'Date')}`, footFor(x, 'Credit application'));
@@ -684,6 +693,8 @@ function values(x) {
     complaints: pdl.complaints || [D.name(x), pdl.phone].filter(Boolean).join(', '),
     lienholder: !fin ? 'NONE' : d.type === 'bhph' ? [D.name(x), D.address(x)].filter(Boolean).join(', ') : [d.lender, d.lender_address].filter(Boolean).join(', '),
     lien_date: fin ? MONTH_DAY(d.date) : '',
+    // A car this dealership took back on its own contract: the dealership is the lienholder.
+    ...(x.v.repo_deal ? { repo_name: D.name(x), repo_phone: pdl.phone, repo_email: pdl.email, repo_address: D.address(x), repo_date: MONTH_DAY(x.v.acquired) } : {}),
     trade_vin: d.trade_vin, trade_year: d.trade_year ? String(d.trade_year) : '', trade_make: d.trade_make, trade_model: d.trade_model,
     trade_line: hasTrade(d) ? [d.trade_year || '', d.trade_make, d.trade_vin].filter(Boolean).join('   ') || d.trade_desc : '',
     price: d.type === 'wholesale' ? '' : plain(price), trade_allowance: trade ? plain(trade) : '', taxable: d.type === 'wholesale' ? '' : plain(taxable),
@@ -803,6 +814,7 @@ const CSS = `
 .pf-tila .b{border:2px solid #000}.pf-th{font-weight:700;font-size:8pt}.pf-ts{font-size:7pt;min-height:30pt}.pf-tv{font-size:11pt;font-weight:700}
 .pf-table{width:100%;border-collapse:collapse;margin-top:8pt;font-size:8.5pt}.pf-table th,.pf-table td{text-align:right;padding:1.5pt 4pt;border-bottom:1px solid #ddd}
 .pf-table th:nth-child(-n+2),.pf-table td:nth-child(-n+2){text-align:left}.pf-table tr:nth-child(even) td{background:#f3f4f6}
+.pf-tight{padding:.35in .5in .3in;line-height:1.22}.pf-tight .pf-bar{margin:4pt 0 2pt;padding:1.5pt 5pt}.pf-tight .pf-money{padding:.7pt 0}.pf-tight p.pf-p{margin:2pt 0;font-size:8.3pt!important}.pf-tight .pf-sigs{margin-top:6pt}.pf-tight .pf-v{min-height:12pt;font-size:9.5pt}
 .pf-foot{position:absolute;left:.5in;right:.5in;bottom:.22in;font-size:7pt;color:#555;border-top:1px solid #ccc;padding-top:2pt}
 .pf-bg{font-size:32pt;font-weight:800;margin-bottom:4pt}
 .pf-big{font-size:17pt;font-weight:700;margin-bottom:6pt}

@@ -92,7 +92,7 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   const mini = await page.$$eval('[name=vehicle_id] option', os => os.find(o => o.textContent.includes('Mini')).value);
   await page.selectOption('[name=vehicle_id]', mini); await wait();
   check(await page.inputValue('[name=price]') === '15900', 'picking the car fills the price');
-  check((await page.textContent('#feesum')).trim() === '$123.50', 'new deal starts with the Texas title and registration fees');
+  check((await page.textContent('#feesum')).trim() === '$128.50', 'new deal starts with the Texas title and registration fees');
   await page.selectOption('[name=type]', 'bhph'); await wait();
   await page.fill('[name=cash_down]', '3000'); await page.fill('[name=apr]', '18'); await page.fill('[name=term]', '30'); await wait();
   const pay = await page.textContent('#sum .big');

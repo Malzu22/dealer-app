@@ -140,6 +140,21 @@
    "Printed Name": "{buyer_name}"
   }
  },
+ "tx_repo": {
+  "file": "VTR-264.pdf",
+  "fields": {
+   "Vehicle Identification Number": "{vin}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "Model": "{model}",
+   "Name of Lienholder": "{repo_name}",
+   "Phone Number": "{repo_phone}",
+   "Date of Repossession": "{repo_date}",
+   "Email": "{repo_email}",
+   "Address City State Zip": "{repo_address}"
+  }
+ },
  "tx_rebuilt": {
   "file": "VTR-61.pdf",
   "fields": {

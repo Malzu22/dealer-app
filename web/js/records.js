@@ -53,6 +53,10 @@ export function dealSanity(d, firstPayment = '', now = L.today()) {
   if (d.stage !== 'pending' && !(d.price > 0)) out.push('The selling price is blank.');
   if (d.trade_vin && L.vinProblem(d.trade_vin)) out.push('Trade-in: ' + L.vinProblem(d.trade_vin));
   if (d.type === 'bhph' && firstPayment) out.push(firstPayment);
+  if (d.type === 'finance' && ['in_transit', 'sold'].includes(d.stage) && !d.lender) out.push("No lender is entered. The title and the buyer's papers need its name.");
+  const back = L.desk(d).owedToBuyer;
+  if (back > 0) out.push(`The down payment and trade-in are ${back.toLocaleString('en-US', { style: 'currency', currency: 'USD' })} more than the total price, so you'd owe the buyer that money.`);
+  if (L.isFinanced(d.type) && !(L.desk(d).amountFinanced > 0)) out.push("Nothing is left to finance. Change the type to Cash.");
   return out;
 }
 export function customerWarnings(c, now = L.today()) {

@@ -80,12 +80,13 @@ export function report(ctx, kind, period) {
     sections: [
       ['Profit', lines([[`Car sales (${plural(r.units, 'car', 'cars')})`, $m(r.sales)], ['Doc fees', $m(r.docFees)], r.products ? ['Service contracts and GAP charged', $m(r.products), false, 'Full amount charged. What you paid the provider goes in expenses.'] : null, r.otherFees ? ['Other fees', $m(r.otherFees)] : null, r.vitCharged ? ['Inventory tax collected from buyers', $m(r.vitCharged)] : null,
         ['Gross receipts', $m(r.gross), true, 'In-house sales count in full in the year of the sale, not as payments come in.'], ['Cost of the cars sold', '-' + $m(r.cost)], ['Gross profit', $m(r.grossProfit), true], r.interest ? ['Interest earned on in-house contracts', $m(r.interest)] : null, r.late ? ['Late fees', $m(r.late)] : null,
-        ['Expenses', '-' + $m(r.spent)], ['Before income tax', $m(r.net), true]])],
+        r.repoLoss ? [r.repoLoss > 0 ? 'Loss on repossessed cars' : 'Gain on repossessed cars', (r.repoLoss > 0 ? '-' : '') + $m(Math.abs(r.repoLoss)), false, 'What was still owed, less sales tax that never came due, less what the car was worth.'] : null, ['Expenses', '-' + $m(r.spent)], ['Before income tax', $m(r.net), true]])],
       ['Cost of goods sold', lines([['Inventory at the start', $m(r.beginCost), false, `${plural(r.begin.length, 'car', 'cars')} on ${day(T.addDays(g.from, -1))}`], ['Purchases and reconditioning', $m(r.purchases)], ['Inventory at the end', '-' + $m(r.endCost), false, `${plural(r.end.length, 'car', 'cars')} on ${day(g.to)}`], ['Cost of the cars sold', $m(r.cost), true]])],
       ['Expenses by category', r.byCat.length ? lines([...r.byCat.map(x => [x.label, $m(x.amount), false, `Schedule C line ${x.line}`]), ['Total expenses', $m(r.spent), true]]) : '<p class="muted">None entered.</p>'],
       ['Taxes on these sales', lines([['6.25% motor vehicle sales tax', $m(tax.reduce((s, x) => s + Math.round(x.tax * 100), 0) / 100), false, 'Paid to the county or the Comptroller. It is not your income.'], ...r.vitMonths.map(x => ['Inventory tax, ' + x.label, $m(x.total), false, 'Due ' + day(x.due)]), ['Inventory tax in this period', $m(r.vitOwed), true]])],
       ...(year ? [['Payments that may need a 1099', v99.length ? table([col('vendor', 'Paid to'), col('amount', 'Paid', { m: 1 })], v99) + `<p class="muted">Contract labor, commissions, rent and legal of ${$m(T.threshold1099(g.year))} or more, not paid by card. Companies taxed as corporations usually do not need one.</p>` : `<p class="muted">Nobody was paid ${$m(T.threshold1099(g.year))} or more.</p>`]] : []),
-      ...(occ ? [['OCCC yearly report', lines([['Contracts made in ' + g.year, String(occ.made)], ['Amount financed on them', $m(occ.madeAmount)], ['Contracts serviced', String(occ.serviced)], ['Balance on December 31', $m(occ.servicedBalance)]]) + `<p class="muted">Due ${day(occ.due)} on the OCCC portal.</p>`]] : []),
+      ...(occ ? [['OCCC yearly report', lines([['Contracts made in ' + g.year, String(occ.made)], ['Amount financed on them', $m(occ.madeAmount)], ['Contracts serviced', String(occ.serviced)], ['Cars repossessed', String(occ.repossessed)], ['Balance on December 31', $m(occ.servicedBalance)]]) + `<p class="muted">Due ${day(occ.due)} on the OCCC portal.</p>`]] : []),
+      ...(r.repos.length ? [['Cars repossessed', table([col('deal_no', 'Deal'), col('date', 'Date', { d: 1 }), col('buyer', 'Buyer'), col('owed', 'Still owed', { m: 1 }), col('tax', 'Tax not due', { m: 1 }), col('value', 'Car worth', { m: 1 }), col('loss', 'Loss', { m: 1 })], r.repos, { click: true })]] : []),
       ['Every sale', table(COLS.sales, r.rows, { click: true })], ['Sales tax on every deal', table(COLS.tax, tax, { click: true })],
       ...(r.interestRows.length ? [['In-house payments received', table(COLS.interest, r.interestRows, { click: true })]] : []),
       ...(r.expenses.length ? [['Every expense', table(COLS.expenses, r.expenses.map(e => ({ ...e, cat: (T.EXPENSES[e.category] || T.EXPENSES.other)[0] })))]] : []),
@@ -122,16 +123,16 @@ function accountRows(ctx) {
   return S.data.deals.filter(d => d.type === 'bhph' && ['sold', 'in_transit'].includes(d.stage) && !d.note_sold && d.date?.length === 10).map(d => {
     const r = L.desk(d), l = T.ledger({ ...d, amount_financed: r.amountFinanced, payment: r.payment, term: r.term }, m.payments), c = C.get(d.customer_id) || {};
     return { d, l, name: L.customerName(c), phone: c.phone || '', car: L.vehicleName(V.get(d.vehicle_id) || {}), payment: r.payment, freq: d.frequency, last: l.rows.at(-1)?.date || '' };
-  }).sort((a, b) => b.l.daysLate - a.l.daysLate || a.name.localeCompare(b.name));
+  }).sort((a, b) => a.l.repossessed - b.l.repossessed || b.l.daysLate - a.l.daysLate || a.name.localeCompare(b.name));
 }
 export const pastDue = ctx => { const m = load(ctx); return m.ready & 1 ? accountRows(ctx).filter(a => a.l.daysLate > 0) : []; };
 /** In-house accounts: balance, next steps on who is behind, and a place to take a payment. */
 export function accounts(ctx, main) {
-  const { S, head } = ctx, m = load(ctx), rows = accountRows(ctx), open = rows.filter(a => a.l.balance > 0), late = open.filter(a => a.l.daysLate > 0);
+  const { S, head } = ctx, m = load(ctx), rows = accountRows(ctx), open = rows.filter(a => a.l.balance > 0 && !a.l.repossessed), late = open.filter(a => a.l.daysLate > 0);
   const sum = f => $m(open.reduce((s, a) => s + Math.round(f(a) * 100), 0) / 100);
   main.innerHTML = head('In-house accounts') + (m.trouble ? `<div class="card warn-text" role="alert">${esc(m.trouble)}</div>` : '') + (m.ready & 1 ? '' : '<p class="muted">Loading payments…</p>') + `
     <div class="mstat"><div><span>Open accounts</span><b>${open.length}</b></div><div><span>Owed to you</span><b>${sum(a => a.l.balance)}</b></div><div class="${late.length ? 'bad' : ''}"><span>Behind</span><b>${late.length} · ${sum(a => a.l.pastDue)}</b></div></div>
-    <div class="table-wrap"><table><thead><tr><th>Customer</th><th>Car</th><th class="num">Payment</th><th class="num">Balance</th><th class="num">Payoff today</th><th class="num">Past due</th><th>Last paid</th></tr></thead><tbody>${rows.map(a => `<tr class="click" data-acc="${esc(a.d.id)}"><td><b>${esc(a.name)}</b><div class="muted">${esc(a.phone)}</div></td><td>${esc(a.car)}<div class="muted">Deal ${esc(a.d.deal_no)}</div></td><td class="num">${$m(a.payment)}<div class="muted">${esc((L.FREQ[a.freq] || '').toLowerCase())}</div></td><td class="num">${$m(a.l.balance)}</td><td class="num">${$m(a.l.payoff)}</td><td class="num">${a.l.balance <= 0 ? '<span class="pill sold">Paid off</span>' : a.l.daysLate ? `<b>${$m(a.l.pastDue)}</b><div><span class="pill missing">${plural(a.l.daysLate, 'day', 'days')}</span></div>` : '<span class="pill available">Current</span>'}</td><td>${esc(day(a.last))}</td></tr>`).join('')}</tbody></table>${rows.length ? '' : '<div class="empty">No cars sold on your own contracts yet.</div>'}</div>
+    <div class="table-wrap"><table><thead><tr><th>Customer</th><th>Car</th><th class="num">Payment</th><th class="num">Balance</th><th class="num">Payoff today</th><th class="num">Past due</th><th>Last paid</th></tr></thead><tbody>${rows.map(a => `<tr class="click" data-acc="${esc(a.d.id)}"><td><b>${esc(a.name)}</b><div class="muted">${esc(a.phone)}</div></td><td>${esc(a.car)}<div class="muted">Deal ${esc(a.d.deal_no)}</div></td><td class="num">${$m(a.payment)}<div class="muted">${esc((L.FREQ[a.freq] || '').toLowerCase())}</div></td><td class="num">${$m(a.l.balance)}</td><td class="num">${$m(a.l.payoff)}</td><td class="num">${a.l.repossessed ? '<span class="pill">Repossessed</span>' : a.l.balance <= 0 ? '<span class="pill sold">Paid off</span>' : a.l.daysLate ? `<b>${$m(a.l.pastDue)}</b><div><span class="pill missing">${plural(a.l.daysLate, 'day', 'days')}</span></div>` : '<span class="pill available">Current</span>'}</td><td>${esc(day(a.last))}</td></tr>`).join('')}</tbody></table>${rows.length ? '' : '<div class="empty">No cars sold on your own contracts yet.</div>'}</div>
     <p class="muted">Open an account to take a payment and print its receipt. Balances use daily simple interest on a 365-day year.</p>`;
   main.querySelectorAll('[data-acc]').forEach(r => r.onclick = () => moneyDialog(ctx, S.data.deals.find(d => d.id === r.dataset.acc)));
 }
@@ -239,16 +240,16 @@ export function moneyDialog(ctx, deal) {
   let list = [], stop = () => {};
   const c = store.byId('customers', deal.customer_id) || {};
   modal(`<h2>Money received · Deal ${esc(deal.deal_no || '')}</h2><p class="muted">${esc(L.customerName(c))}. These feed the receipts, the in-house balance, the $10,000 cash check and the tax reports.</p><div id="mlist"><p class="muted">Loading…</p></div>
-    <form class="form" id="mf">${field('date', 'Date', L.today(), { type: 'date' })}${field('kind', 'What it is for', own ? 'payment' : 'full', { options: own ? { payment: 'Contract payment', down: 'Down payment', payoff: 'Contract payoff', other: 'Other' } : { full: 'Payment in full', down: 'Down payment', other: 'Other' } })}
+    <form class="form" id="mf">${field('date', 'Date', L.today(), { type: 'date' })}${field('kind', 'What it is for', own ? 'payment' : 'full', { options: own ? { payment: 'Contract payment', down: 'Down payment', payoff: 'Contract payoff', other: 'Other', refund: 'Refund to the buyer' } : { full: 'Payment in full', down: 'Down payment', other: 'Other', refund: 'Refund to the buyer' } })}
     ${field('amount', 'Amount', '', { type: 'number' })}${field('method', 'How they paid', 'cash', { options: T.METHODS })}${own ? field('late_fee', 'Late fee included', '', { type: 'number' }) : ''}${field('note', 'Note')}</form>
-    <div class="actions"><button class="btn" data-close>Close</button><button class="btn primary" id="madd">Add</button></div>`, (el) => {
+    <div class="actions">${mgr && own && deal.id && ['sold', 'in_transit'].includes(deal.stage) && !deal.note_sold ? `<button class="btn left" id="repo">${deal.repo_date ? 'Undo repossession' : 'Car repossessed'}</button>` : ''}<button class="btn" data-close>Close</button><button class="btn primary" id="madd">Add</button></div>`, (el, close) => {
     const $ = s => el.querySelector(s);
     const draw = () => {
       const live = L.live(list).filter(p => !p.void).sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.at || 0) - (b.at || 0)), led = own && T.ledger({ ...deal, amount_financed: r.amountFinanced, payment: r.payment, term: r.term }, list);
       const by = Object.fromEntries((led ? led.rows : []).map(x => [x.id, x])), voided = list.filter(p => p.void).length;
-      $('#mlist').innerHTML = `${led ? `<div class="mstat"><div><span>Balance</span><b>${$m(led.balance)}</b></div><div><span>Payoff today</span><b>${$m(led.payoff)}</b></div><div class="${led.pastDue ? 'bad' : ''}"><span>Past due</span><b>${$m(led.pastDue)}${led.daysLate ? ` · ${plural(led.daysLate, 'day', 'days')}` : ''}</b></div></div>` : ''}
-        ${live.length ? `<div class="tw"><table><thead><tr><th>Date</th><th>For</th><th>How</th>${own ? '<th class="num">Interest</th><th class="num">Principal</th>' : ''}<th class="num">Amount</th><th></th></tr></thead><tbody>${live.map(p => `<tr><td>${esc(day(p.date))}</td><td>${esc(T.PAY_KINDS[p.kind] || '')}${p.late_fee ? ` <span class="muted">(late fee ${$m(p.late_fee)})</span>` : ''}</td><td>${esc(T.METHODS[p.method] || '')}</td>${own ? `<td class="num">${by[p.id] ? $m(by[p.id].interest) : ''}</td><td class="num">${by[p.id] ? $m(by[p.id].principal) : ''}</td>` : ''}<td class="num"><b>${$m(p.amount)}</b></td><td style="white-space:nowrap"><button class="btn small" data-r="${esc(p.id)}">Receipt</button>${mgr ? ` <button class="btn small" data-v="${esc(p.id)}">Void</button>` : ''}</td></tr>`).join('')}
-        <tr class="total"><td><b>Total</b></td><td></td><td></td>${own ? '<td></td><td></td>' : ''}<td class="num"><b>${$m(live.reduce((s, p) => s + p.amount * 100, 0) / 100)}</b></td><td></td></tr></tbody></table></div>` : '<p class="muted">Nothing received yet.</p>'}${voided ? `<p class="muted">${plural(voided, 'payment was', 'payments were')} voided. They stay on record.</p>` : ''}`;
+      $('#mlist').innerHTML = `${led?.repossessed ? `<p class="warn-text">The car was repossessed on ${esc(day(deal.repo_date))}. Interest stopped that day.</p>` : ''}${led?.over ? `<p class="warn-text">${$m(led.over)} was paid over the payoff. It belongs to the customer.</p>` : ''}${led ? `<div class="mstat"><div><span>Balance</span><b>${$m(led.balance)}</b></div><div><span>Payoff today</span><b>${$m(led.payoff)}</b></div><div class="${led.pastDue ? 'bad' : ''}"><span>Past due</span><b>${$m(led.pastDue)}${led.daysLate ? ` · ${plural(led.daysLate, 'day', 'days')}` : ''}</b></div></div>` : ''}
+        ${live.length ? `<div class="tw"><table><thead><tr><th>Date</th><th>For</th><th>How</th>${own ? '<th class="num">Interest</th><th class="num">Principal</th>' : ''}<th class="num">Amount</th><th></th></tr></thead><tbody>${live.map(p => `<tr><td>${esc(day(p.date))}</td><td>${esc(T.PAY_KINDS[p.kind] || '')}${p.late_fee ? ` <span class="muted">(late fee ${$m(p.late_fee)})</span>` : ''}</td><td>${esc(T.METHODS[p.method] || '')}</td>${own ? `<td class="num">${by[p.id] ? $m(by[p.id].interest) : ''}</td><td class="num">${by[p.id] ? $m(by[p.id].principal) : ''}</td>` : ''}<td class="num"><b>${$m(T.signed(p))}</b></td><td style="white-space:nowrap"><button class="btn small" data-r="${esc(p.id)}">Receipt</button>${mgr ? ` <button class="btn small" data-v="${esc(p.id)}">Void</button>` : ''}</td></tr>`).join('')}
+        <tr class="total"><td><b>Total</b></td><td></td><td></td>${own ? '<td></td><td></td>' : ''}<td class="num"><b>${$m(T.received(live))}</b></td><td></td></tr></tbody></table></div>` : '<p class="muted">Nothing received yet.</p>'}${voided ? `<p class="muted">${plural(voided, 'payment was', 'payments were')} voided. They stay on record.</p>` : ''}`;
       el.querySelectorAll('[data-r]').forEach(b => { b.onclick = () => {
         const p = live.find(q => q.id === b.dataset.r), x = context({ deal, vehicle: store.byId('vehicles', deal.vehicle_id) || {}, customer: c, cobuyer: store.byId('customers', deal.cobuyer_id), dealer: S.dealer });
         show('Receipt', build('receipt', { ...x, pay: p, balance: by[p.id]?.balance }));
@@ -257,6 +258,7 @@ export function moneyDialog(ctx, deal) {
     };
     stop = F.onSnapshot(F.query(dcol('payments'), F.where('deal_id', '==', deal.id)), s => { if (!el.isConnected) return stop(); list = s.docs.map(x => ({ ...x.data(), id: x.id })); draw(); }, e => { $('#mlist').innerHTML = `<p class="warn-text">Couldn't load payments: ${esc(explain(e))}.</p>`; });
     S.unsub.push(() => stop());
+    $('#repo')?.addEventListener('click', () => { close(); deal.repo_date ? undoRepo(ctx, deal) : repoDialog(ctx, deal, list); });
     busy($('#madd'), async () => {
       const v = readForm($('#mf')), amount = L.r2(+v.amount || 0), late = L.r2(+v.late_fee || 0);
       if (!(amount > 0) || !v.date) return toast('Enter the date and the amount');
@@ -267,7 +269,9 @@ export function moneyDialog(ctx, deal) {
       if (led && ['payment', 'payoff'].includes(v.kind) && amount - late > led.payoff + 0.01) warn.push(`That's ${$m(amount - late - led.payoff)} more than the payoff of ${$m(led.payoff)}. The extra belongs to the customer.`);
       if (led && late > 0 && led.daysLate <= 15) warn.push('Texas allows a late fee only when a payment is more than 15 days late.');
       if (led && late > L.r2(r.payment * 0.05) + 0.004) warn.push(`Texas limits a late fee to 5% of the payment, ${$m(Math.floor(r.payment * 5) / 100)} here.`);
-      if (!own && amount + L.live(list).filter(p => !p.void).reduce((s, p) => s + p.amount, 0) > r.totalCashPrice + 0.01) warn.push(`That brings the money received above the total price of ${$m(r.totalCashPrice)}.`);
+      if (v.kind === 'payoff' && amount - late < led.payoff - 0.01) return toast(`The payoff that day is ${$m(led.payoff)}. For a smaller amount, choose Contract payment.`, 8000);
+      if (v.kind === 'refund' && amount > T.received(list) + 0.005) return toast(`Only ${$m(T.received(list))} has been received on this deal.`);
+      if (!own && v.kind !== 'refund' && amount + T.received(list) > r.totalCashPrice + 0.01) warn.push(`That brings the money received above the total price of ${$m(r.totalCashPrice)}.`);
       if (warn.length && !ask(warn.join('\n') + '\n\nAdd it anyway?')) return;
       if (list.some(p => !p.void && p.date === v.date && p.amount === amount) && !ask('The same amount is already recorded for that day. Add it again?')) return;
       await add(ctx, 'payments', { deal_id: deal.id, customer_id: deal.customer_id || '', date: v.date, amount, late_fee: late, method: v.method, kind: v.kind, note: v.note.trim() }, 'Payment added');
@@ -276,4 +280,40 @@ export function moneyDialog(ctx, deal) {
       if (big.some(x => x.date === v.date)) toast(`That's over $10,000 in cash from this buyer. IRS Form 8300 is due by ${day(big[0].due)}.`, 9000);
     });
   });
+}
+
+// ---------- repossession ----------
+/** Closes the contract on the day the car came back and puts the car in stock as a new unit, so the first sale keeps its own cost and dates. */
+function repoDialog(ctx, deal, payments) {
+  const { S, modal, field, readForm, toast, ask, busy, store, nextStock, redraw } = ctx, car = store.byId('vehicles', deal.vehicle_id) || {}, r = L.desk(deal);
+  modal(`<h2>Car repossessed · Deal ${esc(deal.deal_no || '')}</h2><p class="muted">${esc(L.vehicleName(car))}. The account closes on that day, no more sales tax comes due on it, and the car goes back into inventory.</p>
+    <form class="form" id="rf">${field('date', 'Day you got the car back', L.today(), { type: 'date' })}${field('value', 'What the car is worth now (wholesale)', '', { type: 'number' })}${field('miles', 'Miles now', '', { type: 'number' })}${field('stock', 'New stock #', nextStock())}</form>
+    <p class="muted">Before you sell it, Texas law has you mail the buyer and any co-buyer a notice of the sale, and return their belongings. Your attorney has the wording.</p>
+    <div class="actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="rs">Record it</button></div>`, (el, close) => {
+    busy(el.querySelector('#rs'), async () => {
+      const v = readForm(el.querySelector('#rf')), value = L.r2(+v.value || 0), miles = +v.miles || 0;
+      if (!v.date || v.date > L.today()) return toast("Enter the day the car came back. It can't be in the future.");
+      if (deal.date && v.date < deal.date) return toast(`That's before the sale (${day(deal.date)}).`);
+      if (value < 0 || miles < 0) return toast("Those numbers can't be negative");
+      const led = T.ledger({ ...deal, amount_financed: r.amountFinanced, payment: r.payment, term: r.term }, payments, v.date), warn = [];
+      if (led.balance <= 0) return toast('This contract is already paid off.');
+      if (!value) warn.push("There's no value for the car, so it goes into stock at $0 and the loss isn't counted.");
+      if (miles && miles < (+car.miles || 0)) warn.push(`The miles are lower than when it was sold (${car.miles}).`);
+      if (v.stock.trim() && S.data.vehicles.some(q => q.status !== 'sold' && String(q.stock).toLowerCase() === v.stock.trim().toLowerCase())) return toast(`Stock number ${v.stock.trim()} is already used.`);
+      if (warn.length && !ask(warn.join('\n') + '\n\nRecord it anyway?')) return;
+      const keep = Object.fromEntries(['vin', 'year', 'make', 'model', 'trim', 'body', 'engine', 'color', 'int_color', 'brand', 'warranty', 'key_code'].map(k => [k, car[k] ?? '']));
+      await store.save('vehicles', null, { ...L.clean(L.VEHICLE_FIELDS, { ...keep, stock: v.stock.trim(), miles: miles || car.miles, cost: value, status: 'available', title: 'missing', source: 'repo', acquired: v.date, seller_name: L.customerName(store.byId('customers', deal.customer_id) || {}), notes: `Repossessed from deal ${deal.deal_no || ''}.` }), repo_deal: deal.id }, { isNew: true, quiet: true });
+      await store.save('deals', deal.id, { repo_date: v.date, repo_value: value }, { quiet: true });
+      ctx.logActivity('repossession', `deal ${deal.deal_no || ''}: ${L.vehicleName(car)}`);
+      close(); toast('Recorded. The car is back in inventory.'); redraw();
+    }, 'record it');
+  });
+}
+async function undoRepo(ctx, deal) {
+  const { S, store, toast, ask, redraw } = ctx, unit = S.data.vehicles.find(v => v.repo_deal === deal.id);
+  if (unit && L.live(S.data.deals).some(d => d.vehicle_id === unit.id && d.stage !== 'cancelled')) return toast('The car that came back is already on another deal. Remove it from that deal first.', 8000);
+  if (!ask('Undo the repossession? The account opens again and the car that came back leaves inventory.')) return;
+  if (unit) await store.remove('vehicles', unit.id);
+  await store.save('deals', deal.id, { repo_date: '', repo_value: 0 }, { quiet: true });
+  toast('Undone. The account is open again.'); redraw();
 }

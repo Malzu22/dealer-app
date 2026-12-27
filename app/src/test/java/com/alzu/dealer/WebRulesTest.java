@@ -87,7 +87,7 @@ public class WebRulesTest {
             String date = Fmt.addDays(today, r.nextInt(12) == 0 ? r.nextInt(2000) - 1500 : r.nextInt(400) - 350);
             in.put(new JSONObject().put("date", date).put("type", any(r, "cash", "finance", "bhph", "bhph", "wholesale")).put("stage", any(r, "pending", "sold", "in_transit"))
                     .put("tax_status", any(r, "", "deferred", "out_of_state", "resale")).put("frequency", any(r, Finance.FREQ_KEYS)).put("term", 1 + r.nextInt(80))
-                    .put("first_due", r.nextInt(9) == 0 ? "" : Fmt.addDays(date, r.nextInt(70) - 5)).put("price", r.nextInt(5) == 0 ? 0 : 9000)
+                    .put("first_due", r.nextInt(9) == 0 ? "" : Fmt.addDays(date, r.nextInt(70) - 5)).put("price", r.nextInt(5) == 0 ? 0 : 9000).put("cash_down", any(r, 0, 500, 12000)).put("lender", any(r, "", "Bank"))
                     .put("trade_vin", any(r, "", "", "1HGCM82633A004352", "1HGCM82634A004352", "1HGCM8263OA004352", "1HGCM82633A00435", "1HGCM82633A0043-2"))
                     .put("year", any(r, 0, 1998, 2006, 2010, 2011, 2012, 2020, 2027)).put("phone", any(r, "", "(210) 555-0142", "1 210 555 0142", "555-0142", "210555014277"))
                     .put("dob", any(r, "", "1990-07-04", "2008-12-27", "2008-12-28", "2015-01-01", "1900-01-01", "1916-12-01")));
@@ -106,6 +106,8 @@ public class WebRulesTest {
             d.term = o.getInt("term");
             d.firstDue = o.getString("first_due");
             d.price = o.getDouble("price");
+            d.cashDown = o.getDouble("cash_down");
+            d.lender = o.getString("lender");
             d.set("trade_vin", o.getString("trade_vin"));
             String m = o + " website " + w;
             assertEquals(m, w.getString("first"), Compliance.firstDue(d.date, d.frequency));

@@ -169,7 +169,7 @@ final class Docs {
             case TX_POA_CO: return "Limited power of attorney, co-buyer (Form VTR-271)";
             case TX_POA_TRADE: return "Limited power of attorney, trade-in (Form VTR-271)";
             case TRADE_EQUITY: return "Trade-in equity disclosure";
-            case TX_REPO: return "Repossessed vehicle affidavit (TxDMV)";
+            case TX_REPO: return "Repossessed vehicle affidavit (Form VTR-264)";
             case TX_REBUILT: return "Rebuilt vehicle statement (Form VTR-61)";
             default: return isPack(key) ? packName(key) : "Document";
         }
@@ -192,8 +192,7 @@ final class Docs {
             case PRIVACY: return "How you use the buyer's information (in-house financing)";
             case CREDIT_APP: return "Buyer's job, income and references for in-house financing";
             case TRADE_EQUITY: return "What the trade is worth against what is owed on it, before a financed contract";
-            case TX_130U: case TX_POA: case TX_POA_CO: case TX_POA_TRADE: case TX_REBUILT: return "Official TxDMV form, filled in from the deal";
-            case TX_REPO: return "Official TxDMV form, from the TxDMV forms page";
+            case TX_130U: case TX_POA: case TX_POA_CO: case TX_POA_TRADE: case TX_REBUILT: case TX_REPO: return "Official TxDMV form, filled in from the deal";
             default: return "";
         }
     }
@@ -449,6 +448,7 @@ final class Docs {
             must(l, d.gap > 0 || d.serviceContract > 0, PRODUCTS);
             must(l, trade, ODOMETER_TRADE);
             must(l, d.tradePayoff > 0, PAYOFF);
+            must(l, "repo".equals(x.v.get("source")), TX_REPO);
             if (trade && fin && !l.contains(TRADE_EQUITY)) {
                 int at = l.indexOf(CONTRACT);
                 l.add(at < 0 ? l.size() : at, TRADE_EQUITY);
@@ -806,7 +806,8 @@ final class Docs {
             p.gap(2);
             p.flow(P.L, P.CW, 9, how);
         } else {
-            p.moneyBold("Balance due at signing", balance);
+            if (x.r != null && x.r.amountFinanced < -0.004) p.moneyBold("Due from the dealer to the buyer", -x.r.amountFinanced);
+            else p.moneyBold("Balance due at signing", balance);
         }
         p.gap(8);
         if (x.d.docFee > 0) {
@@ -1178,13 +1179,14 @@ final class Docs {
         p.footer = x.footer("Payment receipt");
         p.newPage();
         dealerHeader(p, x, "PAYMENT RECEIPT");
-        double amount = p.blank ? 0 : receiptAmount(x);
+        // The phone doesn't keep payments, so what was received is written in by hand next to what the deal asks for.
+        double due = p.blank ? 0 : receiptAmount(x);
         boolean financed = x.d != null && x.d.financed();
         p.boxes(new String[]{"RECEIVED FROM", "PHONE"}, new String[]{x.buyerName(), x.c.phone}, new float[]{0.65f, 0.35f});
         vehicleBoxes(p, x);
         p.gap(6);
-        p.boxes(new String[]{"AMOUNT RECEIVED", "FOR"}, new String[]{amount > 0 ? Fmt.money(amount) : "",
-                p.blank ? "" : financed ? "Down payment" : "Payment in full"}, new float[]{0.35f, 0.65f});
+        if (p.blank) p.boxes(new String[]{"AMOUNT RECEIVED", "FOR"}, new String[]{"", ""}, new float[]{0.35f, 0.65f});
+        else p.boxes(new String[]{"DUE AT THE SALE", "AMOUNT RECEIVED", "FOR"}, new String[]{Fmt.money(due), "", financed ? "Down payment" : ""}, new float[]{0.25f, 0.3f, 0.45f});
         p.gap(4);
         p.check(false, 10, "Cash");
         p.check(false, 10, "Cashier's check or money order #______________");

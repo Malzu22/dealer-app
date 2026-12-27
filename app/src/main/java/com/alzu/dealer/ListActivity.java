@@ -430,7 +430,7 @@ public class ListActivity extends Activity implements Sync.Listener {
                 case "needs_financing": keep = "needs_financing".equals(d.stage); break;
                 case "pending": keep = "pending".equals(d.stage); break;
                 case "in_transit": keep = "in_transit".equals(d.stage); break;
-                case "sold_month": keep = "sold".equals(d.stage) && d.date.compareTo(month) >= 0; break;
+                case "sold_month": keep = ("sold".equals(d.stage) || "in_transit".equals(d.stage)) && d.date.compareTo(month) >= 0; break;
                 case "sold": keep = "sold".equals(d.stage); break;
                 case "cancelled": keep = "cancelled".equals(d.stage); break;
                 default: keep = true;

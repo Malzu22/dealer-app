@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../../web/js/tax.js';
 import { check, maxApr, odometerNeeded } from '../../web/js/compliance.js';
+import * as L from '../../web/js/logic.js';
 
 const V = (id, o = {}) => ({ id, stock: id, vin: ('1TESTVIN0000000' + id).slice(-17).padStart(17, '1'), year: 2018, make: 'Test', model: id, cost: 5000, recon: 500, status: 'sold', acquired: '2026-01-15', ...o });
 const C = (id, o = {}) => ({ id, first: 'Buyer', last: id, county: 'Bexar', state: 'TX', ...o });
@@ -104,3 +105,35 @@ test('paperwork checklist follows the kind of deal', () => {
   assert.ok(odometerNeeded(2011, 2030) && !odometerNeeded(2011, 2031) && !odometerNeeded(2010, 2026));
 });
 test('rate limits match OCCC chart points in the research notes', () => { assert.equal(maxApr(2018, 2026, 0), 0); assert.ok(maxApr(2018, 2026, 24) > 26 && maxApr(2018, 2026, 24) < 28); assert.ok(maxApr(2026, 2026, 60) >= 18); });
+
+test('a repossessed car closes its contract, and its second sale stands on its own', () => {
+  const d = { ...bhph, date: '2026-10-01', first_due: '2026-11-01', apr: 18, term: 24, cash_down: 1500, title_filed: '', repo_date: '2026-11-15', repo_value: 4000 };
+  const pays = [{ id: 'a', deal_id: '9', date: '2026-10-01', amount: 1500, kind: 'down' }, { id: 'b', deal_id: '9', date: '2026-11-01', amount: 400, kind: 'payment' }];
+  const two = Dl('10', 'B2', 'z', '2026-12-05', { type: 'bhph', price: 6000, inv_tax_rate: 0.2 });
+  const a = all([d, two], [V('B'), V('B2', { vin: V('B').vin, cost: 4000, recon: 300, source: 'repo', acquired: '2026-11-15', repo_deal: '9' })]);
+  const k = L.desk(d), full = { ...d, amount_financed: k.amountFinanced, payment: k.payment, term: k.term };
+  const at = T.ledger(full, pays, '2026-11-15'), later = T.ledger(full, pays, '2027-03-01');
+  assert.ok(later.repossessed && later.pastDue === 0 && later.payoff === at.payoff);
+  // Only money received is taxed: no day-60 rule, nothing on what was never paid.
+  const sf = T.sellerFinanced(d, pays); assert.deepEqual(sf.events.map(e => e.why), ['Down payment', 'Payment']); assert.ok(sf.remaining > 0);
+  const oct = T.vitMonth(a, dealer, '2026-10'), dec = T.vitMonth(a, dealer, '2026-12');
+  assert.equal(oct.total, 20); assert.equal(dec.rows[0].type, 'SS'); assert.equal(dec.total, 0); assert.match(dec.problems.join(), /charged the buyer \$12\.00/);
+  assert.equal(T.autoType(a, { ...two, id: undefined }), 'SS');
+  const q = T.results(a, pays, [], dealer, '2026-Q4');
+  assert.equal(q.cost, 5500 + 4300); assert.equal(q.repos.length, 1);
+  assert.equal(q.repos[0].loss, L.r2(at.balance - L.r2(sf.remaining * 0.0625) - 4000)); assert.equal(q.net, L.r2(q.gross - q.cost + q.interest - q.repoLoss));
+  assert.equal(q.purchases, L.r2(q.cost + q.endCost - q.beginCost));
+  assert.equal(T.occcYear(a, pays, 2026).repossessed, 1);
+});
+test('a payoff counts as one only when it clears the balance', () => {
+  const d = { ...bhph, date: '2026-12-01', title_filed: '2026-12-02', apr: 0 }, part = T.sellerFinanced(d, [{ id: 'p', deal_id: '9', date: '2026-12-10', amount: 1000, kind: 'payoff' }]);
+  assert.ok(part.remaining > 0); assert.equal(part.events.at(-1).why, 'Payment');
+  const k = L.desk(d), whole = T.sellerFinanced(d, [{ id: 'p', deal_id: '9', date: '2026-12-10', amount: k.amountFinanced, kind: 'payoff' }]); assert.equal(whole.remaining, 0);
+});
+test('contracts in transit are sales, refunds come off, and too much down is caught', () => {
+  const a = all([Dl('1', 'A', 'x', '2026-12-03', { stage: 'in_transit' })], [V('A', { status: 'pending' })]);
+  assert.equal(T.inventoryOn(a, '2026-12-31').length, 0);
+  assert.equal(T.received([{ kind: 'down', amount: 500 }, { kind: 'refund', amount: 500 }, { kind: 'down', amount: 9, void: true }]), 0);
+  assert.equal(L.desk({ type: 'cash', price: 9500, trade_allowance: 15000 }).owedToBuyer, 5500);
+  const w = check({ deal: Dl('1', 'A', 'c', '2026-12-01'), vehicle: V('A', { source: 'repo' }), customer: C('c'), dealer: {}, cash: 12000 }); assert.ok(has(w, 'tx_repo') && has(w, 'f8300'));
+});

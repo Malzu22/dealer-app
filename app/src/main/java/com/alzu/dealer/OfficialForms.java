@@ -228,6 +228,13 @@ final class OfficialForms {
         m.put("dealer_email", p.email());
         m.put("dealer_license", p.license());
         m.put("complaints", p.complaints());
+        // A car this dealership took back on its own contract: the dealership is the lienholder.
+        boolean ours = !v.get("repo_deal").isEmpty();
+        m.put("repo_name", ours ? p.dealerName() : "");
+        m.put("repo_phone", ours ? p.phone() : "");
+        m.put("repo_email", ours ? p.email() : "");
+        m.put("repo_address", ours ? x.dealerAddress() : "");
+        m.put("repo_date", ours && !Fmt.empty(v.acquired) ? usDate(v.acquired) : "");
         Db.Deal d = x.d;
         m.put("date", d != null && !Fmt.empty(d.date) ? usDate(d.date) : "");
         if (d == null) return m;

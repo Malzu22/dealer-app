@@ -87,6 +87,9 @@ export function sales(all) {
 /** The type to report: by month a fleet only shows once the fifth car is sold; for the year all of them count. */
 const typeFor = (s, month) => s.type === 'MV' && s.fleetFrom && (!month || month >= s.fleetFrom) ? 'FL' : s.type;
 
+/** The inventory tax type a deal would get by itself: 'SS' for an in-house car already sold in-house this year. */
+export const autoType = (all, d) => sales({ ...all, deals: [...all.deals.filter(x => x.id !== d.id), { ...d, id: d.id || '_new', stage: 'sold', vit_type: '', deleted: 0 }] }).find(s => s.d.id === (d.id || '_new'))?.type || 'MV';
+
 // ---------- inventory tax (VIT) ----------
 /** The dealer's unit property tax factor for a year: last year's combined rate per $100, divided by 100 and by 12. */
 export function vitFactor(dealer, year) {
@@ -116,6 +119,7 @@ export function vitMonth(all, dealer, month) {
     const miss = [!r.vin && 'VIN', !r.year && 'model year', !r.make && 'make', r.buyer === 'Customer' && 'buyer', !(r.price > 0) && 'price'].filter(Boolean);
     if (miss.length) problems.push(`Deal ${r.deal_no}: missing ${miss.join(', ')}.`);
   }
+  for (const r of rows) if (!r.tax && r.charged > 0) problems.push(`Deal ${r.deal_no} charged the buyer $${r.charged.toFixed(2)} of inventory tax, but none is due on it (${r.type}). Set "Inventory tax type" on the deal and settle it with the buyer.`);
   for (const s of mine) if (s.fleetFrom === month) { const early = list.filter(x => x.d.customer_id === s.d.customer_id && x.fleetFrom === month && x.date < g.from); if (early.length) problems.push(`${L.customerName(s.c)} bought a fifth car this month, so this year's sales to them are a fleet. ${early.length} were already reported with tax. Ask the county how to correct them.`); }
   for (const d of L.live(all.deals)) if (['pending', 'needs_financing'].includes(d.stage) && inRange(d.date, g)) problems.push(`Deal ${d.deal_no || ''} is dated this month but still ${L.STAGE[d.stage].toLowerCase()}. It isn't counted until it's sold.`);
   // A dealer that wasn't in business on January 1 files each month but may not assign or send unit tax that year (23.122(g)).
@@ -139,14 +143,18 @@ export function vitYear(all, dealer, taxYear) {
 
 // ---------- money on a contract ----------
 export const METHODS = { cash: 'Cash', cashiers: "Cashier's check", money_order: 'Money order', check: 'Personal check', card: 'Card', ach: 'Bank transfer', other: 'Other' };
-export const PAY_KINDS = { payment: 'Contract payment', down: 'Down payment', full: 'Payment in full', payoff: 'Contract payoff', other: 'Other' };
+export const PAY_KINDS = { payment: 'Contract payment', down: 'Down payment', full: 'Payment in full', payoff: 'Contract payoff', other: 'Other', refund: 'Refund to the buyer' };
+/** Money in is positive, a refund is negative. */
+export const signed = p => p.kind === 'refund' ? -n(p.amount) : n(p.amount);
+export const received = l => sum(L.live(l).filter(p => !p.void), signed);
 const dealPayments = (payments, id) => L.live(payments).filter(p => p.deal_id === id && !p.void).sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.at || 0) - (b.at || 0));
 
 /** An in-house contract day by day: interest earned on the balance, then principal. Late fees stay apart. */
 export function ledger(deal, payments, asOf = L.today()) {
   const apr = n(deal.apr) / 100, rows = [];
   let bal = r2(n(deal.amount_financed)), last = deal.date || asOf, owed = 0;
-  const accrue = to => { const k = Math.max(0, dayDiff(last, to)); owed += bal * apr / 365 * k; if (to > last) last = to; };
+  const stop = deal.repo_date || '9999'; // no more interest once the car is back
+  const accrue = to => { if (to > stop) to = stop; const k = Math.max(0, dayDiff(last, to)); owed += bal * apr / 365 * k; if (to > last) last = to; };
   for (const p of dealPayments(payments, deal.id).filter(x => ['payment', 'payoff'].includes(x.kind || 'payment') && x.date <= asOf)) {
     accrue(p.date);
     const late = Math.min(n(p.late_fee), n(p.amount)), net = r2(n(p.amount) - late);
@@ -162,8 +170,9 @@ export function ledger(deal, payments, asOf = L.today()) {
   const sched = L.amortize(n(deal.amount_financed), n(deal.apr), n(deal.term), deal.frequency, n(deal.payment));
   let run = 0;
   sched.forEach((s, i) => { const due = dueDate(first, deal.frequency, i); if (due > asOf) return; dueCount++; dueAmount = r2(dueAmount + s.payment); run = r2(run + s.payment); if (!oldest && run > paid + 0.005) oldest = due; });
-  const pastDue = bal > 0 ? r2(Math.max(0, dueAmount - paid)) : 0;
-  return { rows, balance: bal, accrued: r2(owed), payoff: r2(bal + owed), paid, pastDue, daysLate: pastDue > 0 && oldest ? dayDiff(oldest, asOf) : 0,
+  const repossessed = !!deal.repo_date && deal.repo_date <= asOf;
+  const pastDue = bal > 0 && !repossessed ? r2(Math.max(0, dueAmount - paid)) : 0;
+  return { rows, repossessed, over: sum(rows, 'over'), balance: bal, accrued: r2(owed), payoff: r2(bal + owed), paid, pastDue, daysLate: pastDue > 0 && oldest ? dayDiff(oldest, asOf) : 0,
     interest: sum(rows, 'interest'), principal: sum(rows, 'principal'), late: sum(rows, 'late') };
 }
 /** The i-th due date (0 = first); same rule as the printed schedule. */
@@ -187,10 +196,12 @@ export function sellerFinanced(deal, payments, cust = {}) {
   const down = downs.length ? downs : n(deal.cash_down) > 0 ? [{ date: deal.date, amount: deal.cash_down }] : [];
   const downTotal = Math.min(tc, sum(down, 'amount'));
   const ratio = r.totalOfPayments > 0 ? (tc - downTotal) / r.totalOfPayments : 0;
+  const closes = new Set(ledger({ ...deal, amount_financed: r.amountFinanced, payment: r.payment, term: r.term }, payments, '9999-12-31').rows.filter(x => x.balance <= 0).map(x => x.id));
   const steps = [...down.map(p => ({ date: p.date, k: 'down', p })), ...mine.filter(p => ['payment', 'payoff'].includes(p.kind || 'payment')).map(p => ({ date: p.date, k: 'pay', p }))];
   const ends = [deal.note_sold && { date: deal.note_sold, k: 'end', why: 'Contract sold: all remaining tax is due' }];
   const day60 = deal.date ? addDays(deal.date, 60) : '';
-  if (day60 && !(deal.title_filed && deal.title_filed <= day60) && day60 < L.today()) ends.push({ date: day60, k: 'end', why: 'Title not applied for by day 60: all remaining tax is due' });
+  // Nothing more is owed on a car that was taken back: tax is only on what the buyer paid (34 TAC 3.74).
+  if (day60 && !(deal.title_filed && deal.title_filed <= day60) && day60 < L.today() && !(deal.repo_date && deal.repo_date <= day60)) ends.push({ date: day60, k: 'end', why: 'Title not applied for by day 60: all remaining tax is due' });
   steps.push(...ends.filter(Boolean));
   steps.sort((a, b) => a.date.localeCompare(b.date) || (a.k === 'end' ? 1 : 0) - (b.k === 'end' ? 1 : 0));
   for (const s of steps) {
@@ -198,7 +209,7 @@ export function sellerFinanced(deal, payments, cust = {}) {
     const amount = n(s.p.amount) - n(s.p.late_fee);
     // A payoff settles the car's whole remaining price, even when it's less than the scheduled total.
     if (s.k === 'down') take(s.date, amount, amount, 'Down payment');
-    else take(s.date, amount, s.p.kind === 'payoff' ? left : amount * ratio, s.p.kind === 'payoff' ? 'Contract payoff' : 'Payment');
+    else { const off = s.p.kind === 'payoff' && (s.p.id === undefined || closes.has(s.p.id)); take(s.date, amount, off ? left : amount * ratio, off ? 'Contract payoff' : 'Payment'); }
   }
   return { taxable: tc, ratio, events, remaining: left };
 }
@@ -210,7 +221,7 @@ export function sf117(all, payments, dealer, period) {
   if (deals.length && !dealer?.sfPermit) problems.push('Add your seller-financed sales tax permit number in Tax setup.');
   for (const d of L.live(all.deals)) if (d.type === 'bhph' && SOLD.includes(d.stage) && inRange(d.date, g) && !d.tax_status) problems.push(`Deal ${d.deal_no || ''} is in-house and marked as sales tax paid to the county. If you're paying as payments come in, change "Sales tax" on the deal.`);
   if (rows.some(r => !r.county)) problems.push('Some contracts have no title county. Add it on the deal or the customer.');
-  const counties = [...new Set(rows.map(r => r.county || '(no county)'))].sort().map(c => { const l = rows.filter(r => (r.county || '(no county)') === c); return { county: c, receipts: r2(sum(l, 'received') - sum(l, 'tax')), taxable: sum(l, 'taxable') }; });
+  const counties = [...new Set(rows.map(r => r.county || '(no county)'))].sort().map(c => { const l = rows.filter(r => (r.county || '(no county)') === c); return { county: c, receipts: r2(sum(l, 'received') - sum(l.filter(e => e.received > 0), 'tax')), taxable: sum(l, 'taxable') }; });
   const taxable = sum(counties, 'taxable'), line4 = r2(taxable * 0.0625), discount = r2(line4 * 0.005);
   return { period, label: g.label, due: nextBusinessDay(addDays(g.to, 20), 'state'), rows: rows.sort((a, b) => a.date.localeCompare(b.date)), counties, receipts: sum(counties, 'receipts'), taxable, line4, discount, total: r2(line4 - discount), problems };
 }
@@ -228,7 +239,7 @@ export function salesTaxRows(all, g) {
 }
 /** Sold deals whose title and tax still have to go to the county. */
 export function titleDeadlines(all, today = L.today()) {
-  return salesTaxRows(all, { from: '0000', to: '9999' }).filter(r => r.status !== 'resale' && !r.filed && !['sent', 'done'].includes((all.deals.find(d => d.id === r.deal) || {}).title_work))
+  return salesTaxRows(all, { from: '0000', to: '9999' }).filter(r => !['resale', 'out_of_state'].includes(r.status) && !r.filed && !['sent', 'done'].includes((all.deals.find(d => d.id === r.deal) || {}).title_work))
     .map(r => ({ ...r, late: today > r.due, soon: today >= addDays(r.warn, -7) })).sort((a, b) => a.due.localeCompare(b.due));
 }
 
@@ -237,7 +248,7 @@ export function cashWatch(all, payments) {
   const V = new Map(all.deals.map(d => [d.id, d])), C = new Map(all.customers.map(c => [c.id, c])), out = [];
   const by = new Map();
   for (const p of L.live(payments)) {
-    if (p.void) continue;
+    if (p.void || p.kind === 'refund') continue;
     const d = V.get(p.deal_id); if (!d) continue;
     const isCash = p.method === 'cash' || (['cashiers', 'money_order'].includes(p.method) && n(p.amount) <= 10000 && n(d.price) > 10000);
     if (isCash) { const k = d.customer_id || d.id; (by.get(k) || by.set(k, []).get(k)).push({ ...p, deal_no: d.deal_no }); }
@@ -264,7 +275,7 @@ const costOf = v => r2(n(v.cost) + n(v.recon));
 export function inventoryOn(all, iso) {
   const sold = new Map(); // car → last sale date that still stands
   for (const s of sales(all)) if (s.d.vehicle_id) sold.set(s.d.vehicle_id, s.date);
-  return L.live(all.vehicles).filter(v => (v.acquired || '0000') <= iso).filter(v => { const d = sold.get(v.id) || (v.status === 'sold' ? v.sold_date : ''); const returned = v.status !== 'sold' && d && d <= iso && iso >= L.today().slice(0, 8) + '01'; return (!(d && d <= iso) || returned) && !(v.status === 'sold' && !d); })
+  return L.live(all.vehicles).filter(v => (v.acquired || '0000') <= iso).filter(v => { const d = sold.get(v.id) || (v.status === 'sold' ? v.sold_date : ''); const returned = v.status === 'available' && d && d <= iso && iso >= L.today().slice(0, 8) + '01'; return (!(d && d <= iso) || returned) && !(v.status === 'sold' && !d); })
     .map(v => { const back = sold.has(v.id) && sold.get(v.id) <= iso; return { id: v.id, stock: v.stock || '', car: L.vehicleName(v) + (back ? ' (came back)' : ''), vin: v.vin || '', acquired: v.acquired || '', cost: back ? 0 : r2(n(v.cost)), recon: back ? 0 : r2(n(v.recon)), total: back ? 0 : costOf(v), back }; })
     .sort((a, b) => String(a.acquired).localeCompare(String(b.acquired)));
 }
@@ -285,6 +296,14 @@ export function results(all, payments, expenses, dealer, period) {
   const months = [];
   for (let m = monthOf(g.from); m <= monthOf(g.to); m = nextMonth(m)) months.push(vitMonth(all, dealer, m));
   const gross = sum(rows, r => r.price + r.doc + r.products + r.other + r.vitCharged), cost = sum(rows, 'cost');
+  // Cars taken back: what the buyer still owed on the car, less what it was worth, less sales tax that never came due.
+  const repos = [];
+  for (const d of L.live(all.deals)) if (d.type === 'bhph' && SOLD.includes(d.stage) && inRange(d.repo_date, g)) {
+    const k = L.desk(d), owed = ledger({ ...d, amount_financed: k.amountFinanced, payment: k.payment, term: k.term }, payments, d.repo_date).balance;
+    const tax = d.tax_status === 'deferred' && !d.note_sold ? r2(sellerFinanced(d, payments).remaining * 0.0625) : 0, value = n(d.repo_value);
+    repos.push({ deal: d.id, deal_no: d.deal_no || '', date: d.repo_date, buyer: L.customerName(C.get(d.customer_id)), owed, tax, value, loss: value > 0 ? r2(owed - tax - value) : 0 });
+  }
+  const repoLoss = sum(repos, 'loss');
   const interest = sum(interestRows, 'interest'), late = sum(interestRows, 'late'), spent = sum(exp, 'amount');
   const beginCost = sum(begin, 'total'), endCost = sum(end, 'total'), purchases = r2(cost + endCost - beginCost);
   const problems = [];
@@ -293,11 +312,13 @@ export function results(all, payments, expenses, dealer, period) {
   if (end.some(v => !v.cost)) problems.push(`${end.filter(v => !v.cost).length} cars in stock have no purchase cost.`);
   if (all.vehicles.some(v => L.isLive(v) && v.status === 'sold' && !v.sold_date && !list.some(s => s.d.vehicle_id === v.id) && !sales(all).some(s => s.d.vehicle_id === v.id))) problems.push('Some cars are marked sold with no deal and no sold date. They are left out of sales and inventory.');
   if (again.length) problems.push(`Deal ${again.join(', ')} sold a car that had been sold before. Its cost was deducted with the first sale, so it's $0 here. Ask your accountant what the car was worth when it came back.`);
+  for (const x of repos) if (!(x.value > 0)) problems.push(`Deal ${x.deal_no} was repossessed with no value for the car, so its loss isn't counted.`);
+  if (repos.length) problems.push('Repossessions: have your accountant check the car values and the loss on what was still owed.');
   const back = end.filter(v => v.back);
   if (back.length) problems.push(`${back.length} ${back.length === 1 ? 'car in stock was' : 'cars in stock were'} sold before and came back. ${back.length === 1 ? 'It shows' : 'They show'} at $0 until your accountant sets a value.`);
   if (!exp.length) problems.push('No expenses entered for this period, so the bottom line is before expenses.');
   return { period, label: g.label, rows, units: rows.length, sales: sum(rows, 'price'), docFees: sum(rows, 'doc'), products: sum(rows, 'products'), otherFees: sum(rows, 'other'), vitCharged: sum(rows, 'vitCharged'), gross, cost,
-    grossProfit: r2(gross - cost), interestRows, interest, late, principal: sum(interestRows, 'principal'), expenses: exp, byCat, spent, net: r2(gross - cost + interest + late - spent),
+    grossProfit: r2(gross - cost), interestRows, interest, late, principal: sum(interestRows, 'principal'), expenses: exp, byCat, spent, repos, repoLoss, net: r2(gross - cost + interest + late - repoLoss - spent),
     salesTax: sum(rows, 'salesTax'), vitMonths: months.map(m => ({ period: m.period, label: m.label, total: m.total, due: m.due })), vitOwed: sum(months, 'total'),
     begin, end, beginCost, endCost, purchases, financedCount: rows.filter(r => r.type === 'bhph').length, financedAmount: sum(rows, 'financed'), problems };
 }
@@ -313,7 +334,7 @@ export function occcYear(all, payments, year) {
   const g = range(String(year)), made = L.live(all.deals).filter(d => d.type === 'bhph' && SOLD.includes(d.stage) && inRange(d.date, g));
   const open = L.live(all.deals).filter(d => d.type === 'bhph' && SOLD.includes(d.stage) && d.date <= g.to && !(d.note_sold && d.note_sold <= g.to)).map(d => ({ d, l: ledger(d, payments, g.to) }));
   const serviced = open.filter(x => x.l.balance > 0 || x.l.rows.some(r => inRange(r.date, g)));
-  return { year, due: `${year + 1}-06-30`, made: made.length, madeAmount: sum(made, d => L.desk(d).amountFinanced), serviced: serviced.length, servicedBalance: sum(serviced, x => x.l.balance) };
+  return { year, due: `${year + 1}-06-30`, made: made.length, madeAmount: sum(made, d => L.desk(d).amountFinanced), serviced: serviced.length, repossessed: L.live(all.deals).filter(d => d.type === 'bhph' && inRange(d.repo_date, g)).length, servicedBalance: sum(serviced.filter(x => !x.l.repossessed), x => x.l.balance) };
 }
 
 // ---------- what's due ----------

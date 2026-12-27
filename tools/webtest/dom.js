@@ -252,6 +252,18 @@ await click('#topen'); await wait(60); check(row('taxperiods', x => x.id === 'vi
 const asRole = r => other((m, d) => { const k = Object.keys(m).find(x => x.startsWith(d + '/members/')); m[k].role = r; });
 await asRole('sales'); await go('taxes'); check(/for owners and managers/.test(page()) && !$('.nav a[href="#/taxes"]'), 'sales staff do not see taxes'); await asRole('owner');
 
+// ---------- a car sold in-house comes back ----------
+await other((m, d) => { const p = { [`${d}/vehicles/rv`]: { stock: 'R9', vin: '1M8GDM9AXKP042788', year: 2018, make: 'Mini', model: 'Cooper', status: 'sold', cost: 5000, miles: 60000, sold_date: L.today() }, [`${d}/customers/rc`]: { first: 'Rae', last: 'Repo', status: 'sold' },
+  [`${d}/deals/rd`]: { deal_no: '990', customer_id: 'rc', vehicle_id: 'rv', type: 'bhph', stage: 'sold', date: L.today(), price: 9000, cash_down: 1000, apr: 12, term: 24, frequency: 'monthly' } }; Object.assign(m, p); });
+const acct = async () => { await go('accounts'); await wait(40); await click($$('#main tr[data-acc]').find(t => t.dataset.acc === 'rd')); await wait(40); };
+await acct(); fill({ amount: '100', kind: 'payoff', method: 'cash' }, $('#mf')); await click('#madd'); await wait(40); check(/The payoff that day is/.test(toast()) && !rows('payments').some(x => x.deal_id === 'rd'), 'a payoff for less than the payoff is refused');
+await click('#repo', top()); fill({ value: '4200', miles: '61500' }, $('#rf')); await click('#rs'); await wait(80);
+const unit = row('vehicles', x => x.repo_deal === 'rd'), rdeal = () => fsAll()[D() + '/deals/rd'];
+check(rdeal().repo_date === L.today() && rdeal().repo_value === 4200 && unit?.cost === 4200 && unit.status === 'available' && unit.source === 'repo' && unit.vin === '1M8GDM9AXKP042788', 'a repossession closes the account and puts the car back in stock');
+check(fsAll()[D() + '/vehicles/rv'].status === 'sold' && fsAll()[D() + '/vehicles/rv'].cost === 5000, 'the first sale keeps its car and cost');
+await go('accounts'); check(/Repossessed/.test(page()), 'the account shows as repossessed'); await go('taxes/quarter/' + qtr); check(/Loss on repossessed cars/.test(page()) && !broken(page()), 'the loss shows in the quarter');
+await acct(); await click('#repo', top()); await wait(80); check(!rdeal().repo_date && row('vehicles', x => x.repo_deal === 'rd').deleted > 0, 'a repossession can be undone');
+
 // ---------- what the first testers found ----------
 {
   const FMx = await import(pathToFileURL(path.join(WEB, 'js/forms.js')).href), CPx = await import(pathToFileURL(path.join(WEB, 'js/compliance.js')).href);
@@ -265,7 +277,9 @@ await asRole('sales'); await go('taxes'); check(/for owners and managers/.test(p
   check(L.desk({ ...base, type: 'wholesale' }).inventoryTax === 0 && L.desk({ ...base, type: 'bhph', vit_type: 'SS' }).inventoryTax === 0 && L.desk({ ...base, type: 'cash' }).inventoryTax === 20, 'inventory tax is charged only where it\'s owed');
   check(CPx.firstPaymentOff({ date: '2026-12-26', first_due: '2027-04-26', frequency: 'monthly', term: 24 }) && !CPx.firstPaymentOff({ date: '2026-12-26', first_due: '2027-01-30', frequency: 'monthly', term: 24 }) && CPx.firstPaymentOff({ date: '2026-12-26', first_due: '2026-12-20', frequency: 'monthly', term: 24 }), 'an odd first payment date is flagged');
   check(/Date of statement/.test(html('odometer', none)) === false && /DATE OF TRANSFER/i.test(html('odometer', none)), 'the odometer form has the date of transfer');
-  const rc = html('receipt', X({ type: 'bhph', apr: 10, term: 24 }, {}, {})), rp = html('receipt', { ...X({ type: 'bhph', apr: 10, term: 24 }), pay: { amount: 250, method: 'cash', kind: 'payment', date: '2026-12-24', by: 'Sam' }, balance: 9000 }); check(/Down payment/.test(rc) && /\$250\.00/.test(rp) && /✕ ?Cash/.test(rp) && /\$9,000\.00/.test(rp), 'a payment gets its own receipt');
+  const rc = html('receipt', X({ type: 'bhph', apr: 10, term: 24 }, {}, {})), rp = html('receipt', { ...X({ type: 'bhph', apr: 10, term: 24 }), pay: { amount: 250, method: 'cash', kind: 'payment', date: '2026-12-24', by: 'Sam' }, balance: 9000 }); check(/Down payment/.test(rc) && /DUE AT THE SALE/i.test(rc) && /\$250\.00/.test(rp) && /✕ ?Cash/.test(rp) && /\$9,000\.00/.test(rp), 'a payment gets its own receipt');
+  const some = html('receipt', X({ type: 'cash' }, {}, { payments: [{ amount: 5000, kind: 'down', method: 'cash' }, { amount: 99, void: true }] })); check(/\$5,000\.00/.test(some) && /still due/.test(some) && !/Payment in full/.test(some), 'the pack receipt shows what was received, not the price');
+  check(/Due from the dealer to the buyer/.test(html('bill_of_sale', X({ type: 'cash', trade_allowance: 20000, trade_make: 'Z' }))) && pack(X({ type: 'cash' }, { source: 'repo' })).includes('tx_repo'), 'money owed back prints, and a repossessed car gets its affidavit');
 }
 
 // ---------- settings, team, sign-out ----------
