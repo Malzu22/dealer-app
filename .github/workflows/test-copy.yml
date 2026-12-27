@@ -77,7 +77,8 @@ jobs:
         with: { name: DealerDesk-apk-test, path: "DealerDesk*.apk" }
   emulator:
     needs: phone
-    if: always()
+    if: ${{ !cancelled() }}
+    timeout-minutes: 45
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
