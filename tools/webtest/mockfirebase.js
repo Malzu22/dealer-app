@@ -28,7 +28,7 @@ export const updatePassword = async () => { T.newPassword = true; };
 export const reauthenticateWithPopup = async () => {};
 export const reauthenticateWithCredential = async () => {};
 export const sendEmailVerification = async () => { T.mails++; };
-export const signInWithPopup = async () => setUser({ uid: 'u-google', email: 'owner@rush.test', displayName: 'Mohammed Owner', emailVerified: true, providerData: [{ providerId: 'google.com' }] });
+export const signInWithPopup = async () => setUser({ uid: 'u-google', email: 'owner@rush.test', displayName: 'Test Owner', emailVerified: true, providerData: [{ providerId: 'google.com' }] });
 export const signInWithEmailAndPassword = async (a, email) => setUser({ uid: 'u-' + email.replace(/\W/g, ''), email, displayName: '' });
 export const createUserWithEmailAndPassword = async (a, email) => { const u = { uid: 'u-' + email.replace(/\W/g, ''), email, displayName: '' }; setUser(u); return { user: u }; };
 export const updateProfile = async (u, p) => { Object.assign(user, p); setUser({ ...user }); };
