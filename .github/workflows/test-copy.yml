@@ -35,6 +35,14 @@ jobs:
       - name: Real browser click-through
         if: always()
         run: cd tools/webtest && npm run browser
+      - name: Show website pictures in the log
+        if: always()
+        run: |
+          [ -d "tools/webtest/shots" ] || exit 0
+          sudo apt-get install -y -qq imagemagick >/dev/null 2>&1 || true
+          mkdir -p /tmp/small && for f in "tools/webtest/shots"/*.png; do convert "$f" -resize 1100x -quality 62 "/tmp/small/$(basename "${f%.png}").jpg" || true; done
+          cp "tools/webtest/shots"/*.txt "tools/webtest/shots"/*.md "tools/webtest/shots"/*.pdf /tmp/small/ 2>/dev/null || true
+          echo "BEGIN-RESULTS"; tar -C /tmp/small -cz . | base64 -w 4000; echo "END-RESULTS"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: website-results, path: "tools/webtest/shots", if-no-files-found: ignore }
@@ -87,6 +95,14 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated
           script: python3 tools/ui_test.py DealerDesk.apk test-results
+      - name: Show phone pictures in the log
+        if: always()
+        run: |
+          [ -d "test-results" ] || exit 0
+          sudo apt-get install -y -qq imagemagick >/dev/null 2>&1 || true
+          mkdir -p /tmp/small && for f in "test-results"/*.png; do convert "$f" -resize 420x -quality 62 "/tmp/small/$(basename "${f%.png}").jpg" || true; done
+          cp "test-results"/*.txt "test-results"/*.md "test-results"/*.pdf /tmp/small/ 2>/dev/null || true
+          echo "BEGIN-RESULTS"; tar -C /tmp/small -cz . | base64 -w 4000; echo "END-RESULTS"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: phone-emulator-results, path: test-results, if-no-files-found: ignore }

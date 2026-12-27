@@ -2,6 +2,12 @@ plugins {
     id "com.android.application"
 }
 
+configurations { robolectricAndroid }
+tasks.register("copyRobolectricAndroid", Copy) {
+    from configurations.robolectricAndroid
+    into layout.buildDirectory.dir("robolectric")
+}
+
 android {
     namespace "com.alzu.dealer"
     compileSdk 34
@@ -50,6 +56,10 @@ android {
                 systemProperty "repo", rootProject.projectDir.path
                 systemProperty "emu", project.findProperty("emu") ?: System.getenv("FIRESTORE_EMULATOR_JAR") ?: ""
                 maxHeapSize = "3g"
+                // Android itself for the screen tests comes in as a normal dependency, not a download at test time.
+                dependsOn tasks.named("copyRobolectricAndroid")
+                systemProperty "robolectric.offline", "true"
+                systemProperty "robolectric.dependency.dir", layout.buildDirectory.dir("robolectric").get().asFile.path
             }
         }
     }
@@ -83,4 +93,5 @@ dependencies {
     testImplementation "junit:junit:4.13.2"
     testImplementation "org.json:json:20231013"
     testImplementation "org.robolectric:robolectric:4.14.1"
+    robolectricAndroid("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7") { transitive = false }
 }
