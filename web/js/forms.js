@@ -464,8 +464,8 @@ F.contract = x => {
     ${notice('**NOTICE: ' + LEGAL.holder + '**', 10)}
     ${notice(`For questions or complaints about this contract, contact ${contact}. ${LEGAL.occc}`)}
     ${notice('**' + LEGAL.toBuyer + '**', 10)}
-    ${p('**' + LEGAL.copy + '**', 10)}
-    ${sigs('Buyer signs', 'Date', 'Co-buyer signs', 'Date')}${sigs('Seller: ' + D.name(x) + '  By', 'Title', '', '')}`, footFor(x, 'Retail installment contract'), 'pf-legal');
+    <div class="pf-keep">${p('**' + LEGAL.copy + '**', 10)}
+    ${sigs('Buyer signs', 'Date', 'Co-buyer signs', 'Date')}${sigs('Seller: ' + D.name(x) + '  By', 'Title', '', '')}</div>`, footFor(x, 'Retail installment contract'), 'pf-legal');
 };
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
 
@@ -592,7 +592,7 @@ export function receivedAtSale(x) {
 }
 F.receipt = x => {
   const pay = x.pay, due = x.blank ? 0 : receiptAmount(x), amt = x.blank ? 0 : pay ? +pay.amount : receivedAtSale(x), fin = L.isFinanced(x.d?.type), refund = pay?.kind === 'refund';
-  const used = [...new Set((x.pays || []).filter(p => !p.void && !p.deleted).map(p => p.method))], how = pay?.method || (amt > 0 && used.length === 1 ? used[0] : '');
+  const used = [...new Set((x.pays || []).filter(p => !p.void && !p.deleted && p.kind !== 'refund' && (!fin || p.kind === 'down')).map(p => p.method))], how = pay?.method || (amt > 0 && used.length === 1 ? used[0] : '');
   const what = { payment: 'Contract payment', down: 'Down payment', part: 'Part payment', full: 'Payment in full', payoff: 'Contract payoff', other: pay?.note || 'Payment', refund: 'Refund to the buyer' };
   const why = x.blank ? '' : pay ? (what[pay.kind] || 'Payment') + (x.owes > 0.004 ? `. ${money(x.owes)} still due` : '') : fin ? 'Down payment' : amt <= 0 ? '' : amt >= due - 0.005 ? 'Payment in full' : `Part payment. ${money(due - amt)} still due`;
   return form(`${header(x, refund ? 'REFUND RECEIPT' : 'PAYMENT RECEIPT')}${boxes([refund ? 'REFUNDED TO' : 'RECEIVED FROM', 'PHONE'], [D.buyer(x), x.c.phone], [65, 35])}${vehicleBoxes(x)}
@@ -846,7 +846,7 @@ const CSS = `
   .pf-view{position:static;background:#fff;overflow:visible}
   .pf-bar-top{display:none}.pf-pages{padding:0}
   .pf-form{box-shadow:none;margin:0;break-after:page;zoom:1!important;-webkit-box-decoration-break:clone;box-decoration-break:clone}
-  .pf-notice,.pf-sigs,.pf-row,.pf-tila{break-inside:avoid}.pf-bar{break-after:avoid}
+  .pf-notice,.pf-sigs,.pf-row,.pf-tila,.pf-keep{break-inside:avoid}.pf-bar{break-after:avoid}
   .pf-form:last-child{break-after:auto}
 }`;
 

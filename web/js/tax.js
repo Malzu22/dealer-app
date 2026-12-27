@@ -233,7 +233,7 @@ export function sf117(all, payments, dealer, period) {
   for (const d of L.live(all.deals)) if (d.type === 'bhph' && SOLD.includes(d.stage) && inRange(d.date, g) && !d.tax_status) problems.push(`Deal ${d.deal_no || ''} is in-house and marked as sales tax paid to the county. If you're paying as payments come in, change "Sales tax" on the deal.`);
   if (rows.some(r => !r.county)) problems.push('Some contracts have no title county. Add it on the deal or the customer.');
   // Column A also has the sales whose tax went to the county with the title, without that tax. It doesn't change what is due.
-  const others = sales(all).filter(s => inRange(s.date, g) && s.d.type !== 'wholesale' && !(s.d.type === 'bhph' && s.d.tax_status === 'deferred'))
+  const others = sales(all).filter(s => inRange(s.date, g) && s.d.type !== 'wholesale' && s.d.tax_status !== 'out_of_state' && !(s.d.type === 'bhph' && s.d.tax_status === 'deferred'))
     .map(s => ({ deal: s.d.id, deal_no: s.d.deal_no || '', date: s.date, buyer: L.customerName(s.c), county: s.d.title_county || s.c.county || '', amount: r2(L.desk(s.d).totalCashPrice - L.desk(s.d).salesTax) }));
   const cty = r => r.county || '(no county)';
   const counties = rows.length ? [...new Set([...rows, ...others].map(cty))].sort().map(c => { const l = rows.filter(r => cty(r) === c), paid = l.filter(e => e.received > 0); return { county: c, receipts: r2(Math.max(sum(paid, 'received') - sum(paid, 'tax'), sum(paid, 'taxable')) + sum(others.filter(o => cty(o) === c), 'amount')), taxable: sum(l, 'taxable') }; }) : [];
