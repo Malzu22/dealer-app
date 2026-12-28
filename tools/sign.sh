@@ -32,10 +32,12 @@ old_key() { # the retired public key, from the history of this repository
   git show $c:app/dealer-release.jks > "$T/old.jks"
 }
 if [ ! -f "$lineage" ]; then
-  # Needed once for a new key: the old key hands over to it. The app's data carries over; the old key keeps no rights.
+  # Needed once for a new key: the old key hands over to it. The app's data carries over.
+  # Android needs the permission right for the update, because the app defines a permission of its own (androidx.core).
+  # Without the rollback right the old key can't sign updates any more.
   old_key; lineage="$T/signing.lineage"
   "$signer" rotate --out "$lineage" --old-signer --ks "$T/old.jks" --ks-key-alias dealer --ks-pass pass:dealerapp \
-    --set-installed-data true --set-shared-uid false --set-permission false --set-rollback false --set-auth false --new-signer "${new[@]}"
+    --set-installed-data true --set-shared-uid false --set-permission true --set-rollback false --set-auth false --new-signer "${new[@]}"
   echo "LINEAGE: $(base64 -w0 "$lineage")"
 fi
 if [ -n "${FAKE_OUT:-}" ]; then # for the test that phones refuse the old key
