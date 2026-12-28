@@ -1,0 +1,7 @@
+Scan driver license | 
+Close | Close scanner
+Scan the wide barcode on the back of the license | 
+Hold the license flat and fill the box. Tap to focus. | 
+Light | Flashlight
+Scan a photo | 
+Type it | 

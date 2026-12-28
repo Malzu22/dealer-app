@@ -1,0 +1,40 @@
+MONDAY, DECEMBER 28 | 
+Dealer Desk | 
+This month | 
+ | Sold 0
+0 | 
+Sold | 
+ | Front gross $0
+$0 | 
+Front gross | 
+ | In stock 0
+0 | 
+In stock | 
++ Car | 
++ Customer | 
++ Deal | 
+Docs | 
+Start by adding a car | 
+Scan or type a VIN and the car's details fill in. Everything you add stays on this phone unless you connect to your website. Settings has backup and a sample lot to try the app. | 
+What's your dealership called? | 
+The name, address and license number print on your forms. Until you add them, forms have a blank line there. | 
+Add your dealership | 
+Deals | Deals segment
+Inventory | Inventory segment
+Customers | Customers segment
+ | Pending deals 0
+Pending deals | 
+0 | 
+ | Contracts in transit 0
+Contracts in transit | 
+0 | 
+ | Home tab
+Home | 
+ | Inventory tab
+Inventory | 
+ | Deals tab
+Deals | 
+ | Customers tab
+Customers | 
+ | Settings tab
+Settings | 

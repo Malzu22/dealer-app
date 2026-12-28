@@ -1,0 +1,145 @@
+Device: 14 / API 34
+== Empty dashboard
+PASS  Empty dashboard shows the getting-started card
+PASS  A new install has no dealership name and asks for one
+PASS  Active cars count is 0 on a new install
+== Add a car by VIN
+PASS  VIN check digit is accepted
+PASS  VIN decoded online by NHTSA
+PASS  Make filled in as Honda (got 'Honda')
+PASS  Year filled in as 2003 (got '2003')
+PASS  Dashboard shows 1 active car (got 1)
+PASS  Dashboard shows 1 missing title (got 1)
+PASS  Car with a missing title needs attention (got 1)
+== Add a customer
+PASS  Customer screen has the driver license scan button
+PASS  Dashboard shows 1 follow-up due (got 1)
+PASS  Today's follow-up is listed on the dashboard
+== Desk and save a deal
+PASS  Sale price comes from the car (got '4995')
+PASS  Desking shows a payment
+PASS  Payment schedule opens
+PASS  Dashboard shows 1 pending deal (got 1)
+== Move deal to in transit
+PASS  Deal moved to contracts in transit (pending 0, transit 1)
+== Typed deal prints
+Pack button: 'Print BHPH deal pack | '
+PASS  The typed deal's pack prints
+Read pack-bhph-deal-1001.pdf: 5193 words
+PASS  What was typed is in the printed pack: Maria
+PASS  What was typed is in the printed pack: Garcia
+PASS  What was typed is in the printed pack: 2105550142
+PASS  What was typed is in the printed pack: 1HGCM82633A004352
+PASS  What was typed is in the printed pack: 2003
+PASS  What was typed is in the printed pack: Honda
+PASS  What was typed is in the printed pack: Accord
+PASS  What was typed is in the printed pack: 168,000
+PASS  What was typed is in the printed pack: $4,995.00
+PASS  What was typed is in the printed pack: $1,000.00
+== Lists
+PASS  Inventory list shows the car
+PASS  Car on a deal shows as pending
+PASS  Follow-ups list shows Maria Garcia
+PASS  Customer file opens
+== Scanners
+PASS  Driver license scanner opens the live camera screen
+PASS  VIN scanner opens and reads barcodes or the printed VIN
+PASS  Type it goes back to the VIN box
+== Scanner reading
+  scanner test ran: readsCode39VinBarcode
+  scanner test ran: readsDriverLicenseBarcode
+  scanner test ran: readsPrintedVinWithNoBarcode
+  scanner test ran: readsSmallTiltedPrintedVin
+  scanner test ran: readsWindshieldDataMatrix
+PASS  Scanner reads a printed VIN, VIN barcodes and a license barcode on the phone
+== Settings
+PASS  Settings has the dealership details for documents
+PASS  Settings has backup
+PASS  Settings has backup
+PASS  The dashboard shows the dealership's name
+PASS  Once it has a name, the app stops asking
+== Sample lot
+Sample lot counts: {'Pending deals': 1, 'Contracts in transit': 1, 'Active cars': 5, 'Need attention': 2, 'Missing titles': 1, 'Follow-ups due': 2, 'Overdue': 1, 'Open leads': 2}
+PASS  Sample lot dashboard counts are right
+PASS  Need-attention list says why
+PASS  BHPH sample deal shows a bi-weekly payment
+== Documents
+PASS  Deal shows the attorney note
+PASS  Installment contract PDF opens in the viewer
+PASS  Buyers Guide PDF opens
+PASS  Bill of sale PDF opens
+PASS  Odometer statement PDF opens
+PASS  Title worksheet PDF opens
+BHPH pack pages: 21
+PASS  BHPH deal pack has its checklist and all its forms (21 pages)
+Inventory photo size: 944x499
+PASS  Inventory cards show a big car photo (499 px tall)
+PASS  Inventory cards show the full VIN and stock number
+PASS  Car screen has the photo strip
+PASS  Car has a warranty choice
+== Inventory sort and layouts
+PASS  Inventory has the round add-car button
+PASS  Inventory sorts by price
+PASS  Inventory switches to the list layout
+PASS  Inventory switches to the grid layout
+PASS  Inventory goes back to large photos
+== New buyer on a deal
+PASS  Deal shows the buyer and car pickers
+PASS  New buyer opens the customer form with license scan
+PASS  New buyer comes back onto the deal
+== Deal packs and Documents
+PASS  Documents screen shows the cash deal pack
+Blank cash pack pages: 13
+PASS  Blank cash pack prints (13 pages)
+PASS  Documents screen lists all four deal packs
+PASS  Documents screen links the official 130-U
+PASS  Blank We Owe form opens
+PASS  Deal shows the pack button and Other packs
+Cash pack pages: 19
+PASS  Cash deal pack fills from the deal (19 pages)
+== New forms
+PASS  Documents screen links the official VTR-61
+PASS  Documents screen links IRS Form 8300
+PASS  Blank form opens: Rebuilt or branded title disclosure
+PASS  Blank form opens: Rebuilt vehicle window notice
+PASS  Blank form opens: Dealer purchase order (buying a car)
+PASS  Blank form opens: Payment receipt
+PASS  Blank form opens: Trade-in payoff authorization
+PASS  Blank form opens: Credit application
+PASS  Blank form opens: Privacy notice
+PASS  Car keeps its title brand and seller
+PASS  Car screen has a menu
+PASS  Car menu prints the purchase order and offers the window notice
+PASS  Rebuilt window notice prints from the car
+PASS  Rebuilt disclosure fills from the deal
+BHPH pack with new forms: 22 pages
+PASS  BHPH pack has the new forms too (22 pages)
+== Website account
+PASS  Settings says the phone isn't connected
+PASS  Sign in without an email says what's missing
+PASS  A wrong email is explained
+PASS  Sign in without a password says what's missing
+PASS  Signing in with no internet says so
+== Deal details
+PASS  A co-buyer can be added to a deal
+PASS  Title and license shows the fee lines (got '78.25')
+PASS  The contract prints with the new details
+PASS  The co-buyer is still there
+PASS  The inventory tax is in the total
+PASS  Deal types include wholesale
+PASS  Stages include needs financing and dead deal
+== Credit application
+PASS  The credit application prints from the deal
+Read credit-app-deal-1001.pdf: 310 words
+PASS  What was typed is on the printed credit application: Sample Bakery
+PASS  What was typed is on the printed credit application: Head Baker
+PASS  What was typed is on the printed credit application: 4,321.00
+PASS  What was typed is on the printed credit application: Robin Friend
+== Leaving a form
+PASS  Leaving a customer with something typed asks first
+PASS  Keep editing keeps what was typed
+PASS  Leave goes back without saving
+PASS  An untouched form closes without asking
+== Dark mode
+PASS  No crashes
+All checks passed

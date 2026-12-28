@@ -1,0 +1,29 @@
+Inventory | 
+ | Add car
+Search stock #, VIN, make, model | Search
+In stock | 
+Available | 
+Need attention | 
+Missing titles | 
+1 car  ·  asking $4,995 | 
+Sort: Newest | Sort cars
+ | Large photos layout, selected
+ | List layout
+ | Grid layout
+ | No photo yet
+Pending | 
+2003 Honda Accord EX-V6 | 
+$4,995 | 
+168,000 mi   ·   Stock A1001   ·   0 days | 
+Title missing | 
+VIN 1HGCM82633A004352 | 
+ | Home tab
+Home | 
+ | Inventory tab
+Inventory | 
+ | Deals tab
+Deals | 
+ | Customers tab
+Customers | 
+ | Settings tab
+Settings | 

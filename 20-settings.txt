@@ -1,0 +1,30 @@
+Settings and backup | 
+Website account | 
+Not connected. Everything stays on this phone. Connect to share cars, customers, deals and photos with your dealership's website and your team. | 
+Connect to the website | 
+Dealership | 
+Add your dealership's name. It prints on every form; until then forms have a blank line there. | 
+Dealership name | 
+Dealership name | Dealership name
+Sales tax % | 
+6.25 | Sales tax %
+Doc fee | 
+150 | Doc fee
+Title and license | 
+0 | Title and license
+Usual APR % | 
+18 | Usual APR %
+A car needs attention after this many days in stock | 
+60 | A car needs attention after this many days in stock
+Decode VINs online with NHTSA's free service (sends only the VIN) | 
+Save settings | 
+ | Home tab
+Home | 
+ | Inventory tab
+Inventory | 
+ | Deals tab
+Deals | 
+ | Customers tab
+Customers | 
+ | Settings tab
+Settings | 

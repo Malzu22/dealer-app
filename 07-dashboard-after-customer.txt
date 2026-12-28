@@ -1,0 +1,34 @@
+What's your dealership called? | 
+The name, address and license number print on your forms. Until you add them, forms have a blank line there. | 
+Add your dealership | 
+Deals | Deals segment
+Inventory | Inventory segment
+Customers | Customers segment
+ | Follow-ups due 1
+Follow-ups due | 
+1 | 
+ | Overdue 0
+Overdue | 
+0 | 
+ | Open leads 1
+Open leads | 
+1 | 
+NEWEST ON THE LOT | 
+2003 Honda Accord | 
+$4,995 | 
+Call today | 
+MG | 
+Maria Garcia  ·  today | 
+Bring proof of income | 
+ | Call Maria Garcia
+No backup saved yet. Settings > Save backup. | 
+ | Home tab
+Home | 
+ | Inventory tab
+Inventory | 
+ | Deals tab
+Deals | 
+ | Customers tab
+Customers | 
+ | Settings tab
+Settings | 
