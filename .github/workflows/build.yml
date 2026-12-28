@@ -48,7 +48,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Reader for the printed pages
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr imagemagick
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
       - name: Run the app on an Android 14 emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:

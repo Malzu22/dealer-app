@@ -96,9 +96,11 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Reader for the printed pages
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr imagemagick
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
       - name: Run the app on an Android 14 emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env: # a commit message with [typed only] runs just the typed-in steps
+          UI_ONLY: ${{ contains(github.event.head_commit.message, '[typed only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Move deal to in transit,Typed deal prints,Sample lot,New buyer on a deal,Credit application' || '' }}
         with:
           api-level: 34
           target: google_apis

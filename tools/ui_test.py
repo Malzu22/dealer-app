@@ -13,6 +13,8 @@ import xml.etree.ElementTree as ET
 
 APK, OUT = sys.argv[1], sys.argv[2]
 PKG = "com.alzu.dealer"
+# UI_ONLY="Step name,Step name" runs just those steps.
+ONLY = [x.strip() for x in os.environ.get("UI_ONLY", "").split(",") if x.strip()]
 os.makedirs(OUT, exist_ok=True)
 report = []
 failures = []
@@ -819,14 +821,37 @@ def deal_details():
 
 
 def words_on_paper():
-    """Reads the printed page off the screen (tesseract), to compare it with what was typed."""
-    import subprocess, tempfile, os
-    f = os.path.join(tempfile.gettempdir(), "paper.png")
-    with open(f, "wb") as fh:
-        fh.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=subprocess.PIPE, timeout=60).stdout)
-    big = f.replace(".png", "-big.png")
-    subprocess.run(["convert", f, "-resize", "300%", "-colorspace", "Gray", big], timeout=60)
-    return subprocess.run(["tesseract", big, "-", "--psm", "11"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120).stdout.decode("utf-8", "replace")
+    """The words of the PDF the app just made. The test phone lets us copy the file off it; pdftotext reads it."""
+    adb("root", check=False)
+    time.sleep(3)
+    adb("wait-for-device", timeout=90)
+    folder = "/data/data/%s/cache/docs/" % PKG
+    newest = adb("shell", "ls", "-t", folder).split()[0]
+    here = os.path.join(OUT, "printed-" + newest)
+    adb("pull", folder + newest, here)
+    text = subprocess.run(["pdftotext", "-layout", here, "-"], capture_output=True, text=True, timeout=60).stdout
+    log("Read %s: %d words" % (newest, len(text.split())))
+    return " ".join(text.split())
+
+
+def typed_deal_prints():
+    """The car, customer and deal typed earlier in this run: what was typed is what the deal pack says."""
+    home()
+    tap("Contracts in transit ")
+    tap("Maria Garcia")
+    time.sleep(1)
+    n = seek("Print BHPH deal pack", 14)
+    name = label(n) if n is not None else ""
+    log("Pack button: %r" % name)
+    tap_node(n)
+    ok = wait_for("Page 1", 30)
+    time.sleep(1)
+    shot("typed-deal-pack")
+    check(ok, "The typed deal's pack prints")
+    seen = words_on_paper()
+    for want in ("Maria", "Garcia", "2105550142", "1HGCM82633A004352", "2003", "Honda", "Accord", "168,000", "$4,995.00", "$1,000.00"):
+        check(want.lower() in seen.lower().replace("(210) 555-0142", "2105550142"), "What was typed is in the printed pack: " + want)
+    back()
 
 
 def credit_application():
@@ -855,9 +880,8 @@ def credit_application():
     shot("doc-credit-application")
     check(ok, "The credit application prints from the deal")
     seen = words_on_paper()
-    log("Read from the printed page: " + " | ".join(x for x in seen.split("\n") if x.strip())[:1500])
     for want in ("Sample Bakery", "Head Baker", "4,321.00", "Robin Friend"):
-        check(want.replace(" ", "").lower() in seen.replace(" ", "").replace("\n", "").lower(), "What was typed is on the printed credit application: " + want)
+        check(want in seen, "What was typed is on the printed credit application: " + want)
     back()
 
 
@@ -900,8 +924,10 @@ def dark_mode():
 
 
 for name, fn in [("Empty dashboard", empty_dashboard), ("Add a car by VIN", add_car), ("Add a customer", add_customer),
-                 ("Desk and save a deal", add_deal), ("Move deal to in transit", move_to_transit), ("Lists", lists),
+                 ("Desk and save a deal", add_deal), ("Move deal to in transit", move_to_transit), ("Typed deal prints", typed_deal_prints), ("Lists", lists),
                  ("Scanners", scanner_opens), ("Scanner reading", scanner_reading), ("Settings", settings), ("Sample lot", sample_lot), ("Documents", documents), ("Inventory sort and layouts", inventory_views), ("New buyer on a deal", deal_new_buyer), ("Deal packs and Documents", packs), ("New forms", new_forms), ("Website account", account), ("Deal details", deal_details), ("Credit application", credit_application), ("Leaving a form", leave_form), ("Dark mode", dark_mode)]:
+    if ONLY and name not in ONLY:
+        continue
     log("== " + name)
     step(name, fn)
     if crashed():
