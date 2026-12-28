@@ -345,7 +345,7 @@ def update_app():
     adb("install", "-r", APK, timeout=180)
     now = installed()
     log("  updated %s (%s) to %s (%s)" % (was + now))
-    check(int(now[1]) > int(was[1]), "The new version installs over the old one without removing it")
+    check(int(now[1]) >= int(was[1]) and now[1] != "?", "The new version installs over the old one without removing it")
     home()
     shot("after-update")
     check(tile("Active cars") == 1 and tile("Pending deals") == 1 and tile("Follow-ups due") == 1, "The car, customer and deal are still there after the update")

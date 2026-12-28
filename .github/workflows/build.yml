@@ -19,7 +19,7 @@ jobs:
           gradle-version: "8.9"
       - name: Logic tests
         run: gradle :app:testReleaseUnitTest --no-daemon
-      - name: Build signed APK
+      - name: Build the app (signed in the next job)
         run: gradle :app:assembleRelease --no-daemon
       - name: Build the scanner tests
         run: gradle :app:assembleReleaseAndroidTest --no-daemon
@@ -29,19 +29,37 @@ jobs:
           cp app/build/outputs/apk/androidTest/release/app-release-androidTest.apk DealerDesk-test.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: DealerDesk-apk
+          name: DealerDesk-unsigned
           path: |
             DealerDesk.apk
             DealerDesk-test.apk
 
-  emulator-test:
+  # On its own, so that no build tool or library runs anywhere near the key. Without the key nothing gets published.
+  sign:
     needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: DealerDesk-unsigned }
+      - name: Sign with the private key
+        env: { DEALER_SIGNING_KEY: "${{ secrets.DEALER_SIGNING_KEY }}", REQUIRE_KEY: "1", FAKE_OUT: DealerDesk-oldkey.apk }
+        run: tools/sign.sh DealerDesk.apk DealerDesk-test.apk && sha256sum DealerDesk*.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: DealerDesk-apk, path: "DealerDesk*.apk" }
+
+  emulator-test:
+    needs: sign
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: DealerDesk-apk
+      - name: The version people have now, to update from
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release download latest -R "$GITHUB_REPOSITORY" -p DealerDesk.apk -O DealerDesk-old.apk || rm -f DealerDesk-old.apk
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -58,7 +76,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated
-          script: python3 tools/ui_test.py DealerDesk.apk test-results
+          script: OLD_APK=$(ls DealerDesk-old.apk 2>/dev/null) FAKE_APK=DealerDesk-oldkey.apk python3 tools/ui_test.py DealerDesk.apk test-results
       - name: Save test results to the test-results branch
         if: always()
         run: |
