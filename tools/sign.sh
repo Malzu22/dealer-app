@@ -44,5 +44,7 @@ fi
 for apk in "$@"; do
   "$signer" sign "${new[@]}" --lineage "$lineage" --rotation-min-sdk-version 28 --min-sdk-version 28 \
     --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true --v4-signing-enabled false "$apk"
-  echo "== $apk"; "$signer" verify --min-sdk-version 28 --verbose --print-certs "$apk" | grep -iE 'verif|certificate (DN|SHA-256)'
+  echo "== $apk"; "$signer" verify --min-sdk-version 28 --verbose --print-certs "$apk" > "$T/out"; grep -iE 'verif|certificate (DN|SHA-256)' "$T/out"
+  # app/signing.sha256 is the private key's fingerprint, so a wrong or cut-off secret can't slip through.
+  [ -z "${DEALER_SIGNING_KEY:-}" ] || grep -qi "$(cat app/signing.sha256)" "$T/out" || { echo "That isn't Dealer Desk's key."; exit 1; }
 done
