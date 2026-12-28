@@ -279,15 +279,13 @@ def add_customer():
     type_into("First name", "Maria")
     type_into("Last name", "Garcia")
     type_into("Phone", "2105550142")
-    for _ in range(5):
-        if find("Follow up on") is not None:
+    # The date field opens a calendar; OK picks today. Its label can show while the box is still below the screen.
+    n = None
+    for _ in range(8):
+        n = next((c for c in nodes() if c.get("class") == "android.widget.EditText" and c.get("content-desc") == "Follow up on"), None)
+        if n is not None:
             break
         scroll_down()
-    # The date field opens a calendar; OK picks today.
-    n = None
-    for c in nodes():
-        if c.get("class") == "android.widget.EditText" and c.get("content-desc") == "Follow up on":
-            n = c
     tap_node(n)
     tap("OK", exact=True)
     type_into("What to follow up about", "Bring proof of income")
