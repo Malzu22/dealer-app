@@ -138,7 +138,7 @@ export function bindCards(ctx, main) {
       const other = b.json.dealerId !== S.dealer.id;
       modal(`<h2>Restore from ${esc(new Date(b.json.saved).toLocaleString())}</h2>
         ${other ? `<p class="warn-text">This backup is from <b>${esc(b.json.dealerName)}</b>, not ${esc(S.dealer.name)}.</p>` : ''}
-        <label class="check"><input type="radio" name="rmode" value="missing" checked><div><b>Bring back what's missing</b><span>Adds ${some.count.added} and brings back ${some.count.restored} deleted. Keeps your current version of ${some.count.kept} that changed since.</span></div></label>
+        <label class="check"><input type="radio" name="rmode" value="missing" checked><div><b>Bring back what's missing</b><span>Adds ${some.count.added} and brings back ${some.count.restored} deleted.${some.count.filled ? ` Fills in missing details on ${some.count.filled}.` : ''} Keeps your current version of ${some.count.kept} that changed since.</span></div></label>
         <label class="check"><input type="radio" name="rmode" value="all"><div><b>Put everything back as it was in the backup</b><span>Adds ${all.count.added}, brings back ${all.count.restored} and replaces ${all.count.replaced} that changed since. Anything added after the backup stays.</span></div></label>
         <label class="check"><input type="checkbox" id="rset"><div><b>Dealership settings too</b><span>Name, address, fees, packs and other settings.</span></div></label>
         <p class="muted" id="rmsg" role="status"></p>

@@ -117,9 +117,13 @@ test('phone import: two cars without VINs stay two cars, and deals follow their 
 test('restore: both ways', () => {
   const b = { app: 'Dealer Desk', kind: 'website', records: { vehicles: { a: { price: 1 }, b: { price: 1 }, c: { price: 1 }, d: { price: 1 } } } };
   const now = { vehicles: [{ id: 'a', price: 1, rev: 9 }, { id: 'b', price: 2 }, { id: 'c', price: 1, deleted: 5 }, { id: 'z', price: 7 }] };
-  let r = R.planRestore(b, now, 'missing'); assert.deepEqual(r.count, { added: 1, restored: 1, replaced: 0, kept: 1, same: 1 }); assert.deepEqual(r.writes.map(w => w[1]).sort(), ['c', 'd']);
-  r = R.planRestore(b, now, 'all'); assert.deepEqual(r.count, { added: 1, restored: 1, replaced: 1, kept: 0, same: 1 }); assert.equal(r.writes.find(w => w[1] === 'b')[2].price, 1);
+  let r = R.planRestore(b, now, 'missing'); assert.deepEqual(r.count, { added: 1, restored: 1, filled: 0, replaced: 0, kept: 1, same: 1 }); assert.deepEqual(r.writes.map(w => w[1]).sort(), ['c', 'd']);
+  r = R.planRestore(b, now, 'all'); assert.deepEqual(r.count, { added: 1, restored: 1, filled: 0, replaced: 1, kept: 0, same: 1 }); assert.equal(r.writes.find(w => w[1] === 'b')[2].price, 1);
   assert.throws(() => R.planRestore({ app: 'Dealer Desk' }, now));
+  // An erased customer that a late save brought back with only a status gets the rest from the backup; a detail someone emptied stays empty.
+  const half = { app: 'Dealer Desk', kind: 'website', records: { customers: { h: { first: 'Ana', last: 'Lopez', phone: '210', email: '', status: 'lead' } } } };
+  r = R.planRestore(half, { customers: [{ id: 'h', status: 'sold' }] }); assert.deepEqual(r.writes, [['customers', 'h', { first: 'Ana', last: 'Lopez', phone: '210' }, true]]); assert.equal(r.count.filled, 1);
+  r = R.planRestore(half, { customers: [{ id: 'h', first: 'Ana', last: 'Lopez', phone: '', email: '', status: 'sold' }] }); assert.equal(r.writes.length, 0); assert.equal(r.count.kept, 1);
 });
 test('backup reminder', () => {
   const day = 864e5, n = Date.now();

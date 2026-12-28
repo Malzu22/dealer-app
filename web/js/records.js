@@ -183,10 +183,11 @@ export const BACKUP_COLS = ['vehicles', 'customers', 'deals', 'notes', 'payments
 const SETTINGS_SKIP = new Set(['id', 'ownerUid', 'created', 'slug', 'siteEnabled', 'lastBackup', 'rev']);
 export function settingsOf(dealer) { return Object.fromEntries(Object.entries(dealer || {}).filter(([k]) => !SETTINGS_SKIP.has(k))); }
 export function strip(rec) { const { rev, id, ...r } = rec; return r; }
-/** Each write is [collection, id, data, merge]. mode 'missing' only adds what's gone (and brings back deleted records); 'all' puts every record back as it was in the file. */
+/** Each write is [collection, id, data, merge]. mode 'missing' only adds what's gone: records, deleted records, and
+ *  details a record no longer has at all (a late save on an erased record can leave one with only a status). A detail someone emptied stays empty. 'all' puts every record back as it was in the file. */
 export function planRestore(backup, current, mode = 'missing') {
   if (!backup || backup.app !== 'Dealer Desk' || backup.kind !== 'website' || !backup.records) throw new Error('This isn\'t a Dealer Desk website backup.');
-  const writes = [], count = { added: 0, restored: 0, replaced: 0, kept: 0, same: 0 };
+  const writes = [], count = { added: 0, restored: 0, filled: 0, replaced: 0, kept: 0, same: 0 };
   for (const col of BACKUP_COLS) {
     const have = new Map((current[col] || []).map(r => [r.id, r]));
     for (const [id, data] of Object.entries(backup.records[col] || {})) {
@@ -195,9 +196,11 @@ export function planRestore(backup, current, mode = 'missing') {
       if (!now) { writes.push([col, id, body, false]); count.added++; continue; }
       const differs = [...new Set([...Object.keys(body), ...Object.keys(strip(now))])]
         .some(k => !['updated', 'updated_by', 'deleted', 'deleted_by'].includes(k) && norm(k, body[k]) !== norm(k, now[k]));
-      if (now.deleted && !data.deleted) { writes.push([col, id, mode === 'all' ? { ...body, deleted: 0 } : { deleted: 0 }, mode !== 'all']); count.restored++; }
+      const gone = Object.fromEntries(Object.entries(body).filter(([k, v]) => !['deleted', 'deleted_by'].includes(k) && now[k] === undefined && norm(k, v) !== norm(k, undefined)));
+      if (now.deleted && !data.deleted) { writes.push([col, id, mode === 'all' ? { ...body, deleted: 0 } : { ...gone, deleted: 0 }, mode !== 'all']); count.restored++; }
       else if (!differs) count.same++;
       else if (mode === 'all') { writes.push([col, id, { ...body, deleted: data.deleted || 0 }, false]); count.replaced++; }
+      else if (Object.keys(gone).length) { writes.push([col, id, gone, true]); count.filled++; }
       else count.kept++;
     }
   }
