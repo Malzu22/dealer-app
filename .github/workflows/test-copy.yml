@@ -10,7 +10,17 @@ concurrency:
   group: test-copy-${{ github.sha }}
   cancel-in-progress: true
 jobs:
+  # A commit message with [apk only] just hands over the phone app that run 52195792750 built and tested.
+  apk:
+    if: ${{ contains(github.event.head_commit.message, '[apk only]') }}
+    permissions: { actions: read }
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: DealerDesk-apk-test, run-id: "52195792750", github-token: "${{ github.token }}" }
+      - run: sha256sum DealerDesk.apk; echo "BEGIN-RESULTS"; tar -cz DealerDesk.apk | base64 -w 4000; echo "END-RESULTS"
   website:
+    if: ${{ !contains(github.event.head_commit.message, '[apk only]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -53,6 +63,7 @@ jobs:
         if: always()
         with: { name: website-results, path: "tools/webtest/shots", if-no-files-found: ignore }
   phone:
+    if: ${{ !contains(github.event.head_commit.message, '[apk only]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -82,7 +93,7 @@ jobs:
         with: { name: DealerDesk-apk-test, path: "DealerDesk*.apk" }
   emulator:
     needs: phone
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !contains(github.event.head_commit.message, '[apk only]') }}
     timeout-minutes: 80
     runs-on: ubuntu-latest
     steps:
