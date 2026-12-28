@@ -10,17 +10,9 @@ concurrency:
   group: test-copy-${{ github.sha }}
   cancel-in-progress: true
 jobs:
-  # A commit message with [apk only] just hands over the phone app that run 52195792750 built and tested.
-  apk:
-    if: ${{ contains(github.event.head_commit.message, '[apk only]') }}
-    permissions: { actions: read }
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { name: DealerDesk-apk-test, run-id: "52195792750", github-token: "${{ github.token }}" }
-      - run: sha256sum DealerDesk.apk; echo "BEGIN-RESULTS"; tar -cz DealerDesk.apk | base64 -w 4000; echo "END-RESULTS"
+  # A commit message with [phone only] leaves the website out.
   website:
-    if: ${{ !contains(github.event.head_commit.message, '[apk only]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[phone only]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -63,7 +55,6 @@ jobs:
         if: always()
         with: { name: website-results, path: "tools/webtest/shots", if-no-files-found: ignore }
   phone:
-    if: ${{ !contains(github.event.head_commit.message, '[apk only]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -90,10 +81,25 @@ jobs:
       - run: cp app/build/outputs/apk/release/app-release.apk DealerDesk.apk && cp app/build/outputs/apk/androidTest/release/app-release-androidTest.apk DealerDesk-test.apk
         if: always()
       - uses: actions/upload-artifact@v4
+        with: { name: DealerDesk-unsigned, path: "DealerDesk*.apk" }
+  # On its own, so that no build tool or library runs anywhere near the key.
+  sign:
+    needs: phone
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: DealerDesk-unsigned }
+      - name: Sign with the private key (a one-time key until the secret is set)
+        env: { DEALER_SIGNING_KEY: "${{ secrets.DEALER_SIGNING_KEY }}", FAKE_OUT: DealerDesk-oldkey.apk }
+        run: tools/sign.sh DealerDesk.apk DealerDesk-test.apk && sha256sum DealerDesk*.apk
+      - uses: actions/upload-artifact@v4
         with: { name: DealerDesk-apk-test, path: "DealerDesk*.apk" }
   emulator:
-    needs: phone
-    if: ${{ !cancelled() && !contains(github.event.head_commit.message, '[apk only]') }}
+    needs: sign
+    if: ${{ !cancelled() && needs.sign.result == 'success' }}
     timeout-minutes: 80
     runs-on: ubuntu-latest
     steps:
@@ -101,6 +107,9 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/download-artifact@v4
         with: { name: DealerDesk-apk-test }
+      - name: The version people have now, to update from
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release download latest -R "$GITHUB_REPOSITORY" -p DealerDesk.apk -O DealerDesk-old.apk && sha256sum DealerDesk-old.apk
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -111,7 +120,9 @@ jobs:
       - name: Run the app on an Android 14 emulator
         uses: reactivecircus/android-emulator-runner@v2
         env: # a commit message with [typed only] runs just the typed-in steps
-          UI_ONLY: ${{ contains(github.event.head_commit.message, '[typed only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Move deal to in transit,Typed deal prints,Sample lot,New buyer on a deal,Credit application' || '' }}
+          OLD_APK: DealerDesk-old.apk
+          FAKE_APK: DealerDesk-oldkey.apk
+          UI_ONLY: ${{ contains(github.event.head_commit.message, '[typed only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app,Move deal to in transit,Typed deal prints,Sample lot,New buyer on a deal,Credit application' || '' }}
         with:
           api-level: 34
           target: google_apis

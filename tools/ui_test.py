@@ -14,6 +14,9 @@ import xml.etree.ElementTree as ET
 APK, OUT = sys.argv[1], sys.argv[2]
 PKG = "com.alzu.dealer"
 # UI_ONLY="Step name,Step name" runs just those steps.
+# OLD_APK: start on the version people have now and update to <apk> part way, the way a phone would.
+# FAKE_APK: the same app signed with a key that must no longer be accepted.
+OLD_APK, FAKE_APK = os.environ.get("OLD_APK", ""), os.environ.get("FAKE_APK", "")
 ONLY = [x.strip() for x in os.environ.get("UI_ONLY", "").split(",") if x.strip()]
 os.makedirs(OUT, exist_ok=True)
 report = []
@@ -226,7 +229,7 @@ def tile(label_text):
 
 # ---------------------------------------------------------------- setup
 log("Device: " + adb("shell", "getprop", "ro.build.version.release").strip() + " / API " + adb("shell", "getprop", "ro.build.version.sdk").strip())
-adb("install", "-r", "-g", APK, timeout=180)
+adb("install", "-r", "-g", OLD_APK or APK, timeout=180)
 adb("shell", "pm", "clear", PKG, check=False)
 adb("logcat", "-c", check=False)
 adb("shell", "settings", "put", "global", "window_animation_scale", "0", check=False)
@@ -326,6 +329,32 @@ def add_deal():
     home()
     shot("dashboard-after-deal")
     check(tile("Pending deals") == 1, "Dashboard shows 1 pending deal (got %r)" % tile("Pending deals"))
+
+
+def installed():
+    d = adb("shell", "dumpsys", "package", PKG)
+    return tuple((re.search(k + r"=(\S+)", d) or [0, "?"])[1] for k in ("versionName", "versionCode"))
+
+
+def update_app():
+    """What people typed in the version they have now must still be there after the update."""
+    if not OLD_APK:
+        log("  (no older version given, so no update to try)")
+        return
+    was = installed()
+    adb("install", "-r", APK, timeout=180)
+    now = installed()
+    log("  updated %s (%s) to %s (%s)" % (was + now))
+    check(int(now[1]) > int(was[1]), "The new version installs over the old one without removing it")
+    home()
+    shot("after-update")
+    check(tile("Active cars") == 1 and tile("Pending deals") == 1 and tile("Follow-ups due") == 1, "The car, customer and deal are still there after the update")
+    if FAKE_APK:
+        r = subprocess.run(["adb", "install", "-r", "-d", FAKE_APK], capture_output=True, text=True, timeout=180)
+        out = (r.stdout + r.stderr).strip()
+        log("  old key: " + out.splitlines()[-1][:200])
+        check(r.returncode != 0 and "UPDATE_INCOMPATIBLE" in out, "An update signed with the old public key is refused")
+        check(installed() == now, "The refused update changed nothing")
 
 
 def move_to_transit():
@@ -922,7 +951,7 @@ def dark_mode():
 
 
 for name, fn in [("Empty dashboard", empty_dashboard), ("Add a car by VIN", add_car), ("Add a customer", add_customer),
-                 ("Desk and save a deal", add_deal), ("Move deal to in transit", move_to_transit), ("Typed deal prints", typed_deal_prints), ("Lists", lists),
+                 ("Desk and save a deal", add_deal), ("Update the app", update_app), ("Move deal to in transit", move_to_transit), ("Typed deal prints", typed_deal_prints), ("Lists", lists),
                  ("Scanners", scanner_opens), ("Scanner reading", scanner_reading), ("Settings", settings), ("Sample lot", sample_lot), ("Documents", documents), ("Inventory sort and layouts", inventory_views), ("New buyer on a deal", deal_new_buyer), ("Deal packs and Documents", packs), ("New forms", new_forms), ("Website account", account), ("Deal details", deal_details), ("Credit application", credit_application), ("Leaving a form", leave_form), ("Dark mode", dark_mode)]:
     if ONLY and name not in ONLY:
         continue
