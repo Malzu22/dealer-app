@@ -1431,9 +1431,9 @@ final class Docs {
         p.boxes(new String[]{"EMPLOYER", "GROSS INCOME"}, x.co == null ? new String[]{"", ""} : new String[]{OfficialForms.join(", ", x.co.get("employer"), x.co.get("job_title")),
                         (x.cash(x.co, "income") + " " + Ui.label(Ui.PAY_PERIOD, Ui.PAY_PRINT, x.co.get("pay_period")).toLowerCase(Locale.US)).trim()}, new float[]{0.7f, 0.3f});
         p.gap(2);
-        p.flow(P.L, P.CW, 8.5f, "I certify that the information in this application is true and complete. I authorize " + x.dealer() + " to check my credit, employment and references, and to share this application with companies that may finance or buy my contract. If my application is denied, I may ask for the reasons.");
+        p.flow(P.L, P.CW, 8, "I certify that the information in this application is true and complete. I authorize " + x.dealer() + " to check my credit, employment and references, and to share this application with companies that may finance or buy my contract. If my application is denied, I may ask for the reasons.");
         p.gap(1);
-        p.box(8, "**Equal Credit Opportunity Act notice:** " + Legal.ECOA);
+        p.box(7.5f, "**Equal Credit Opportunity Act notice:** " + Legal.ECOA);
         p.signatures("Applicant", "Date", "Co-applicant", "Date");
     }
 
@@ -1762,7 +1762,8 @@ final class Docs {
         }
 
         Paint font(float size, boolean bold) {
-            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            // Letter widths in fractions of a point, as paper has them, not rounded to the screen's.
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.LINEAR_TEXT_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
             p.setTypeface(bold ? boldFace : regular);
             p.setTextSize(size);
             p.setColor(0xFF000000);
@@ -1877,12 +1878,20 @@ final class Docs {
             flow(L + 18, CW - 18, size, s);
         }
 
+        /** Narrows the letters when the words are wider than their place. */
+        private static void squeeze(Paint t, String s, float room) {
+            t.setTextScaleX(1);
+            float w = t.measureText(s);
+            if (w > room) t.setTextScaleX(room / w);
+        }
+
         void bar(String s) {
             need(26);
             fill.setColor(0xFF1A1A1A);
             cv.drawRect(L, y, R, y + 17, fill);
             Paint t = font(9.5f, true);
             t.setColor(0xFFFFFFFF);
+            squeeze(t, s, CW - 12);
             cv.drawText(s, L + 6, y + 12.5f, t);
             y += 21;
         }
@@ -1936,6 +1945,7 @@ final class Docs {
             for (int i = 0; i < labels.length; i++) {
                 float w = fractions[i] * CW;
                 cv.drawRect(x, y, x + w, y + h, stroke);
+                squeeze(lab, labels[i], w - 5);
                 cv.drawText(labels[i], x + 3, y + 8, lab);
                 for (int k = 0; k < text.get(i).size(); k++) cv.drawText(text.get(i).get(k), x + 4, y + base + 11.5f * k, val);
                 x += w;
