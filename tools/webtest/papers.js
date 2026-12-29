@@ -58,7 +58,9 @@ put('expenses', 'e1', { date: '2026-12-01', category: 'rent', amount: 2500, vend
   for (const [no, name] of [['901', 'cash'], ['902', 'cash-trade'], ['903', 'finance-trade-cobuyer'], ['904', 'inhouse-trade'], ['905', 'wholesale'], ['906', 'rebuilt-out-of-state'], ['907', 'cash-repossessed-car'], ['909', 'cash-rebuilt'], ['911', 'cash-clean'], ['910', 'cash-rebuilt-long-names']]) {
     await go('deals'); await page.click(`tr:has(td.dno:text-is("#${no}"))`); await page.waitForTimeout(250);
     if (no === '904') { await page.screenshot({ path: path.join(SHOTS, '20-deal.png') }); await page.click('#money'); await page.waitForTimeout(300); await page.screenshot({ path: path.join(SHOTS, '21-money.png') }); await page.locator('.modal-back').last().locator('[data-close]').click(); }
+    if (no === '911') await page.screenshot({ path: path.join(SHOTS, '23-cash-deal.png') });
     await page.click('#forms'); await page.waitForTimeout(250);
+    if (no === '911') await page.screenshot({ path: path.join(SHOTS, '24-cash-print.png') });
     if (no === '904') { await page.click('[data-t=check]'); await page.waitForTimeout(200); await page.screenshot({ path: path.join(SHOTS, '22-check.png') }); await page.click('[data-t=packs]'); }
     await page.click('#go'); await pdf('papers-' + name); await page.locator('.modal-back [data-close]').last().click().catch(() => {}); await page.waitForTimeout(150);
   }

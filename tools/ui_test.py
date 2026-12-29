@@ -701,6 +701,14 @@ def packs():
     shot("documents-official")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     time.sleep(1)
+    # A new deal the way a first-time user meets it, top to bottom
+    home()
+    tap("New deal")
+    time.sleep(1)
+    for i in range(6):
+        shot("new-deal-%d" % (i + 1))
+        scroll_down()
+    back()
     # Cash pack filled from a deal
     home()
     tap("Pending deals ")
