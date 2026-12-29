@@ -878,7 +878,7 @@ const CSS = `
 .pf-view{position:fixed;inset:0;z-index:1000;background:#e5e7eb;overflow:auto;color:#000}
 .pf-bar-top{position:sticky;top:0;display:flex;gap:8px;align-items:center;padding:10px 16px;background:#1B1E23;color:#fff;z-index:2}
 .pf-bar-top b{flex:1;font-size:15px}
-.pf-bar-top button{font:600 14px Archivo,system-ui;padding:8px 14px;border-radius:8px;border:0;cursor:pointer}
+.pf-bar-top button{font:600 14px Archivo,system-ui;color:#1B1E23;background:#fff;padding:8px 14px;border-radius:8px;border:0;cursor:pointer}
 .pf-bar-top .go{background:#FFC627;color:#1B1E23}
 .pf-pages{padding:16px 0 40px}
 .pf-form{background:#fff;width:8.5in;min-height:11in;margin:0 auto 16px;padding:.45in .5in;box-sizing:border-box;font:9.5pt/1.32 'Dealer Form',Arial,Helvetica,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.15);position:relative}
