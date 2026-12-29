@@ -44,6 +44,8 @@ export const FORMS = {
   odometer: ['Odometer disclosure', 'Federal mileage statement'],
   odometer_trade: ['Trade-in odometer disclosure', 'Mileage statement for the car traded in'],
   credit_app: ['Credit application', 'Job, income and references for in-house financing'],
+  credit_denial: ['Credit denial notice', 'Tells an applicant why in-house credit was turned down (federal sample form C-1)'],
+  cosigner_notice: ['Notice to cosigner', 'What a cosigner takes on; give it before they sign (16 CFR 444.3)'],
   contract: ['Retail installment contract', 'In-house financing with the Truth in Lending box'],
   schedule: ['Payment schedule', 'Every payment with its due date'],
   privacy: ['Privacy notice', 'How you use the buyer\'s information (in-house financing)'],
@@ -74,14 +76,14 @@ export const OFFICIAL = await fetch(new URL('../forms/official.json', import.met
 const isOfficial = k => k in OFFICIAL;
 
 // The forms library, by category, in the order they show.
-export const CATS = ['Title and registration', 'Buyers Guide', 'Sale', 'Disclosures', 'Trade-in', 'Financing', 'For the car', 'Internal', 'Plates and permits', 'Taxes and IRS', 'Salvage and export', 'Harris County', 'Boats'];
+export const CATS = ['Title and registration', 'Buyers Guide', 'Sale', 'Disclosures', 'Trade-in', 'Financing', 'For the car', 'Internal', 'Plates and permits', 'Taxes and IRS', 'Salvage and export', 'County tax offices', 'Boats'];
 const CAT_OF = {
   tx_130u: 0, tx_poa: 0, tx_poa_co: 0, tx_vtn: 0, tx_repo: 0, tx_rebuilt: 0, title_worksheet: 7,
   buyers_guide: 1, buyers_guide_dd: 1,
   bill_of_sale: 2, receipt: 2, we_owe: 2, as_is: 2, insurance: 2,
   odometer: 3, airbag: 3, contact_consent: 3, optional_products: 3, brand_ack: 3,
   trade_equity: 4, odometer_trade: 4, trade_payoff: 4, tx_poa_trade: 4, tx_vtn_trade: 4,
-  credit_app: 5, contract: 5, schedule: 5, privacy: 5,
+  credit_app: 5, credit_denial: 5, cosigner_notice: 5, contract: 5, schedule: 5, privacy: 5,
   window_sticker: 6, hang_tag: 6, purchase_order: 6, brand_sign: 6, recap: 7,
 };
 // Official forms not placed above go by their own category, in the order of tools/forms/official.json.
@@ -90,7 +92,7 @@ export const catOf = k => CATS[CAT_OF[k]] || OFFICIAL[k]?.cat || 'Other';
 export const formName = k => OFFICIAL[k]?.short || FORMS[k]?.[0] || LINKS[k]?.[0] || 'Form';
 export const formNote = k => OFFICIAL[k] ? 'Official form, filled in' : FORMS[k]?.[1] || '';
 /** Forms that need a co-buyer, a trade-in or a saved deal print only when the deal has one. */
-const NEEDS = { odometer: 'miles', odometer_trade: 'tradeMiles', trade_equity: 'tradeFin', tx_poa_co: 'cobuyer', tx_survivor: 'cobuyer', tx_salvage_ack: 'salvage', tx_14312: 'out_of_state', tx_14313: 'wholesale', tx_poa_trade: 'tradeOld', tx_repo: 'repo', tx_130u: 'texas', brand_sign: 'rebuilt', optional_products: 'any', tx_vtn_trade: 'trade', trade_payoff: 'payoff',
+const NEEDS = { odometer: 'miles', odometer_trade: 'tradeMiles', trade_equity: 'tradeFin', tx_poa_co: 'cobuyer', tx_survivor: 'cobuyer', cosigner_notice: 'cobuyer', tx_salvage_ack: 'salvage', tx_14312: 'out_of_state', tx_14313: 'wholesale', tx_poa_trade: 'tradeOld', tx_repo: 'repo', tx_130u: 'texas', brand_sign: 'rebuilt', optional_products: 'any', tx_vtn_trade: 'trade', trade_payoff: 'payoff',
   contract: 'bhph', schedule: 'bhph', brand_ack: 'brand', tx_rebuilt: 'brand' };
 export const tradeName = d => [+d.trade_year || '', d.trade_make, d.trade_model].filter(Boolean).join(' ') || d.trade_desc || 'Trade-in';
 export const hasTrade = d => !!d && ((!empty(d.trade_desc) && String(d.trade_desc) !== '0') || !empty(d.trade_vin) || +d.trade_allowance > 0 || +d.trade_year > 0 || !empty(d.trade_make));
@@ -239,6 +241,13 @@ const footFor = (x, what) => [D.name(x), D.dealNo(x) ? 'Deal #' + D.dealNo(x) : 
 // Notices whose words are set by law. Don't reword them. Sources: Finance Code 348.006, 348.102(d), 348.112, 348.205;
 // 16 CFR 433.2 and 455.3; 7 TAC 86.101; 43 TAC 215.160 (read December 27, 2026).
 export const LEGAL = {
+  // 16 CFR 444.3(c): the whole notice, on a page of its own with nothing else on it.
+  cosigner: "You are being asked to guarantee this debt. Think carefully before you do. If the borrower doesn't pay the debt, you will have to. Be sure you can afford to pay if you have to, and that you want to accept this responsibility.\n\nYou may have to pay up to the full amount of the debt if the borrower does not pay. You may also have to pay late fees or collection costs, which increase this amount.\n\nThe creditor can collect this debt from you without first trying to collect from the borrower. The creditor can use the same collection methods against you that can be used against the borrower, such as suing you, garnishing your wages, etc. If this debt is ever in default, that fact may become a part of your credit record.\n\nThis notice is not the contract that makes you liable for the debt.",
+  // 12 CFR 1002.9(b)(1), and the credit report wording of sample form C-1 (appendix C to part 1002).
+  ecoa: "The federal Equal Credit Opportunity Act prohibits creditors from discriminating against credit applicants on the basis of race, color, religion, national origin, sex, marital status, age (provided the applicant has the capacity to enter into a binding contract); because all or part of the applicant's income derives from any public assistance program; or because the applicant has in good faith exercised any right under the Consumer Credit Protection Act. The federal agency that administers compliance with this law concerning this creditor is the Federal Trade Commission, Consumer Response Center, 600 Pennsylvania Avenue NW, Washington, DC 20580.",
+  denialReport: "Our credit decision was based in whole or in part on information obtained in a report from the consumer reporting agency listed below. You have a right under the Fair Credit Reporting Act to know the information contained in your credit file at the consumer reporting agency. The reporting agency played no part in our decision and is unable to supply specific reasons why we have denied credit to you. You also have a right to a free copy of your report from the reporting agency, if you request it no later than 60 days after you receive this notice. In addition, if you find that any information contained in the report you receive is inaccurate or incomplete, you have the right to dispute the matter with the reporting agency.",
+  denialScore: "We also obtained your credit score from the consumer reporting agency and used it in making our credit decision. Your credit score is a number that reflects the information in your consumer report. Your credit score can change, depending on how the information in your consumer report changes.",
+  denialOutside: "Our credit decision was based in whole or in part on information obtained from an affiliate or from an outside source other than a consumer reporting agency. Under the Fair Credit Reporting Act, you have the right to make a written request, no later than 60 days after you receive this notice, for disclosure of the nature of this information.",
   docFee: 'A DOCUMENTARY FEE IS NOT AN OFFICIAL FEE. A DOCUMENTARY FEE IS NOT REQUIRED BY LAW, BUT MAY BE CHARGED TO BUYERS FOR HANDLING DOCUMENTS RELATING TO THE SALE. A DOCUMENTARY FEE MAY NOT EXCEED A REASONABLE AMOUNT AGREED TO BY THE PARTIES. THIS NOTICE IS REQUIRED BY LAW.',
   buyersGuide: 'The information you see on the window form for this vehicle is part of this contract. Information on the window form overrides any contrary provisions in the contract of sale.',
   holder: 'ANY HOLDER OF THIS CONSUMER CREDIT CONTRACT IS SUBJECT TO ALL CLAIMS AND DEFENSES WHICH THE DEBTOR COULD ASSERT AGAINST THE SELLER OF GOODS OR SERVICES OBTAINED PURSUANT HERETO OR WITH THE PROCEEDS HEREOF. RECOVERY HEREUNDER BY THE DEBTOR SHALL NOT EXCEED AMOUNTS PAID BY THE DEBTOR HEREUNDER.',
@@ -663,9 +672,32 @@ F.credit_app = x => {
     ${[1, 2, 3, 4].map(i => boxes(i > 1 ? ['', '', ''] : ['NAME', 'PHONE', 'RELATIONSHIP / CITY'], [[i + '.', c[`ref${i}_name`]].filter(Boolean).join(' '), c[`ref${i}_phone`], c[`ref${i}_rel`]], rw)).join('')}
     ${bar('CO-APPLICANT (IF ANY)')}${boxes(['FULL NAME', 'DATE OF BIRTH', 'PHONE'], x.co ? [D.cobuyer(x), nice(x.co.dob), x.co.phone] : ['', '', ''], [50, 20, 30])}${boxes(['EMPLOYER', 'GROSS INCOME'], [[co.employer, co.job_title].filter(Boolean).join(', '), [cash(co.income), per(co).toLowerCase()].filter(Boolean).join(' ')], [70, 30])}
     ${p(`I certify that the information in this application is true and complete. I authorize ${D.name(x)} to check my credit, employment and references, and to share this application with companies that may finance or buy my contract. If my application is denied, I may ask for the reasons.`, 8.5)}
-    ${notice("**Equal Credit Opportunity Act notice:** The federal Equal Credit Opportunity Act prohibits creditors from discriminating against credit applicants on the basis of race, color, religion, national origin, sex, marital status, age (provided the applicant has the capacity to enter into a binding contract); because all or part of the applicant's income derives from any public assistance program; or because the applicant has in good faith exercised any right under the Consumer Credit Protection Act. The federal agency that administers compliance with this law concerning this creditor is the Federal Trade Commission, Consumer Response Center, 600 Pennsylvania Avenue NW, Washington, DC 20580.")}
+    ${notice('**Equal Credit Opportunity Act notice:** ' + LEGAL.ecoa)}
     ${sigs('Applicant', 'Date', 'Co-applicant', 'Date')}`, footFor(x, 'Credit application'));
 };
+
+export const DENIAL_REASONS = ["Credit application incomplete", "Insufficient number of credit references provided", "Unacceptable type of credit references provided", "Unable to verify credit references", "Temporary or irregular employment", "Unable to verify employment", "Length of employment", "Income insufficient for amount of credit requested", "Excessive obligations in relation to income", "Unable to verify income", "Length of residence", "Temporary residence", "Unable to verify residence", "No credit file", "Limited credit experience", "Poor credit performance with us", "Delinquent past or present credit obligations with others", "Collection action or judgment", "Garnishment or attachment", "Foreclosure or repossession", "Bankruptcy", "Number of recent inquiries on credit bureau report", "Value or type of collateral not sufficient", "Other, specify: ______________________"];
+F.credit_denial = x => {
+  const col = l => `<div>${l.map(r => check(false, r, 8.5)).join('')}</div>`;
+  return form(`${header(x, 'NOTICE OF CREDIT DENIAL')}
+    ${p('**Statement of Credit Denial, Termination or Change**', 10)}
+    ${boxes(['DATE OF THIS NOTICE', "APPLICANT'S NAME", "APPLICANT'S ADDRESS"], ['', D.buyer(x), D.buyerAddress(x)], [18, 34, 48])}
+    ${boxes(['DESCRIPTION OF ACCOUNT, TRANSACTION, OR REQUESTED CREDIT', 'DESCRIPTION OF ACTION TAKEN'], [D.car(x) ? 'Financing to buy a ' + D.car(x) : '', ''], [60, 40])}
+    ${bar('PART I: PRINCIPAL REASON(S) FOR CREDIT DENIAL, TERMINATION, OR OTHER ACTION TAKEN CONCERNING CREDIT')}
+    ${p('This section must be completed in all instances.', 8.5)}
+    <div class="pf-cols">${col(DENIAL_REASONS.slice(0, 12))}${col(DENIAL_REASONS.slice(12))}</div>
+    ${bar('PART II: DISCLOSURE OF USE OF INFORMATION OBTAINED FROM AN OUTSIDE SOURCE')}
+    ${p('This section should be completed if the credit decision was based in whole or in part on information that has been obtained from an outside source.', 8.5)}
+    ${check(false, LEGAL.denialReport, 8.5)}
+    ${boxes(['REPORTING AGENCY NAME', 'ADDRESS', 'TOLL-FREE TELEPHONE NUMBER'], ['', '', ''], [30, 45, 25])}
+    ${check(false, LEGAL.denialScore, 8.5)}
+    ${boxes(['YOUR CREDIT SCORE', 'DATE', 'SCORES RANGE FROM A LOW OF / TO A HIGH OF', 'KEY FACTORS THAT ADVERSELY AFFECTED YOUR SCORE'], ['', '', '', ''], [15, 13, 32, 40])}
+    ${check(false, LEGAL.denialOutside, 8.5)}
+    ${boxes(["IF YOU HAVE ANY QUESTIONS REGARDING THIS NOTICE, CONTACT", 'ADDRESS', 'TELEPHONE NUMBER'], [x.p.name || '', D.address(x), x.p.phone], [35, 43, 22])}
+    ${notice('**Notice:** ' + LEGAL.ecoa)}`, footFor(x, 'Credit denial notice'), 'pf-tight');
+};
+// Nothing else may be on this page: no dealership name, no deal number, no signature lines.
+F.cosigner_notice = () => form(`<div class="pf-big">NOTICE TO COSIGNER</div>${LEGAL.cosigner.split('\n\n').map(t => p(t, 12)).join(gap(8))}`);
 
 function cover(x, title, items) {
   return form(`${header(x, title.toUpperCase())}

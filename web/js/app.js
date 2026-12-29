@@ -690,7 +690,7 @@ function carForms(car) {
   });
 }
 const NEED_NOTE = { tx_poa_co: 'Add a co-buyer to the deal', tx_poa_trade: 'Add a trade-in', tx_vtn_trade: 'Add a trade-in', odometer_trade: 'Add a trade-in',
-  trade_payoff: 'Add a trade payoff', brand_ack: 'Car has no title brand', tx_rebuilt: 'Car has no title brand', tx_survivor: 'Add a co-buyer to the deal', tx_salvage_ack: 'For a car with a salvage title',
+  trade_payoff: 'Add a trade payoff', brand_ack: 'Car has no title brand', tx_rebuilt: 'Car has no title brand', tx_survivor: 'Add a co-buyer to the deal', cosigner_notice: 'Add the cosigner to the deal as co-buyer', tx_salvage_ack: 'For a car with a salvage title',
   tx_14312: 'For a buyer taking the car out of Texas', tx_14313: 'For a sale to another dealer', trade_equity: 'For a financed deal with a trade-in' };
 // Print screen for a deal, like DealerCenter's: print packs, or pick forms from the library.
 function printDialog(deal) {

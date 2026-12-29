@@ -193,7 +193,8 @@ public class WebRulesTest {
                 + "repo:L.SOURCE.repo,deal:L.DEAL_FIELDS,customer:L.CUSTOMER_FIELDS}))", "0"));
         JSONObject l = w.getJSONObject("legal");
         String[][] same = {{"docFee", Docs.Legal.DOC_FEE}, {"buyersGuide", Docs.Legal.BUYERS_GUIDE}, {"holder", Docs.Legal.HOLDER}, {"toBuyer", Docs.Legal.TO_BUYER},
-                {"noLiability", Docs.Legal.NO_LIABILITY}, {"copy", Docs.Legal.COPY}, {"occc", Docs.Legal.OCCC}, {"equity", Docs.Legal.EQUITY}};
+                {"noLiability", Docs.Legal.NO_LIABILITY}, {"copy", Docs.Legal.COPY}, {"occc", Docs.Legal.OCCC}, {"equity", Docs.Legal.EQUITY}, {"cosigner", Docs.Legal.COSIGNER}, {"ecoa", Docs.Legal.ECOA},
+                {"denialReport", Docs.Legal.DENIAL_REPORT}, {"denialScore", Docs.Legal.DENIAL_SCORE}, {"denialOutside", Docs.Legal.DENIAL_OUTSIDE}};
         assertEquals("a notice the phone doesn't know", same.length, l.length());
         for (String[] s : same) assertEquals(l.getString(s[0]), s[1]);
         assertEquals(w.getJSONArray("tax").toString(), pairs(Ui.TAX_STATUS, Ui.TAX_STATUS_L, 0));
@@ -261,7 +262,7 @@ public class WebRulesTest {
         in.put(new JSONObject().put("d", trade(sale("finance")).put("trade_allowance", 3000).put("trade_payoff", 1000).put("lender", "Example Credit Union").put("vit_type", "FL")));
         in.put(new JSONObject().put("d", sale("cash").put("tax_status", "out_of_state").put("title_fee", 0).put("reg_fee", 0).put("insp_fee", 0).put("emissions_fee", 0)).put("brand", "rebuilt"));
         in.put(new JSONObject().put("d", sale("wholesale").put("tax_status", "resale").put("doc_fee", 0)));
-        String[] forms = {Docs.BILL_OF_SALE, Docs.CONTRACT, Docs.ODOMETER, Docs.ODOMETER_TRADE, Docs.BRAND_ACK, Docs.RECEIPT, Docs.PAYOFF};
+        String[] forms = {Docs.BILL_OF_SALE, Docs.CONTRACT, Docs.ODOMETER, Docs.ODOMETER_TRADE, Docs.BRAND_ACK, Docs.RECEIPT, Docs.PAYOFF, Docs.CREDIT_DENIAL, Docs.COSIGNER_NOTICE};
         JSONObject ana = new JSONObject().put("first", "Casey").put("last", "Sample").put("phone", "(210) 555-0101").put("email", "casey@example.test").put("street", "200 Test St").put("city", "San Antonio").put("state", "TX").put("zip", "78298").put("dl_number", "00000000").put("dl_state", "TX");
         JSONObject ben = new JSONObject().put("first", "Riley").put("last", "Cosample").put("street", "201 Test St").put("city", "San Antonio").put("state", "TX").put("zip", "78298");
         JSONObject car = new JSONObject().put("stock", "T4").put("vin", "1FTFW1ET9DFC10312").put("year", 2016).put("make", "Honda").put("model", "Civic").put("trim", "LX").put("body", "Sedan").put("color", "Blue").put("miles", 61234);
@@ -329,7 +330,7 @@ public class WebRulesTest {
                 if (Docs.isOfficial(k) || Docs.BUYERS_GUIDE.equals(k)) continue;
                 String s = printed(x, k);
                 assertFalse(k, s.contains("Adam") || s.contains("null") || s.contains("San Antonio"));
-                if (!k.startsWith("odometer") && !Docs.BRAND_SIGN.equals(k) && !Docs.TRADE_EQUITY.equals(k)) assertTrue(k + ": " + s, s.contains("______________________________"));
+                if (!k.startsWith("odometer") && !Docs.BRAND_SIGN.equals(k) && !Docs.COSIGNER_NOTICE.equals(k)) assertTrue(k + ": " + s, s.contains("______________________________"));
             }
         }
         assertEquals("", new Docs.Data(null, null, null, new Prefs(c)).dealerAddress());

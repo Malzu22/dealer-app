@@ -42,6 +42,8 @@ final class Docs {
     static final String PRIVACY = "privacy";
     static final String CREDIT_APP = "credit_app";
     static final String TRADE_EQUITY = "trade_equity";
+    static final String CREDIT_DENIAL = "credit_denial";
+    static final String COSIGNER_NOTICE = "cosigner_notice";
 
     // Deal packs, modeled on the dealership's DealerCenter print packs.
     static final String PACK_CASH = "pack_cash";
@@ -73,7 +75,7 @@ final class Docs {
 
     /** An official form this app has no drawing of its own for. */
     static boolean isOfficial(String key) {
-        return key.startsWith("tx_") || key.startsWith("irs_") || key.startsWith("ssa_") || key.startsWith("hc_") || key.startsWith("pwd_") || BUYERS_GUIDE_ES.equals(key);
+        return key.startsWith("tx_") || key.startsWith("irs_") || key.startsWith("ssa_") || key.startsWith("hc_") || key.startsWith("hd_") || key.startsWith("occc_") || key.startsWith("pwd_") || BUYERS_GUIDE_ES.equals(key);
     }
 
     /** The pack that fits the deal type. */
@@ -131,7 +133,7 @@ final class Docs {
 
     /** The dealership's own forms, for the blank forms list. The official ones are in OfficialForms.keys(). */
     static final String[] BLANK_FORMS = {BILL_OF_SALE, ODOMETER, ODOMETER_TRADE, AS_IS, INSURANCE, AIRBAG, CONTACT, PRODUCTS, WE_OWE,
-            PURCHASE_ORDER, BRAND_ACK, BRAND_SIGN, RECEIPT, PAYOFF, CREDIT_APP, PRIVACY};
+            PURCHASE_ORDER, BRAND_ACK, BRAND_SIGN, RECEIPT, PAYOFF, CREDIT_APP, CREDIT_DENIAL, COSIGNER_NOTICE, PRIVACY};
 
     static String docName(String key) {
         switch (key) {
@@ -156,6 +158,8 @@ final class Docs {
             case PAYOFF: return "Trade-in payoff authorization";
             case PRIVACY: return "Privacy notice";
             case CREDIT_APP: return "Credit application";
+            case CREDIT_DENIAL: return "Credit denial notice";
+            case COSIGNER_NOTICE: return "Notice to cosigner";
             case TX_130U: return "Application for Texas Title (Form 130-U)";
             case TX_POA: return "Limited power of attorney (Form VTR-271)";
             case TX_POA_CO: return "Limited power of attorney, co-buyer (Form VTR-271)";
@@ -187,6 +191,8 @@ final class Docs {
             case PAYOFF: return "Buyer lets you pay off the loan on the trade";
             case PRIVACY: return "How you use the buyer's information (in-house financing)";
             case CREDIT_APP: return "Buyer's job, income and references for in-house financing";
+            case CREDIT_DENIAL: return "Tells an applicant why in-house credit was turned down";
+            case COSIGNER_NOTICE: return "What a cosigner takes on; give it before they sign";
             case TRADE_EQUITY: return "What the trade is worth against what is owed on it, before a financed contract";
             default: return isOfficial(key) ? "Official form, filled in from the deal" : "";
         }
@@ -221,8 +227,10 @@ final class Docs {
         }
         if ("bhph".equals(d.type)) {
             l.add(new String[]{CREDIT_APP, docName(CREDIT_APP), docDesc(CREDIT_APP)});
+            l.add(new String[]{CREDIT_DENIAL, docName(CREDIT_DENIAL), docDesc(CREDIT_DENIAL)});
             l.add(new String[]{PRIVACY, docName(PRIVACY), docDesc(PRIVACY)});
         }
+        if (d.financed()) l.add(new String[]{COSIGNER_NOTICE, docName(COSIGNER_NOTICE), docDesc(COSIGNER_NOTICE)});
         l.add(new String[]{BRAND_ACK, docName(BRAND_ACK), "Required for a rebuilt salvage car (43 TAC 215.160)"});
         l.add(new String[]{TX_REBUILT, docName(TX_REBUILT), "Official TxDMV form for titling a rebuilt car"});
         l.add(new String[]{RECEIPT, docName(RECEIPT), docDesc(RECEIPT)});
@@ -413,7 +421,7 @@ final class Docs {
             case TX_14312: return d != null && "out_of_state".equals(d.get("tax_status"));
             case TX_14313: return d != null && ("wholesale".equals(d.type) || "resale".equals(d.get("tax_status")));
             case TX_SALVAGE_ACK: return "salvage".equals(x.v.brand);
-            case "tx_survivor": return x.co != null;
+            case "tx_survivor": case COSIGNER_NOTICE: return x.co != null;
             default: return true;
         }
     }
@@ -498,6 +506,8 @@ final class Docs {
             case PAYOFF: payoff(p, x); break;
             case PRIVACY: privacy(p, x); break;
             case CREDIT_APP: creditApp(p, x); break;
+            case CREDIT_DENIAL: creditDenial(p, x); break;
+            case COSIGNER_NOTICE: cosignerNotice(p); break;
             case TRADE_EQUITY: tradeEquity(p, x); break;
             default: break;
         }
@@ -679,6 +689,11 @@ final class Docs {
         static final String NO_LIABILITY = "THIS CONTRACT DOES NOT INCLUDE INSURANCE COVERAGE FOR PERSONAL LIABILITY AND PROPERTY DAMAGE CAUSED TO OTHERS.";
         static final String COPY = "I AGREE TO THE TERMS OF THIS CONTRACT. WHEN I SIGN THE CONTRACT, I WILL RECEIVE THE COMPLETED CONTRACT. IF NOT, I UNDERSTAND THAT A COPY WILL BE MAILED TO ME WITHIN A REASONABLE TIME.";
         static final String OCCC = "The Office of Consumer Credit Commissioner (OCCC) is a state agency, and it enforces certain laws that apply to this contract. If a complaint or question cannot be resolved by contacting the creditor, consumers can contact the OCCC to file a complaint or ask a general credit-related question. OCCC address: 2601 N. Lamar Blvd., Austin, Texas 78705. Phone: (800) 538-1579. Fax: (512) 936-7610. Website: occc.texas.gov. E-mail: consumer.complaints@occc.texas.gov.";
+        static final String COSIGNER = "You are being asked to guarantee this debt. Think carefully before you do. If the borrower doesn't pay the debt, you will have to. Be sure you can afford to pay if you have to, and that you want to accept this responsibility.\n\nYou may have to pay up to the full amount of the debt if the borrower does not pay. You may also have to pay late fees or collection costs, which increase this amount.\n\nThe creditor can collect this debt from you without first trying to collect from the borrower. The creditor can use the same collection methods against you that can be used against the borrower, such as suing you, garnishing your wages, etc. If this debt is ever in default, that fact may become a part of your credit record.\n\nThis notice is not the contract that makes you liable for the debt.";
+        static final String ECOA = "The federal Equal Credit Opportunity Act prohibits creditors from discriminating against credit applicants on the basis of race, color, religion, national origin, sex, marital status, age (provided the applicant has the capacity to enter into a binding contract); because all or part of the applicant's income derives from any public assistance program; or because the applicant has in good faith exercised any right under the Consumer Credit Protection Act. The federal agency that administers compliance with this law concerning this creditor is the Federal Trade Commission, Consumer Response Center, 600 Pennsylvania Avenue NW, Washington, DC 20580.";
+        static final String DENIAL_REPORT = "Our credit decision was based in whole or in part on information obtained in a report from the consumer reporting agency listed below. You have a right under the Fair Credit Reporting Act to know the information contained in your credit file at the consumer reporting agency. The reporting agency played no part in our decision and is unable to supply specific reasons why we have denied credit to you. You also have a right to a free copy of your report from the reporting agency, if you request it no later than 60 days after you receive this notice. In addition, if you find that any information contained in the report you receive is inaccurate or incomplete, you have the right to dispute the matter with the reporting agency.";
+        static final String DENIAL_SCORE = "We also obtained your credit score from the consumer reporting agency and used it in making our credit decision. Your credit score is a number that reflects the information in your consumer report. Your credit score can change, depending on how the information in your consumer report changes.";
+        static final String DENIAL_OUTSIDE = "Our credit decision was based in whole or in part on information obtained from an affiliate or from an outside source other than a consumer reporting agency. Under the Fair Credit Reporting Act, you have the right to make a written request, no later than 60 days after you receive this notice, for disclosure of the nature of this information.";
         static final String EQUITY = "If the EQUITY amount is NEGATIVE, the value the retail seller is offering you for your trade-in motor vehicle is less than what you currently owe on your trade-in. The amount of negative equity may be further reduced by the amount of any cash down payment and manufacturer's rebate and may be included in the amount financed under your retail installment contract as an itemized charge.";
     }
 
@@ -1292,6 +1307,54 @@ final class Docs {
 
     // ---------- Privacy notice (GLBA, based on the federal model form) ----------
 
+    // ---------- Credit denial (12 CFR part 1002, appendix C, sample form C-1) ----------
+
+    static final String[] DENIAL_REASONS = {"Credit application incomplete", "Insufficient number of credit references provided", "Unacceptable type of credit references provided", "Unable to verify credit references", "Temporary or irregular employment", "Unable to verify employment", "Length of employment", "Income insufficient for amount of credit requested", "Excessive obligations in relation to income", "Unable to verify income", "Length of residence", "Temporary residence", "Unable to verify residence", "No credit file", "Limited credit experience", "Poor credit performance with us", "Delinquent past or present credit obligations with others", "Collection action or judgment", "Garnishment or attachment", "Foreclosure or repossession", "Bankruptcy", "Number of recent inquiries on credit bureau report", "Value or type of collateral not sufficient", "Other, specify: ______________________"};
+
+    static void creditDenial(P p, Data x) {
+        p.footer = x.footer("Credit denial notice");
+        p.newPage();
+        dealerHeader(p, x, "NOTICE OF CREDIT DENIAL");
+        p.flow(P.L, P.CW, 10, "**Statement of Credit Denial, Termination or Change**");
+        p.gap(3);
+        p.boxes(new String[]{"DATE OF THIS NOTICE", "APPLICANT'S NAME", "APPLICANT'S ADDRESS"}, new String[]{"", x.buyerName(), x.buyerAddress()}, new float[]{0.18f, 0.34f, 0.48f});
+        String car = OfficialForms.join(" ", x.yearStr(), x.v.make, x.v.model);
+        p.boxes(new String[]{"DESCRIPTION OF ACCOUNT, TRANSACTION, OR REQUESTED CREDIT", "DESCRIPTION OF ACTION TAKEN"}, new String[]{car.isEmpty() ? "" : "Financing to buy a " + car, ""}, new float[]{0.6f, 0.4f});
+        p.gap(4);
+        p.bar("PART I: PRINCIPAL REASON(S) FOR CREDIT DENIAL, TERMINATION, OR OTHER ACTION TAKEN CONCERNING CREDIT");
+        p.flow(P.L, P.CW, 8, "This section must be completed in all instances.");
+        float top = p.y, low = top, half = P.CW / 2;
+        for (int i = 0; i < DENIAL_REASONS.length; i++) {
+            if (i == 12) p.y = top;
+            p.checkAt(i < 12 ? P.L : P.L + half, false, 8, DENIAL_REASONS[i]);
+            low = Math.max(low, p.y);
+        }
+        p.y = low + 3;
+        p.bar("PART II: DISCLOSURE OF USE OF INFORMATION OBTAINED FROM AN OUTSIDE SOURCE");
+        p.flow(P.L, P.CW, 8, "This section should be completed if the credit decision was based in whole or in part on information that has been obtained from an outside source.");
+        p.check(false, 8, Legal.DENIAL_REPORT);
+        p.boxes(new String[]{"REPORTING AGENCY NAME", "ADDRESS", "TOLL-FREE TELEPHONE NUMBER"}, new String[]{"", "", ""}, new float[]{0.3f, 0.45f, 0.25f});
+        p.check(false, 8, Legal.DENIAL_SCORE);
+        p.boxes(new String[]{"YOUR CREDIT SCORE", "DATE", "SCORES RANGE FROM A LOW OF / TO A HIGH OF", "KEY FACTORS THAT ADVERSELY AFFECTED YOUR SCORE"}, new String[]{"", "", "", ""}, new float[]{0.15f, 0.13f, 0.32f, 0.4f});
+        p.check(false, 8, Legal.DENIAL_OUTSIDE);
+        p.boxes(new String[]{"IF YOU HAVE ANY QUESTIONS REGARDING THIS NOTICE, CONTACT", "ADDRESS", "TELEPHONE NUMBER"}, new String[]{x.p.dealerName(), x.dealerAddress(), x.p.phone()}, new float[]{0.35f, 0.43f, 0.22f});
+        p.gap(4);
+        p.box(8, "**Notice:** " + Legal.ECOA);
+    }
+
+    // ---------- Notice to cosigner (16 CFR 444.3) ----------
+
+    /** Nothing else may be on this page: no dealership name, no deal number, no signature lines. */
+    static void cosignerNotice(P p) {
+        p.footer = null;
+        p.newPage();
+        p.text("NOTICE TO COSIGNER", 18, true);
+        for (String s : Legal.COSIGNER.split("\n\n")) {
+            p.gap(8);
+            p.flow(P.L, P.CW, 12, s);
+        }
+    }
+
     static void privacy(P p, Data x) {
         String n = x.dealer();
         p.footer = Fmt.empty(x.p.dealerName()) ? "Privacy notice" : n + "  ·  Privacy notice";
@@ -1370,7 +1433,7 @@ final class Docs {
         p.gap(6);
         p.flow(P.L, P.CW, 8.5f, "I certify that the information in this application is true and complete. I authorize " + x.dealer() + " to check my credit, employment and references, and to share this application with companies that may finance or buy my contract. If my application is denied, I may ask for the reasons.");
         p.gap(2);
-        p.box(8, "**Equal Credit Opportunity Act notice:** The federal Equal Credit Opportunity Act prohibits creditors from discriminating against credit applicants on the basis of race, color, religion, national origin, sex, marital status, age (provided the applicant has the capacity to enter into a binding contract); because all or part of the applicant's income derives from any public assistance program; or because the applicant has in good faith exercised any right under the Consumer Credit Protection Act. The federal agency that administers compliance with this law concerning this creditor is the Federal Trade Commission, Consumer Response Center, 600 Pennsylvania Avenue NW, Washington, DC 20580.");
+        p.box(8, "**Equal Credit Opportunity Act notice:** " + Legal.ECOA);
         p.signatures("Applicant", "Date", "Co-applicant", "Date");
     }
 
@@ -1840,7 +1903,7 @@ final class Docs {
             checkAt(L + 18, checked, size, s);
         }
 
-        private void checkAt(float x, boolean checked, float size, String s) {
+        void checkAt(float x, boolean checked, float size, String s) {
             need(size * 1.5f);
             float bs = Math.max(9, size * 0.95f);
             float top = y + 1;

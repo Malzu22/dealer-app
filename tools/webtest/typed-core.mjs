@@ -76,6 +76,8 @@ function expected(deal) {
     ['PREVIOUS EMPLOYER (IF LESS THAN 2 YEARS)', b.prev_employer], ['TIME THERE', b.prev_job_time], ['OTHER INCOME AND SOURCE (optional)', b.other_income], ['AMOUNT', money(b.other_income_amount)], ['NAME', '1. ' + b.ref1_name], ['RELATIONSHIP / CITY', b.ref1_rel]]),
     ...(c ? [['FULL NAME', who(c)], ['DATE OF BIRTH', nice(c.dob)], ['PHONE', c.phone], ['EMPLOYER', `${c.employer}, ${c.job_title}`], ['GROSS INCOME', `${money(c.income)} ${per[c.pay_period].toLowerCase()}`]] : [])], says: [...head, ...(biz ? [] : [1, 2, 3, 4].flatMap(i => [b[`ref${i}_name`], b[`ref${i}_phone`], b[`ref${i}_rel`]]))] };
   if (d.type === 'bhph') { E.contract = { boxes: [['BUYER', who(b)], ['ADDRESS', addr(b)], ['CO-BUYER', who(c)], ['SELLER-CREDITOR', `${DEALER.name}, ${dealer}`], ...vehicle], says: [...head, '17.90 %', money(d.price), money(d.trade_allowance), money(d.trade_payoff), money(d.cash_down), money(d.gap), money(d.service_contract), money(tax), 'Bi-weekly, beginning ' + nice(d.first_due), DEALER.phone] }; E.schedule = { says: [who(b), v.vin, nice(d.first_due)] }; }
+  E.credit_denial = { boxes: [["APPLICANT'S NAME", who(b)], ["APPLICANT'S ADDRESS", addr(b)], ['DESCRIPTION OF ACCOUNT, TRANSACTION, OR REQUESTED CREDIT', `Financing to buy a ${v.year} ${v.make} ${v.model}`], ['TELEPHONE NUMBER', DEALER.phone]], says: head };
+  if (c) E.cosigner_notice = { says: ['You are being asked to guarantee this debt.', 'This notice is not the contract that makes you liable for the debt.'] };
   // The other official forms: what was typed, for each detail the form's list asks for.
   const phone = b.phone.replace(/\D/g, ''), id = !biz && b.dl_number, own = d.type === 'bhph', T = {
     vin: v.vin, year: v.year, make: v.make, model: v.model, body: v.body, color: v.color, miles_plain: v.miles, car: `${v.year} ${v.make} ${v.model}`, seller_name: v.seller_name, acquired_date: us(v.acquired), cost_plain: plain(v.cost),
@@ -100,7 +102,7 @@ function expected(deal) {
 const OFFICIAL = JSON.parse(readFileSync(new URL('../../web/forms/official.json', import.meta.url)));
 
 // Left for a pen on purpose, or for the person at the desk to decide.
-const BY_HAND = { credit_app: ['SOCIAL SECURITY #'], insurance: ['VERIFIED BY (DEALER)'], we_owe: ['COST PAID BY', 'PROMISED BY (DATE)'], trade_payoff: ['LOAN / ACCOUNT #', 'VERIFIED WITH (NAME, DATE)'], optional_products: ['ACCEPT (INITIALS)', 'DECLINE (INITIALS)'] };
+const BY_HAND = { credit_app: ['SOCIAL SECURITY #'], insurance: ['VERIFIED BY (DEALER)'], we_owe: ['COST PAID BY', 'PROMISED BY (DATE)'], trade_payoff: ['LOAN / ACCOUNT #', 'VERIFIED WITH (NAME, DATE)'], optional_products: ['ACCEPT (INITIALS)', 'DECLINE (INITIALS)'], credit_denial: ['DATE OF THIS NOTICE', 'DESCRIPTION OF ACTION TAKEN', 'REPORTING AGENCY NAME', 'ADDRESS', 'TOLL-FREE TELEPHONE NUMBER', 'YOUR CREDIT SCORE', 'DATE', 'SCORES RANGE FROM A LOW OF / TO A HIGH OF', 'KEY FACTORS THAT ADVERSELY AFFECTED YOUR SCORE'] };
 
 const NOT_FOR = { cash: ['credit_app', 'privacy'] }; // can be printed, but a cash buyer has no use for them
 

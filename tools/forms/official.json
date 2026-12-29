@@ -1307,6 +1307,20 @@
    ]
   ]
  },
+ "occc_mv64": {
+  "title": "Statement Regarding Previous Motor Vehicle Retail Installment Transactions (OCCC Form MV-64)",
+  "short": "MV-64 for your OCCC finance license",
+  "cat": "Financing",
+  "file": "OCCC-MV-64.pdf",
+  "src": "https://occc.texas.gov/wp-content/uploads/2025/11/348-Stmt-Re-Prev-MVRI-Transactions.pdf",
+  "pages": [
+   0
+  ],
+  "fields": {
+   "Entity Name or Sole Proprietor Name": "{dealer_name}"
+  },
+  "checks": []
+ },
  "trade_equity": {
   "title": "Texas Disclosure of Equity in Trade-in Motor Vehicle (7 TAC 84.204(h))",
   "short": "Trade-in equity disclosure (official OCCC form)",
@@ -1687,7 +1701,7 @@
  "hc_bill_of_sale": {
   "title": "Bill of Sale to a Motor Vehicle (Harris County MV-015)",
   "short": "MV-015 bill of sale",
-  "cat": "Harris County",
+  "cat": "County tax offices",
   "file": "HC-MV-015.pdf",
   "src": "https://www.hctax.net/Forms/MV-015.pdf",
   "pages": [
@@ -1712,7 +1726,7 @@
  "hc_one_same": {
   "title": "One and Same Statement (Harris County MV-50)",
   "short": "MV-50 one and same name",
-  "cat": "Harris County",
+  "cat": "County tax offices",
   "file": "HC-MV-050.pdf",
   "src": "https://www.hctax.net/Forms/mv-050.pdf",
   "pages": [
@@ -1730,7 +1744,7 @@
  "hc_facts": {
   "title": "Statement of Facts, General (Harris County MV-001-A)",
   "short": "MV-001-A statement of facts",
-  "cat": "Harris County",
+  "cat": "County tax offices",
   "file": "HC-MV-001-A.pdf",
   "src": "https://www.hctax.net/Forms/MV-001-A.pdf",
   "pages": [
@@ -1747,7 +1761,7 @@
  "hc_authorization": {
   "title": "Authorization Letter (Harris County MV-454)",
   "short": "MV-454 authorization letter",
-  "cat": "Harris County",
+  "cat": "County tax offices",
   "file": "HC-MV-454.pdf",
   "src": "https://www.hctax.net/Forms/MV-454.pdf",
   "pages": [
@@ -1767,7 +1781,7 @@
  "hc_title_service": {
   "title": "Vehicle Specific Authorization Letter (Harris County TS-12)",
   "short": "TS-12 title service authorization",
-  "cat": "Harris County",
+  "cat": "County tax offices",
   "file": "HC-TS-12.pdf",
   "src": "https://www.hctax.net/Forms/TS-12.pdf",
   "pages": [
@@ -1794,6 +1808,24 @@
    "Body Style": "{body}",
    "Vehicle Identification Number": "{vin}",
    "Date": "{date}"
+  },
+  "checks": []
+ },
+ "hd_one_same": {
+  "title": "One and the Same Affidavit (Hidalgo County HC-003)",
+  "short": "HC-003 one and the same name (Hidalgo)",
+  "cat": "County tax offices",
+  "file": "Hidalgo-HC-003.pdf",
+  "src": "https://www.hidalgocounty.us/DocumentCenter/View/45355/HC-003-HC-One-and-the-Same-Affidavit-Rev-05-20",
+  "pages": [
+   0
+  ],
+  "fields": {
+   "Name 1": "{buyer_name}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "Vin": "{vin}"
   },
   "checks": []
  },
