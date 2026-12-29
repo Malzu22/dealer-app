@@ -79,6 +79,9 @@ put('expenses', 'e1', { date: '2026-12-01', category: 'rent', amount: 2500, vend
   }
   await go('taxes'); await page.screenshot({ path: path.join(SHOTS, '30-taxes.png') }); await go('dashboard'); await page.screenshot({ path: path.join(SHOTS, '31-dashboard.png') });
   await page.setViewportSize({ width: 390, height: 844 }); await go('taxes/vit/2026-12'); await page.screenshot({ path: path.join(SHOTS, '32-taxes-phone.png') });
+  // The deal, its packs and the pack maker on a phone.
+  await page.setViewportSize({ width: 390, height: 1500 }); await go('deals'); await page.click('text="#911"'); await page.waitForTimeout(300); await page.screenshot({ path: path.join(SHOTS, '33-deal-phone.png') });
+  await page.click('#forms'); await page.waitForTimeout(250); await page.screenshot({ path: path.join(SHOTS, '34-packs-phone.png') }); await page.click('#mkpack'); await page.fill('#pkq', 'odometer'); await page.check('[data-pf="odometer"]'); await page.screenshot({ path: path.join(SHOTS, '35-make-pack-phone.png') });
   await browser.close(); console.log('Filled-in details: ' + JSON.stringify(sizes)); if (Object.keys(count).length) console.log('Not the one size: ' + JSON.stringify(count));
   if (Object.keys(sizes).some(k => !/Dealer Form/.test(k) || !/ 400$/.test(k))) errors.push('a detail printed in another font or in bold');
   console.log(errors.length ? 'PAGE ERRORS: ' + errors.join(' | ') : 'Papers printed with no page errors'); process.exit(errors.length ? 1 : 0);
