@@ -612,9 +612,19 @@ public class VehicleActivity extends Activity {
             menu.add(0, 3, 0, "Print Buyers Guide (window form)");
             menu.add(0, 4, 0, "Print dealer purchase order");
             if (v.branded()) menu.add(0, 5, 0, "Print title brand window notice");
+            menu.add(0, 6, 0, "Print another form");
             menu.add(0, 2, 0, "Delete car");
         }
         return true;
+    }
+
+    private void print(String key) {
+        try {
+            File f = Docs.forCar(this, key, db.vehicle(v.id), prefs);
+            DocViewActivity.open(this, f, Docs.docName(key));
+        } catch (Exception e) {
+            Toast.makeText(this, "Couldn't make the form: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
 
     @Override
@@ -633,13 +643,19 @@ public class VehicleActivity extends Activity {
             return true;
         }
         if (item.getItemId() == 4 || item.getItemId() == 5) {
-            String key = item.getItemId() == 4 ? Docs.PURCHASE_ORDER : Docs.BRAND_SIGN;
-            try {
-                File f = Docs.forCar(this, key, db.vehicle(v.id), prefs);
-                DocViewActivity.open(this, f, Docs.docName(key));
-            } catch (Exception e) {
-                Toast.makeText(this, "Couldn't make the form: " + e.getMessage(), Toast.LENGTH_LONG).show();
-            }
+            print(item.getItemId() == 4 ? Docs.PURCHASE_ORDER : Docs.BRAND_SIGN);
+            return true;
+        }
+        if (item.getItemId() == 6) {
+            // The same forms the website prints from a car.
+            java.util.List<String> keys = new java.util.ArrayList<>(java.util.Arrays.asList(Docs.BUYERS_GUIDE_ES, "tx_certcopy", "tx_sof"));
+            if (v.branded()) keys.addAll(java.util.Arrays.asList(Docs.TX_REBUILT, "tx_salvage_title"));
+            DealActivity.pickForm(this, keys, new DealActivity.Picked() {
+                @Override
+                public void form(String key) {
+                    print(key);
+                }
+            });
             return true;
         }
         if (item.getItemId() == 2) {

@@ -719,7 +719,7 @@ public class DealActivity extends Activity {
     }
 
     private void renderDocs(String t) {
-        List<String[]> forms = Docs.forDeal(onScreen(t));
+        final List<String[]> forms = Docs.forDeal(onScreen(t));
         StringBuilder which = new StringBuilder(t);
         for (String[] f : forms) which.append(' ').append(f[0]);
         if (which.toString().equals(docsShown)) return;
@@ -755,6 +755,38 @@ public class DealActivity extends Activity {
             });
             docsList.addView(r);
         }
+        docsList.addView(Ui.divider(this));
+        docsList.addView(Ui.button(this, "More official forms", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                List<String> more = OfficialForms.keys();
+                for (String[] f : forms) more.remove(f[0]);
+                Docs.Data x = onScreen(docsType);
+                for (int i = more.size() - 1; i >= 0; i--) if (!Docs.applies(more.get(i), x)) more.remove(i);
+                pickForm(DealActivity.this, more, new Picked() {
+                    @Override
+                    public void form(String key) {
+                        openDoc(key);
+                    }
+                });
+            }
+        }));
+    }
+
+    interface Picked {
+        void form(String key);
+    }
+
+    /** A list of forms by name to print one from. */
+    static void pickForm(android.app.Activity a, final List<String> keys, final Picked then) {
+        String[] names = new String[keys.size()];
+        for (int i = 0; i < names.length; i++) names[i] = Docs.docName(keys.get(i));
+        new AlertDialog.Builder(a).setTitle("Print a form").setItems(names, new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface dialog, int which) {
+                then.form(keys.get(which));
+            }
+        }).setNegativeButton("Cancel", null).show();
     }
 
     /** Saves the deal, then makes the PDF from the saved records and opens it. */

@@ -43,6 +43,8 @@ final class Prefs {
     String city() { return p.getString("city", ""); }
     String state() { return p.getString("state", "TX"); }
     String zip() { return p.getString("zip", ""); }
+    /** From the website's settings; the power of attorney asks for it. */
+    String county() { return p.getString("county", ""); }
     String phone() { return p.getString("phone", ""); }
     String email() { return p.getString("email", ""); }
     /** Texas GDN (dealer license) number. */
@@ -107,7 +109,7 @@ final class Prefs {
     void fromDealer(org.json.JSONObject d) {
         SharedPreferences.Editor e = p.edit();
         String[][] texts = {{"name", "dealer_name"}, {"street", "street"}, {"city", "city"}, {"state", "state"}, {"zip", "zip"}, {"phone", "phone"},
-                {"email", "email"}, {"license", "license"}, {"complaints", "complaints"}, {"sfPermit", "sf_permit"}};
+                {"email", "email"}, {"license", "license"}, {"complaints", "complaints"}, {"sfPermit", "sf_permit"}, {"county", "county"}};
         for (String[] t : texts) if (d.has(t[0]) && !(t[0].equals("name") && d.optString("name").isEmpty())) e.putString(t[1], SyncStore.text(d.opt(t[0])));
         e.putFloat("doc_fee", (float) (d.has("docFee") ? SyncStore.number(d.opt("docFee")) : 150));
         e.putFloat("tax_rate", (float) (d.has("taxRate") ? SyncStore.number(d.opt("taxRate")) : 6.25));

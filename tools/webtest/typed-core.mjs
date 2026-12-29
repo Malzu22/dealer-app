@@ -2,6 +2,7 @@
 // save, load the page again, open each deal again, print each form, and compare what printed with what was typed.
 // Nothing is put into the database by the test. typed.mjs runs it without a browser, typed-browser.js in a real one.
 // Made-up people, cars and dealership.
+import { readFileSync } from 'node:fs';
 
 const money = n => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const plain = n => money(n).slice(1);
@@ -68,7 +69,6 @@ function expected(deal) {
   if (tr && +d.trade_year > 2010) E.odometer_trade = { boxes: [['YEAR, MAKE, MODEL', tr], ['BODY', d.trade_body], ['COLOR', d.trade_color], ['VEHICLE IDENTIFICATION NUMBER (VIN)', d.trade_vin], ['TITLE #', d.trade_title], ['PLATE', d.trade_plate]], says: [num(d.trade_miles), who(b), addr(b), DEALER.name] };
   if (tr && +d.trade_year <= 2010) E.tx_poa_trade = { says: [d.trade_vin, d.trade_year, d.trade_make, d.trade_model, d.trade_body, who(b), b.street, DEALER.name] };
   if (tr) E.tx_vtn_trade = { says: [d.trade_vin, d.trade_year, d.trade_make, d.trade_model, d.trade_body, who(b), DEALER.name, us(d.date)] };
-  if (tr) E.trade_equity = { boxes: [['MAKE', d.trade_make], ['MODEL', d.trade_model], ['YEAR', d.trade_year], ['VIN', d.trade_vin]], says: [who(b), money(d.trade_allowance), money(d.trade_payoff || 0)] };
   if (d.trade_payoff) E.trade_payoff = { boxes: [['OWNER OF THE TRADE-IN', who(b)], ['PHONE', b.phone], ['YEAR, MAKE, MODEL', tr], ['VIN', d.trade_vin], ['LIENHOLDER', d.payoff_lender], ['PHONE', d.payoff_phone], ['LIENHOLDER ADDRESS', d.payoff_address], ['ESTIMATED PAYOFF', money(d.trade_payoff)], ['GOOD THROUGH', nice(d.payoff_good)]], says: head };
   if (fin) E.privacy = { says: [DEALER.name, DEALER.phone] };
   if (fin) E.credit_app = { boxes: [['FULL NAME', who(b)], ['PHONE', b.phone], ['EMAIL', b.email], ['HOME ADDRESS', addr(b)], ...(biz ? [] : [['DATE OF BIRTH', nice(b.dob)], ['DRIVER LICENSE # / STATE', `${b.dl_number} / ${b.dl_state}`], ['TIME THERE', b.res_time], ['OWN / RENT / OTHER', b.res_type === 'rent' ? 'Rents' : 'Owns'], ['MONTHLY RENT OR MORTGAGE', money(b.res_payment)], ['LANDLORD OR MORTGAGE CO. / PHONE', b.landlord],
@@ -76,8 +76,28 @@ function expected(deal) {
     ['PREVIOUS EMPLOYER (IF LESS THAN 2 YEARS)', b.prev_employer], ['TIME THERE', b.prev_job_time], ['OTHER INCOME AND SOURCE (optional)', b.other_income], ['AMOUNT', money(b.other_income_amount)], ['NAME', '1. ' + b.ref1_name], ['RELATIONSHIP / CITY', b.ref1_rel]]),
     ...(c ? [['FULL NAME', who(c)], ['DATE OF BIRTH', nice(c.dob)], ['PHONE', c.phone], ['EMPLOYER', `${c.employer}, ${c.job_title}`], ['GROSS INCOME', `${money(c.income)} ${per[c.pay_period].toLowerCase()}`]] : [])], says: [...head, ...(biz ? [] : [1, 2, 3, 4].flatMap(i => [b[`ref${i}_name`], b[`ref${i}_phone`], b[`ref${i}_rel`]]))] };
   if (d.type === 'bhph') { E.contract = { boxes: [['BUYER', who(b)], ['ADDRESS', addr(b)], ['CO-BUYER', who(c)], ['SELLER-CREDITOR', `${DEALER.name}, ${dealer}`], ...vehicle], says: [...head, '17.90 %', money(d.price), money(d.trade_allowance), money(d.trade_payoff), money(d.cash_down), money(d.gap), money(d.service_contract), money(tax), 'Bi-weekly, beginning ' + nice(d.first_due), DEALER.phone] }; E.schedule = { says: [who(b), v.vin, nice(d.first_due)] }; }
+  // The other official forms: what was typed, for each detail the form's list asks for.
+  const phone = b.phone.replace(/\D/g, ''), id = !biz && b.dl_number, own = d.type === 'bhph', T = {
+    vin: v.vin, year: v.year, make: v.make, model: v.model, body: v.body, color: v.color, miles_plain: v.miles, car: `${v.year} ${v.make} ${v.model}`, seller_name: v.seller_name, acquired_date: us(v.acquired), cost_plain: plain(v.cost),
+    buyer_name: who(b), buyer_street: b.street, buyer_address: addr(b), buyer_name_address: `${who(b)}, ${addr(b)}`, buyer_county: b.county, buyer_phone: b.phone, buyer_email: b.email, buyer_city: b.city, buyer_state: b.state, buyer_zip: b.zip, buyer_city_line2: `${b.city}, ${b.state} ${b.zip}`, buyer_area: phone.slice(0, 3), buyer_phone7: `${phone.slice(3, 6)}-${phone.slice(6)}`,
+    buyer_first: biz ? b.company : b.first, buyer_first_only: biz ? '' : b.first, buyer_middle: b.middle, buyer_last: biz ? '' : b.last, buyer_last_or_company: biz ? b.company : b.last, buyer_mi: b.middle?.[0], buyer_dob: b.dob && us(b.dob).replaceAll('/', ''), buyer_dob_us: b.dob && us(b.dob), buyer_ein: b.ein, buyer_gdn: b.gdn, out_state: '',
+    id_number: biz ? b.ein : b.dl_number, buyer_dl_only: b.dl_number, id_type_name: id && (b.id_type === 'passport' ? 'Passport' : 'Driver license'), id_state: b.dl_state, dl_state: !biz && b.id_type === 'dl' && b.dl_state, passport_from: b.id_type === 'passport' && b.dl_state, id_expiry: b.dl_expiry && us(b.dl_expiry), cobuyer_name: c && who(c), cobuyer_date: c && us(d.date),
+    dealer_name: DEALER.name, dealer_street: DEALER.street, dealer_address: dealer, dealer_city: DEALER.city, dealer_state: DEALER.state, dealer_zip: DEALER.zip, dealer_city_line2: `${DEALER.city}, ${DEALER.state} ${DEALER.zip}`, dealer_phone: DEALER.phone, dealer_email: DEALER.email, dealer_license: DEALER.license, complaints: DEALER.complaints,
+    date: us(d.date), date_day: String(+d.date.slice(8)), date_month: 'December', date_yy: '26', price: plain(d.price), sale_price: plain(d.price), price_whole: num(d.price), trade_plate: d.trade_plate, trade_vin: d.trade_vin, trade_mmy: tr && `${d.trade_make} / ${d.trade_model} / ${d.trade_year}`,
+    equity_allow: tr && plain(d.trade_allowance), equity_owed: tr && plain(d.trade_payoff || 0), equity_amount: tr && plain(d.trade_allowance - (d.trade_payoff || 0)), lh_name: own ? DEALER.name : d.lender, lh_address: own ? dealer : d.lender_address, lh_phone: own ? DEALER.phone : '', lh_email: own ? DEALER.email : '' };
+  const by_hand_checked = ['amount_financed']; // worked out by the desk; logic.test.mjs and the contract check cover it
+  for (const [k, f] of Object.entries(OFFICIAL)) {
+    if (E[k] || f.report || (k === 'trade_equity' && !(tr && fin)) || (k === 'tx_survivor' && !c) || ['tx_poa_co', 'tx_poa_trade', 'tx_vtn_trade', 'tx_repo', 'tx_rebuilt', 'tx_salvage_ack', 'tx_14312', 'tx_14313'].includes(k)) continue;
+    const pages = v.warranty === 'implied' && f.pages_implied || f.pages, says = [];
+    for (const x of f.fields) for (const [, t] of pages.includes(x.p) ? x.t.matchAll(/\{(\w+)\}/g) : []) {
+      if (!(t in T) && !by_hand_checked.includes(t)) throw new Error(`${k} asks for ${t}, which this test doesn't know`);
+      if (T[t]) says.push(x.c ? [...T[t]].join(' | ') : T[t]);
+    }
+    E[k] = { says };
+  }
   return E;
 }
+const OFFICIAL = JSON.parse(readFileSync(new URL('../../web/forms/official.json', import.meta.url)));
 
 // Left for a pen on purpose, or for the person at the desk to decide.
 const BY_HAND = { credit_app: ['SOCIAL SECURITY #'], insurance: ['VERIFIED BY (DEALER)'], we_owe: ['COST PAID BY', 'PROMISED BY (DATE)'], trade_payoff: ['LOAN / ACCOUNT #', 'VERIFIED WITH (NAME, DATE)'], optional_products: ['ACCEPT (INITIALS)', 'DECLINE (INITIALS)'] };
@@ -106,7 +126,8 @@ export async function run(ui, check) {
     check(Object.keys(want).every(k => have.includes(k)), `${d.name} deal: every expected form can be printed ${Object.keys(want).filter(k => !have.includes(k))}`);
     check(have.every(k => want[k] || NOT_FOR[d.typed.type]?.includes(k)), `${d.name} deal: every form that can be printed is checked ${have.filter(k => !want[k] && !NOT_FOR[d.typed.type]?.includes(k))}`);
     for (const k of Object.keys(want).filter(x => have.includes(x))) {
-      const { cells, text } = await ui.printed(k), bad = [];
+      const { cells, text, small } = await ui.printed(k), bad = [];
+      if (small.length) bad.push('not in the one size: ' + small.join(' / '));
       for (const [label, value] of want[k].boxes || []) { compared++; if (!cells.some(([l, v]) => l === label && v === String(value))) bad.push(`${label}: typed ${value}, printed ${cells.filter(([l]) => l === label).map(([, v]) => v || '(empty)').join(' / ') || '(no box)'}`); }
       for (const s of want[k].says || []) { compared++; if (!text.includes(String(s).replace(/\s+/g, ' '))) bad.push(`missing "${s}"`); }
       check(!bad.length, `${d.name} deal, ${k}: ${(want[k].boxes || []).length + (want[k].says || []).length} typed details printed ${bad.join('; ')}`);
@@ -124,5 +145,7 @@ export async function run(ui, check) {
 export function readPrinted(doc) {
   const flat = s => s.replace(/\s+/g, ' ').trim(), cells = []; let labels = [];
   for (const row of doc.querySelectorAll('.pf-view .pf-row')) { const c = [...row.children].map(x => [flat(x.querySelector('.pf-l')?.textContent || ''), flat(x.querySelector('.pf-v')?.textContent || '')]); if (c.some(([l]) => l)) labels = c.map(([l]) => l); cells.push(...c.map(([l, v], i) => [l || labels[i] || '', v])); }
-  return { cells, text: flat([...doc.querySelectorAll('.pf-view .pf-form')].map(f => [...f.querySelectorAll('.pf-ov')].map(o => o.textContent).join(' | ') + ' ' + f.textContent).join(' ')) };
+  // Long details keep the size and sit closer together; none of these should need smaller letters.
+  const small = [...doc.querySelectorAll('.pf-view .pf-ov:not(.pf-x)')].filter(o => o.style.fontSize).map(o => `${flat(o.textContent)} ${o.style.fontSize}`);
+  return { cells, small, text: flat([...doc.querySelectorAll('.pf-view .pf-form')].map(f => [...f.querySelectorAll('.pf-ov')].map(o => o.textContent).join(' | ') + ' ' + f.textContent).join(' ')) };
 }

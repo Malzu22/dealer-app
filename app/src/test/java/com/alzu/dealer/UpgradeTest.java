@@ -247,7 +247,7 @@ public class UpgradeTest {
         assertEquals("", v.get("dl_state"));
         assertEquals("Example Credit Union, 1 Bank St, Austin, TX 78799", v.get("lienholder"));
         assertEquals("12/20/2026", v.get("lien_date"));
-        assertEquals("", v.get("trade_desc"));
+        assertEquals("", v.get("trade_line"));
         assertTrue("2008 is exempt from the odometer statement", w.get("odo_exempt"));
         assertTrue(w.get("business") && w.get("sale"));
         assertFalse(w.get("dl") || w.get("individual") || w.get("trade") || w.get("tax_exempt"));
@@ -335,7 +335,7 @@ public class UpgradeTest {
         assertEquals("Ben King", v.get("cobuyer_name"));
         assertEquals("12/20/2026", v.get("cobuyer_date"));
         assertEquals("Bexar", v.get("buyer_county"));
-        assertEquals("2012   Kia   5YJ3E1EA7KF317000", v.get("trade_desc"));
+        assertEquals("2012   Kia   5YJ3E1EA7KF317000", v.get("trade_line"));
         assertEquals("500.00", v.get("tax_625"));
         assertEquals("500.00", v.get("tax_due"));
         assertEquals("P1234567", v.get("id_number"));
@@ -346,24 +346,26 @@ public class UpgradeTest {
         d.type = "wholesale";
         assertFalse(OfficialForms.values(x).containsKey("tax_625"));
         assertFalse(OfficialForms.conditions(x, false).get("sale"));
-        // Every box named in the map is really on the bundled form.
-        JSONObject map = new JSONObject(new String(java.nio.file.Files.readAllBytes(new java.io.File(System.getProperty("repo", ".."), "app/src/main/assets/forms/map.json").toPath()), "UTF-8"));
-        java.util.Iterator<String> forms = map.keys();
-        while (forms.hasNext()) {
-            JSONObject spec = map.optJSONObject(forms.next());
-            if (spec == null) continue;
-            com.tom_roush.pdfbox.pdmodel.PDDocument pdf = com.tom_roush.pdfbox.pdmodel.PDDocument.load(
-                    new java.io.File(System.getProperty("repo", ".."), "app/src/main/assets/forms/" + spec.getString("file")));
-            for (String part : new String[]{"fields", "checks"}) {
-                JSONObject o = spec.optJSONObject(part);
-                if (o == null) continue;
-                java.util.Iterator<String> names = o.keys();
-                while (names.hasNext()) {
-                    String n = names.next();
-                    assertTrue(spec.getString("file") + ": " + n, pdf.getDocumentCatalog().getAcroForm().getField(n) != null);
-                }
-            }
+        // Every official form opens and every detail named in the list is one the phone fills in.
+        java.io.File dir = new java.io.File(System.getProperty("repo", ".."), "app/src/main/assets/forms");
+        JSONObject forms = new JSONObject(new String(java.nio.file.Files.readAllBytes(new java.io.File(dir, "official.json").toPath()), "UTF-8"));
+        d.type = "cash";
+        v = OfficialForms.values(x);
+        w = OfficialForms.conditions(x, false);
+        java.util.Iterator<String> keys = forms.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            JSONObject f = forms.getJSONObject(key);
+            com.tom_roush.pdfbox.pdmodel.PDDocument pdf = com.tom_roush.pdfbox.pdmodel.PDDocument.load(new java.io.File(dir, f.getString("pdf")));
+            java.util.Iterator<String> pages = f.getJSONObject("sheet").keys();
+            while (pages.hasNext()) assertTrue(key, f.getJSONObject("sheet").getInt(pages.next()) < pdf.getNumberOfPages());
             pdf.close();
+            if (f.has("report")) continue; // the county tax reports are made on the website
+            for (int i = 0; i < f.getJSONArray("fields").length(); i++) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\{(\\w+)\\}").matcher(f.getJSONArray("fields").getJSONObject(i).getString("t"));
+                while (m.find()) assertTrue(key + " asks for " + m.group(1), v.containsKey(m.group(1)) || m.group(1).startsWith("tax_"));
+            }
+            for (int i = 0; i < f.getJSONArray("checks").length(); i++) assertTrue(key, w.containsKey(f.getJSONArray("checks").getJSONObject(i).getString("c")));
         }
     }
 }

@@ -46,7 +46,7 @@ public class DocsActivity extends Activity {
             for (int i = 0; i < items.size(); i++) {
                 if (i > 0) list.append('\n');
                 list.append(i + 1).append(".  ").append(Docs.docName(items.get(i)));
-                if (Docs.isOfficial(items.get(i))) list.append("  (TxDMV)");
+                if (Docs.isOfficial(items.get(i))) list.append("  (official)");
             }
             list.append("\nPlus what the deal calls for, such as trade-in or co-buyer papers.");
             TextView l = Ui.text(this, list.toString(), 14, false);
@@ -63,54 +63,55 @@ public class DocsActivity extends Activity {
             page.addView(c);
         }
 
-        page.addView(Ui.header(this, "Official state and IRS forms"));
-        LinearLayout tx = Ui.card(this);
-        tx.addView(Ui.muted(this, "The real state forms, built into the app. From a deal they print filled in with your dealership and the buyer; here they print blank. The others open on the state or IRS website."));
-        tx.addView(row(Docs.docName(Docs.TX_130U), R.drawable.ic_doc, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { openBlank(Docs.TX_130U); }
-        }));
-        tx.addView(Ui.divider(this));
-        tx.addView(row(Docs.docName(Docs.TX_POA), R.drawable.ic_doc, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { openBlank(Docs.TX_POA); }
-        }));
-        tx.addView(Ui.divider(this));
-        tx.addView(row(Docs.docName(Docs.TX_REBUILT), R.drawable.ic_doc, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { openBlank(Docs.TX_REBUILT); }
-        }));
-        tx.addView(Ui.divider(this));
-        tx.addView(link("Repossessed vehicle affidavit (Form VTR-264)", Docs.URL_REPO));
-        tx.addView(Ui.divider(this));
-        tx.addView(link("Statement of fact (Form VTR-130-SOF)", Docs.URL_SOF));
-        tx.addView(Ui.divider(this));
-        tx.addView(link("Out-of-state buyer tax exemption (Comptroller 14-312)", Docs.URL_14312));
-        tx.addView(Ui.divider(this));
-        tx.addView(link("Cash over $10,000 report (IRS Form 8300)", Docs.URL_8300));
-        tx.addView(Ui.divider(this));
-        tx.addView(link("All TxDMV forms", Docs.URL_FORMS));
-        page.addView(tx);
-
         page.addView(Ui.header(this, "Blank forms"));
         LinearLayout bl = Ui.card(this);
-        boolean first = true;
-        for (final String key : Docs.BLANK_FORMS) {
-            if (!first) bl.addView(Ui.divider(this));
-            first = false;
-            bl.addView(row(Docs.docName(key), R.drawable.ic_doc, new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    openBlank(key);
-                }
-            }));
-        }
+        for (String key : Docs.BLANK_FORMS) addForm(bl, key);
         page.addView(bl);
+
+        page.addView(Ui.header(this, "Official state and IRS forms"));
+        TextView note = Ui.muted(this, "The real forms, built into the app. From a deal they print filled in with your dealership, the car and the buyer; here they print blank.");
+        note.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), Ui.dp(this, 8));
+        page.addView(note);
+        String cat = "";
+        LinearLayout tx = null;
+        for (String key : official()) {
+            if (tx == null || !OfficialForms.category(key).equals(cat)) {
+                cat = OfficialForms.category(key);
+                tx = Ui.card(this);
+                tx.addView(Ui.text(this, cat, 13, true));
+                page.addView(tx);
+            }
+            addForm(tx, key);
+        }
+        LinearLayout more = Ui.card(this);
+        more.addView(link("All TxDMV forms", Docs.URL_FORMS));
+        more.addView(Ui.divider(this));
+        more.addView(link("All Comptroller property tax forms", Docs.URL_TAX_FORMS));
+        page.addView(more);
 
         TextView foot = Ui.muted(this, "Have your attorney or lender check the wording of the dealer forms before customers sign. KBB and Black Book value pages print from those services.");
         foot.setPadding(Ui.dp(this, 4), Ui.dp(this, 10), Ui.dp(this, 4), Ui.dp(this, 20));
         page.addView(foot);
         setContentView(Ui.scroll(this, page));
+    }
+
+    /** The official forms, section by section. The power of attorney and the transfer notice are listed once: blank, they're the same page. */
+    private static java.util.List<String> official() {
+        java.util.List<String> cats = new java.util.ArrayList<>(), out = new java.util.ArrayList<>(), all = OfficialForms.keys();
+        all.removeAll(java.util.Arrays.asList(Docs.TX_POA_CO, Docs.TX_POA_TRADE, Docs.TX_VTN_TRADE));
+        for (String k : all) if (!cats.contains(OfficialForms.category(k))) cats.add(OfficialForms.category(k));
+        for (String cat : cats) for (String k : all) if (cat.equals(OfficialForms.category(k))) out.add(k);
+        return out;
+    }
+
+    private void addForm(LinearLayout card, final String key) {
+        if (card.getChildCount() > 0) card.addView(Ui.divider(this));
+        card.addView(row(Docs.docName(key), R.drawable.ic_doc, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openBlank(key);
+            }
+        }));
     }
 
     private View link(String label, final String url) {

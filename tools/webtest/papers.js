@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const WEB = path.join(__dirname, '../../web'), SHOTS = path.join(__dirname, 'shots'), D = 'dealers/TEST';
 fs.mkdirSync(SHOTS, { recursive: true });
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 const m = {}, now = Date.now(), put = (c, id, d) => { m[`${D}/${c}/${id}`] = { updated: now, ...d }; };
 m[D] = { name: 'Example Test Motors LLC', street: '100 Sample Lot Rd', city: 'San Antonio', county: 'Bexar', state: 'TX', zip: '78299', phone: '(210) 555-0100', email: 'office@example.test', license: 'P000000', ownerUid: 'u-google', created: now,
   docFee: 150, taxRate: 6.25, invTaxRate: 0.194164, lateFee: 15, lateDays: 15, complaints: 'Sales manager, (210) 555-0100', addons: {}, vit: { 2026: { factor: 0.00194164 } }, tax: { bhph: true, sfPeriod: 'monthly', entity: 'smllc' }, sfPermit: '00000000000' };
@@ -24,6 +24,10 @@ deal('d6', '906', { type: 'cash', customer_id: 'c5', vehicle_id: 't6', price: 90
 put('payments', 'p1', { deal_id: 'd4', date: '2026-12-10', amount: 2000, kind: 'down', method: 'cash', at: 1, by: 'Test Owner' }); put('payments', 'p2', { deal_id: 'd4', date: '2026-12-24', amount: 200, kind: 'payment', method: 'card', at: 2, by: 'Test Owner' });
 car('t7', { vin: '19XFC2F59KE000007', year: 2015, source: 'repo', repo_deal: 'd9', acquired: '2026-12-01', cost: 4000, price: 7900 });
 deal('d7', '907', { type: 'cash', customer_id: 'c2', vehicle_id: 't7', price: 7900 }); put('payments', 'p3', { deal_id: 'd7', date: '2026-12-10', amount: 5000, kind: 'down', method: 'cash', at: 3, by: 'Test Owner' });
+// Long names and addresses, to see that everything still fits in the one size.
+car('t8', { vin: '19XFC2F59KE000008', year: 2020, make: 'Mercedes-Benz', model: 'Sprinter 2500 Crew', body: 'Extended Cargo Van', color: 'Blue', price: 21500, brand: 'salvage', seller_name: 'Taylor Seller' });
+who('c8', { first: 'Maximiliano-Alejandro', middle: 'Christopher', last: 'Fernandez de la Santisima Trinidad', street: '98765 West Loop 1604 North Access Road, Apartment 1204', city: 'San Antonio Heights', email: 'maximiliano.fernandezdelasantisima@example-mail.test' });
+deal('d8', '908', { type: 'bhph', customer_id: 'c8', cobuyer_id: 'c3', vehicle_id: 't8', price: 21500, cash_down: 2500, apr: 17.9, term: 78, frequency: 'biweekly', first_due: '2026-12-24', ...trade, trade_allowance: 1000, trade_payoff: 2500, trade_plate: 'TST0001', tax_status: 'deferred' });
 put('expenses', 'e1', { date: '2026-12-01', category: 'rent', amount: 2500, vendor: 'Sample Landlord', method: 'check' }); put('expenses', 'e2', { date: '2026-12-05', category: 'advertising', amount: 320.55, vendor: 'Sample Ads', method: 'card' });
 
 (async () => {
@@ -40,7 +44,11 @@ put('expenses', 'e1', { date: '2026-12-01', category: 'rent', amount: 2500, vend
   await page.goto('https://dealer.test/'); await page.evaluate(s => { localStorage.clear(); localStorage.setItem('mockfs', s); }, JSON.stringify(m)); await page.reload();
   await page.click('text=Continue with Google'); await page.waitForSelector('.shell');
   const go = async h => { await page.evaluate(x => { location.hash = '#/' + x; }, h); await page.waitForTimeout(350); };
-  const pdf = async n => { await page.waitForTimeout(400); await page.evaluate(() => Promise.all([...document.querySelectorAll('.pf-view img')].map(i => i.decode().catch(() => {})))); await page.pdf({ path: path.join(SHOTS, n + '.pdf'), preferCSSPageSize: true, printBackground: true }); await page.click('#pf-close'); };
+  const sizes = {}, count = {};
+  // Every filled-in detail, on every form: one font, one size, not bold. Signs read from outside the car are the exception.
+  const pdf = async n => { await page.waitForTimeout(400); await page.evaluate(() => document.fonts.ready);
+    for (const [k, c] of await page.evaluate(() => { const o = {}; for (const e of document.querySelectorAll('.pf-view :is(.pf-v,.pf-tv,.pf-ov:not(.pf-x),.pf-title span,.pf-kv span:last-child,.pf-money span:last-child,.pf-table td)')) { if (!e.textContent.trim()) continue; const s = getComputedStyle(e), k = [s.fontFamily.split(',')[0], (parseFloat(s.fontSize) * 0.75).toFixed(1) + 'pt', s.fontWeight].join(' '); o[k] = (o[k] || 0) + 1; } return Object.entries(o); })) { sizes[k] = (sizes[k] || 0) + c; if (!/^"?Dealer Form"? 10\.0pt 400$/.test(k)) (count[n] ||= []).push(c + ' x ' + k); }
+ await page.evaluate(() => Promise.all([...document.querySelectorAll('.pf-view img')].map(i => i.decode().catch(() => {})))); await page.pdf({ path: path.join(SHOTS, n + '.pdf'), preferCSSPageSize: true, printBackground: true }); await page.click('#pf-close'); };
   for (const [no, name] of [['901', 'cash'], ['902', 'cash-trade'], ['903', 'finance-trade-cobuyer'], ['904', 'inhouse-trade'], ['905', 'wholesale'], ['906', 'rebuilt-out-of-state'], ['907', 'cash-repossessed-car']]) {
     await go('deals'); await page.click(`tr:has(td.dno:text-is("#${no}"))`); await page.waitForTimeout(250);
     if (no === '904') { await page.screenshot({ path: path.join(SHOTS, '20-deal.png') }); await page.click('#money'); await page.waitForTimeout(300); await page.screenshot({ path: path.join(SHOTS, '21-money.png') }); await page.locator('.modal-back').last().locator('[data-close]').click(); }
@@ -48,10 +56,17 @@ put('expenses', 'e1', { date: '2026-12-01', category: 'rent', amount: 2500, vend
     if (no === '904') { await page.click('[data-t=check]'); await page.waitForTimeout(200); await page.screenshot({ path: path.join(SHOTS, '22-check.png') }); await page.click('[data-t=packs]'); }
     await page.click('#go'); await pdf('papers-' + name); await page.locator('.modal-back [data-close]').last().click().catch(() => {}); await page.waitForTimeout(150);
   }
+  // Every official form, one after the other, from the deal with the long names.
+  await go('deals'); await page.click('tr:has(td.dno:text-is("#908"))'); await page.waitForTimeout(250); await page.click('#forms'); await page.click('[data-t=lib]');
+  const all = await page.evaluate(() => { const top = () => [...document.querySelectorAll('.modal-back')].at(-1), keys = [...top().querySelectorAll('[data-lk]:not([disabled])')].map(i => i.dataset.lk).filter(k => !['window_sticker', 'hang_tag', 'brand_sign'].includes(k)); for (const k of keys) { const i = top().querySelector(`[data-lk="${k}"]`); if (!i.checked) i.click(); } return keys; });
+  console.log(all.length + ' forms from deal 908'); await page.click('#go'); await pdf('papers-every-form-long-names'); await page.locator('.modal-back [data-close]').last().click().catch(() => {});
   for (const [h, n] of [['taxes/vit/2026-12', 'tax-month-50-246'], ['taxes/sf/2026-12', 'tax-month-14-117'], ['taxes/quarter/2026-Q4', 'tax-quarter'], ['taxes/year/2026', 'tax-year'], ['taxes/vity/2027', 'tax-declaration-50-244']]) {
     await go(h); await page.screenshot({ path: path.join(SHOTS, '3-' + n + '.png') }); await page.click('#tpr'); await pdf(n);
+    if (await page.locator('#tform').count()) { await page.click('#tform'); await pdf(n + '-official'); }
   }
   await go('taxes'); await page.screenshot({ path: path.join(SHOTS, '30-taxes.png') }); await go('dashboard'); await page.screenshot({ path: path.join(SHOTS, '31-dashboard.png') });
   await page.setViewportSize({ width: 390, height: 844 }); await go('taxes/vit/2026-12'); await page.screenshot({ path: path.join(SHOTS, '32-taxes-phone.png') });
-  await browser.close(); console.log(errors.length ? 'PAGE ERRORS: ' + errors.join(' | ') : 'Papers printed with no page errors'); process.exit(errors.length ? 1 : 0);
+  await browser.close(); console.log('Filled-in details: ' + JSON.stringify(sizes)); if (Object.keys(count).length) console.log('Not the one size: ' + JSON.stringify(count));
+  if (Object.keys(sizes).some(k => !/Dealer Form/.test(k) || !/ 400$/.test(k))) errors.push('a detail printed in another font or in bold');
+  console.log(errors.length ? 'PAGE ERRORS: ' + errors.join(' | ') : 'Papers printed with no page errors'); process.exit(errors.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

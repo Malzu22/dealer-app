@@ -37,14 +37,18 @@ public class WebRulesTest {
 
     @Before
     public void setUp() throws Exception {
-        dealer = new JSONObject().put("name", "Example Test Motors LLC").put("street", "100 Sample Lot Rd").put("city", "Austin").put("state", "TX").put("zip", "78799")
-                .put("phone", "(512) 555-0100").put("email", "office@example.test").put("license", "P000000").put("complaints", "Sales manager").put("lateFee", 15).put("lateDays", 10);
+        dealer = lot();
         prefs = new Prefs(c);
         prefs.fromDealer(dealer);
     }
 
+    static JSONObject lot() throws Exception {
+        return new JSONObject().put("name", "Example Test Motors LLC").put("street", "100 Sample Lot Rd").put("city", "Austin").put("county", "Travis").put("state", "TX").put("zip", "78799")
+                .put("phone", "(512) 555-0100").put("email", "office@example.test").put("license", "P000000").put("complaints", "Sales manager").put("lateFee", 15).put("lateDays", 10);
+    }
+
     /** Runs a script beside a copy of the website's scripts. It gets the input as IN and prints its answer. */
-    private static String node(String script, Object in) throws Exception {
+    static String node(String script, Object in) throws Exception {
         File js = new File(System.getProperty("logic", System.getProperty("repo", "..") + "/web/js/logic.js")).getParentFile(), web = js.getParentFile();
         Assume.assumeTrue("no " + js, new File(js, "compliance.js").exists());
         File dir = Files.createTempDirectory("webrules").toFile();
@@ -121,7 +125,7 @@ public class WebRulesTest {
         assertTrue("enough warnings: " + asked, asked > 500);
     }
 
-    private static Db.Deal deal(JSONObject o) {
+    static Db.Deal deal(JSONObject o) {
         Db.Deal d = new Db.Deal();
         d.dealNo = o.optString("deal_no");
         d.type = o.optString("type");
@@ -142,7 +146,7 @@ public class WebRulesTest {
         d.term = o.optInt("term");
         d.frequency = o.optString("frequency", "monthly");
         d.firstDue = o.optString("first_due");
-        for (String k : new String[]{"trade_vin", "trade_year", "trade_make", "trade_model", "trade_miles", "tax_status", "vit_type", "inv_tax_rate", "lender_address"}) if (o.has(k)) d.set(k, o.opt(k));
+        for (String k : new String[]{"trade_vin", "trade_year", "trade_make", "trade_model", "trade_miles", "trade_plate", "tax_status", "vit_type", "inv_tax_rate", "lender_address"}) if (o.has(k)) d.set(k, o.opt(k));
         for (String[] f : Finance.FEE_LINES) if (o.has(f[0])) d.set(f[0], o.opt(f[0]));
         return d;
     }
@@ -160,10 +164,10 @@ public class WebRulesTest {
                         .put("trade_vin", any(r, "", "", "1HGCM82633A004352")).put("trade_allowance", any(r, 0, 0, 1500)).put("trade_payoff", any(r, 0, 0, 2500));
             }
             String pack = any(r, Docs.PACKS);
-            in.put(new JSONObject().put("d", d).put("v", new JSONObject().put("year", any(r, 0, 2006, 2010, 2011, 2019)).put("brand", any(r, "", "", "rebuilt", "flood")).put("source", any(r, "", "auction", "repo")))
+            in.put(new JSONObject().put("d", d).put("v", new JSONObject().put("year", any(r, 0, 2006, 2010, 2011, 2019)).put("brand", any(r, "", "", "rebuilt", "flood", "salvage")).put("source", any(r, "", "auction", "repo")))
                     .put("co", r.nextInt(3) == 0).put("pack", new JSONArray(Arrays.asList(Docs.packContents(pack)))).put("name", pack));
         }
-        String[] each = {Docs.CONTRACT, Docs.SCHEDULE, Docs.TRADE_EQUITY, Docs.ODOMETER, Docs.ODOMETER_TRADE, Docs.TX_130U, Docs.TX_POA_CO, Docs.TX_POA_TRADE, Docs.TX_REBUILT, Docs.BRAND_ACK, Docs.PAYOFF};
+        String[] each = {Docs.CONTRACT, Docs.SCHEDULE, Docs.TRADE_EQUITY, Docs.ODOMETER, Docs.ODOMETER_TRADE, Docs.TX_130U, Docs.TX_POA_CO, Docs.TX_POA_TRADE, Docs.TX_REBUILT, Docs.TX_VTN_TRADE, Docs.TX_14312, Docs.TX_14313, Docs.TX_SALVAGE_ACK, Docs.BRAND_ACK, Docs.PAYOFF};
         JSONArray web = new JSONArray(node("console.log(JSON.stringify(IN.map(o=>{if(o.co)o.d.cobuyer_id='x';const x=FM.context({deal:o.d,vehicle:o.v,cobuyer:o.co?{}:null});"
                 + "return {trade:FM.hasTrade(o.d),pack:FM.packItems(o.pack,x),one:FM.dealForms(o.d,o.v)}})))", in));
         for (int i = 0; i < in.length(); i++) {
@@ -239,11 +243,11 @@ public class WebRulesTest {
         return b.toString().replaceAll("\\s+", " ");
     }
 
-    private static JSONObject trade(JSONObject d) throws Exception {
+    static JSONObject trade(JSONObject d) throws Exception {
         return d.put("trade_vin", "1HGCM82633A004352").put("trade_year", 2012).put("trade_make", "Toyota").put("trade_model", "Corolla").put("trade_miles", 132000).put("trade_desc", "2012 Toyota Corolla");
     }
 
-    private static JSONObject sale(String type) throws Exception {
+    static JSONObject sale(String type) throws Exception {
         return new JSONObject().put("deal_no", "904").put("type", type).put("date", "2026-12-10").put("price", 9900).put("doc_fee", 150).put("tax_rate", 6.25).put("inv_tax_rate", 0.194164)
                 .put("title_fee", 33).put("reg_fee", 78).put("plate_fee", 10).put("insp_fee", 7.5).put("emissions_fee", 18.5).put("apr", 17.9).put("term", 78).put("frequency", "biweekly").put("cash_down", 2000);
     }
@@ -257,7 +261,7 @@ public class WebRulesTest {
         in.put(new JSONObject().put("d", trade(sale("finance")).put("trade_allowance", 3000).put("trade_payoff", 1000).put("lender", "Example Credit Union").put("vit_type", "FL")));
         in.put(new JSONObject().put("d", sale("cash").put("tax_status", "out_of_state").put("title_fee", 0).put("reg_fee", 0).put("insp_fee", 0).put("emissions_fee", 0)).put("brand", "rebuilt"));
         in.put(new JSONObject().put("d", sale("wholesale").put("tax_status", "resale").put("doc_fee", 0)));
-        String[] forms = {Docs.BILL_OF_SALE, Docs.CONTRACT, Docs.ODOMETER, Docs.ODOMETER_TRADE, Docs.TRADE_EQUITY, Docs.BRAND_ACK, Docs.RECEIPT, Docs.PAYOFF};
+        String[] forms = {Docs.BILL_OF_SALE, Docs.CONTRACT, Docs.ODOMETER, Docs.ODOMETER_TRADE, Docs.BRAND_ACK, Docs.RECEIPT, Docs.PAYOFF};
         JSONObject ana = new JSONObject().put("first", "Casey").put("last", "Sample").put("phone", "(210) 555-0101").put("email", "casey@example.test").put("street", "200 Test St").put("city", "San Antonio").put("state", "TX").put("zip", "78298").put("dl_number", "00000000").put("dl_state", "TX");
         JSONObject ben = new JSONObject().put("first", "Riley").put("last", "Cosample").put("street", "201 Test St").put("city", "San Antonio").put("state", "TX").put("zip", "78298");
         JSONObject car = new JSONObject().put("stock", "T4").put("vin", "1FTFW1ET9DFC10312").put("year", 2016).put("make", "Honda").put("model", "Civic").put("trim", "LX").put("body", "Sedan").put("color", "Blue").put("miles", 61234);
@@ -331,7 +335,7 @@ public class WebRulesTest {
         assertEquals("", new Docs.Data(null, null, null, new Prefs(c)).dealerAddress());
     }
 
-    private static Db.Customer person(JSONObject o) {
+    static Db.Customer person(JSONObject o) throws Exception {
         Db.Customer p = new Db.Customer();
         p.first = o.optString("first");
         p.last = o.optString("last");
@@ -343,6 +347,10 @@ public class WebRulesTest {
         p.zip = o.optString("zip");
         p.dlNumber = o.optString("dl_number");
         p.dlState = o.optString("dl_state");
+        p.middle = o.optString("middle");
+        p.dob = o.optString("dob");
+        p.dlExpiry = o.optString("dl_expiry");
+        for (String k : new String[]{"county", "ctype", "company", "ein", "gdn", "id_type"}) if (o.has(k)) p.set(k, o.get(k));
         return p;
     }
 }

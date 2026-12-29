@@ -51,37 +51,29 @@ final class Docs {
     static final String PACK_WHOLESALE = "pack_wholesale";
     static final String[] PACKS = {PACK_CASH, PACK_FINANCE, PACK_BHPH, PACK_TRADE, PACK_WHOLESALE};
 
-    // Official TxDMV forms. They're listed in each pack but printed from TxDMV or webDEALER, not drawn here.
+    // Official forms the app treats by name. The rest of them, with their titles, come from assets/forms/official.json.
     static final String TX_130U = "tx_130u";
     static final String TX_POA = "tx_poa";
     static final String TX_POA_CO = "tx_poa_co";
     static final String TX_POA_TRADE = "tx_poa_trade";
     static final String TX_REPO = "tx_repo";
     static final String TX_REBUILT = "tx_rebuilt";
-    // Current TxDMV addresses (Dec 2026). The 130-U moved to Form-130-U.pdf; the old 130-U.pdf address is gone.
-    static final String URL_130U = "https://www.txdmv.gov/sites/default/files/form_files/Form-130-U.pdf";
-    static final String URL_REPO = "https://www.txdmv.gov/sites/default/files/form_files/VTR-264.pdf";
-    static final String URL_POA = "https://www.txdmv.gov/sites/default/files/form_files/VTR-271.pdf";
+    static final String TX_VTN = "tx_vtn";
+    static final String TX_VTN_TRADE = "tx_vtn_trade";
+    static final String TX_14312 = "tx_14312";
+    static final String TX_14313 = "tx_14313";
+    static final String TX_SALVAGE_ACK = "tx_salvage_ack";
+    static final String BUYERS_GUIDE_ES = "buyers_guide_es";
     static final String URL_FORMS = "https://www.txdmv.gov/forms";
-    static final String URL_VTR61 = "https://www.txdmv.gov/sites/default/files/form_files/VTR-61.pdf";
-    static final String URL_SOF = "https://www.txdmv.gov/sites/default/files/form_files/VTR-130-SOF.pdf";
-    static final String URL_14312 = "https://comptroller.texas.gov/forms/14-312.pdf";
-    static final String URL_8300 = "https://www.irs.gov/pub/irs-pdf/f8300.pdf";
+    static final String URL_TAX_FORMS = "https://comptroller.texas.gov/taxes/property-tax/forms/";
 
     static boolean isPack(String key) {
         return PACKET.equals(key) || key.startsWith("pack_");
     }
 
+    /** An official form this app has no drawing of its own for. */
     static boolean isOfficial(String key) {
-        return key.startsWith("tx_");
-    }
-
-    static String officialUrl(String key) {
-        if (TX_130U.equals(key)) return URL_130U;
-        if (key.startsWith(TX_POA)) return URL_POA;
-        if (TX_REBUILT.equals(key)) return URL_VTR61;
-        if (TX_REPO.equals(key)) return URL_REPO;
-        return URL_FORMS;
+        return key.startsWith("tx_") || key.startsWith("irs_") || key.startsWith("ssa_") || key.startsWith("hc_") || key.startsWith("pwd_") || BUYERS_GUIDE_ES.equals(key);
     }
 
     /** The pack that fits the deal type. */
@@ -106,13 +98,13 @@ final class Docs {
         switch (pack) {
             case PACK_FINANCE: return "Title application, Buyers Guide, power of attorney, credit application and privacy notice. The lender's contract comes from the lender.";
             case PACK_BHPH: return "Everything in the cash pack plus the installment contract and payment schedule.";
-            case PACK_WHOLESALE: return "For a sale to another dealer: bill of sale, odometer statement and power of attorney.";
+            case PACK_WHOLESALE: return "For a sale to another dealer: bill of sale, odometer statement, resale certificate, power of attorney and transfer notice.";
             case PACK_TRADE: return "For a deal with a trade-in: as-is page and odometer statements for both cars.";
             default: return "Bill of sale, title papers, insurance, disclosures, Buyers Guide and We Owe.";
         }
     }
 
-    /** What goes in each pack, in print order: the website's starting packs, less the forms this app doesn't have. */
+    /** What goes in each pack, in print order: the same as the website's starting packs. */
     static String[] packContents(String pack) {
         switch (pack) {
             case PACK_FINANCE:
@@ -120,9 +112,9 @@ final class Docs {
             case PACK_BHPH:
                 return new String[]{CREDIT_APP, BILL_OF_SALE, TRADE_EQUITY, CONTRACT, SCHEDULE, PRIVACY, RECEIPT, TX_130U, TX_POA, TX_POA_CO, INSURANCE, ODOMETER, AIRBAG, CONTACT, PRODUCTS, BUYERS_GUIDE, WE_OWE};
             case PACK_WHOLESALE:
-                return new String[]{BILL_OF_SALE, ODOMETER, TX_POA};
+                return new String[]{BILL_OF_SALE, ODOMETER, TX_14313, TX_POA, TX_VTN};
             case PACK_TRADE:
-                return new String[]{TX_130U, BILL_OF_SALE, AS_IS, ODOMETER, ODOMETER_TRADE, PAYOFF, TX_POA_TRADE, BUYERS_GUIDE, TX_POA, TX_REPO};
+                return new String[]{TX_130U, BILL_OF_SALE, AS_IS, ODOMETER, ODOMETER_TRADE, PAYOFF, TX_POA_TRADE, TX_VTN_TRADE, BUYERS_GUIDE, TX_POA, TX_REPO};
             default:
                 return new String[]{BILL_OF_SALE, RECEIPT, TX_POA_CO, TX_POA, TX_130U, INSURANCE, ODOMETER, AIRBAG, PRODUCTS, CONTACT, BUYERS_GUIDE, WE_OWE};
         }
@@ -135,11 +127,11 @@ final class Docs {
         return l;
     }
 
-    private static final List<String> SOME_DEALS = java.util.Arrays.asList(TRADE_EQUITY, TX_POA_CO, TX_POA_TRADE, TX_REPO);
+    private static final List<String> SOME_DEALS = java.util.Arrays.asList(TRADE_EQUITY, TX_POA_CO, TX_POA_TRADE, TX_VTN_TRADE, TX_REPO);
 
-    /** Every form the app draws, for the blank forms list. */
-    static final String[] BLANK_FORMS = {TX_130U, TX_POA, TX_REBUILT, BILL_OF_SALE, BUYERS_GUIDE, ODOMETER, ODOMETER_TRADE, AS_IS, INSURANCE, AIRBAG, CONTACT, PRODUCTS, WE_OWE,
-            PURCHASE_ORDER, BRAND_ACK, BRAND_SIGN, RECEIPT, TRADE_EQUITY, PAYOFF, CREDIT_APP, PRIVACY};
+    /** The dealership's own forms, for the blank forms list. The official ones are in OfficialForms.keys(). */
+    static final String[] BLANK_FORMS = {BILL_OF_SALE, ODOMETER, ODOMETER_TRADE, AS_IS, INSURANCE, AIRBAG, CONTACT, PRODUCTS, WE_OWE,
+            PURCHASE_ORDER, BRAND_ACK, BRAND_SIGN, RECEIPT, PAYOFF, CREDIT_APP, PRIVACY};
 
     static String docName(String key) {
         switch (key) {
@@ -171,7 +163,11 @@ final class Docs {
             case TRADE_EQUITY: return "Trade-in equity disclosure";
             case TX_REPO: return "Repossessed vehicle affidavit (Form VTR-264)";
             case TX_REBUILT: return "Rebuilt vehicle statement (Form VTR-61)";
-            default: return isPack(key) ? packName(key) : "Document";
+            case TX_VTN: return "Vehicle transfer notification, sold car (Form VTR-346)";
+            case TX_VTN_TRADE: return "Vehicle transfer notification, trade-in (Form VTR-346)";
+            default:
+                if (isPack(key)) return packName(key);
+                return OfficialForms.title(key).isEmpty() ? "Document" : OfficialForms.title(key);
         }
     }
 
@@ -192,8 +188,7 @@ final class Docs {
             case PRIVACY: return "How you use the buyer's information (in-house financing)";
             case CREDIT_APP: return "Buyer's job, income and references for in-house financing";
             case TRADE_EQUITY: return "What the trade is worth against what is owed on it, before a financed contract";
-            case TX_130U: case TX_POA: case TX_POA_CO: case TX_POA_TRADE: case TX_REBUILT: case TX_REPO: return "Official TxDMV form, filled in from the deal";
-            default: return "";
+            default: return isOfficial(key) ? "Official form, filled in from the deal" : "";
         }
     }
 
@@ -211,6 +206,12 @@ final class Docs {
         l.add(new String[]{TX_POA, docName(TX_POA), "Official TxDMV form, buyer to dealer"});
         l.add(new String[]{TX_POA_CO, docName(TX_POA_CO), docDesc(TX_POA_CO)});
         l.add(new String[]{TX_POA_TRADE, docName(TX_POA_TRADE), "Official TxDMV form, for a trade-in from 2010 or older"});
+        l.add(new String[]{TX_VTN, docName(TX_VTN), "Tells TxDMV the car was sold, so its record shows a transfer"});
+        l.add(new String[]{TX_VTN_TRADE, docName(TX_VTN_TRADE), "Tells TxDMV the buyer traded their car in"});
+        l.add(new String[]{TX_14312, docName(TX_14312), "Buyer is taking the car out of Texas"});
+        l.add(new String[]{TX_14313, docName(TX_14313), "Buyer is another dealer"});
+        l.add(new String[]{TX_SALVAGE_ACK, docName(TX_SALVAGE_ACK), "Buyer signs that the car has a salvage title"});
+        l.add(new String[]{BUYERS_GUIDE_ES, docName(BUYERS_GUIDE_ES), "For a sale made in Spanish"});
         l.add(new String[]{BILL_OF_SALE, "Buyer's order and bill of sale", "Price, fees, tax, trade and what's due"});
         l.add(new String[]{ODOMETER, "Odometer disclosure", "Federal mileage statement, boxes left for the seller"});
         l.add(new String[]{TRADE_EQUITY, docName(TRADE_EQUITY), docDesc(TRADE_EQUITY)});
@@ -282,6 +283,7 @@ final class Docs {
         String tag = d != null && !Fmt.empty(d.dealNo) ? "deal-" + safe(d.dealNo) : d == null ? "stock-" + safe(v == null ? "" : v.stock) : "blank";
         File f = new File(dir(c), key.replace('_', '-') + "-" + tag + ".pdf");
         appContext = c.getApplicationContext();
+        P.fonts(appContext);
         boolean anyOfficial = false;
         for (String k : items) if (official(k)) anyOfficial = true;
         if (anyOfficial) {
@@ -315,7 +317,7 @@ final class Docs {
     private static Context appContext;
     private static boolean officialBroken;
 
-    /** The bundled official forms (FTC Buyers Guide, 130-U, VTR-271, VTR-61), filled in from the deal. */
+    /** The bundled official forms, filled in from the deal. */
     static boolean official(String k) {
         return !officialBroken && appContext != null && OfficialForms.has(appContext, k);
     }
@@ -407,6 +409,11 @@ final class Docs {
             // The plain VTR-271 can't assign a title that needs an odometer statement (2011 and newer).
             case TX_POA_TRADE: return x.trade() && x.tradeYear() > 0 && !Compliance.odometerNeeded(x.tradeYear(), sale);
             case TRADE_EQUITY: return x.trade() && d.financed();
+            case TX_VTN_TRADE: return x.trade();
+            case TX_14312: return d != null && "out_of_state".equals(d.get("tax_status"));
+            case TX_14313: return d != null && ("wholesale".equals(d.type) || "resale".equals(d.get("tax_status")));
+            case TX_SALVAGE_ACK: return "salvage".equals(x.v.brand);
+            case "tx_survivor": return x.co != null;
             default: return true;
         }
     }
@@ -449,6 +456,9 @@ final class Docs {
             must(l, trade, ODOMETER_TRADE);
             must(l, d.tradePayoff > 0, PAYOFF);
             must(l, "repo".equals(x.v.get("source")), TX_REPO);
+            must(l, ws, TX_14313);
+            must(l, !ws && "out_of_state".equals(d.get("tax_status")), TX_14312);
+            must(l, "salvage".equals(x.v.brand), TX_SALVAGE_ACK);
             if (trade && fin && !l.contains(TRADE_EQUITY)) {
                 int at = l.indexOf(CONTRACT);
                 l.add(at < 0 ? l.size() : at, TRADE_EQUITY);
@@ -868,17 +878,17 @@ final class Docs {
     private static void dealerHeader(P p, Data x, String title) {
         p.need(70);
         float y0 = p.y;
-        p.text(x.dealer(), 15, true);
+        p.text(x.dealer(), 10, false);
         String a = x.dealerAddress();
-        if (!a.isEmpty()) p.text(a, 9.5f, false);
+        if (!a.isEmpty()) p.text(a, 10, false);
         String contact = (x.p.phone() + (Fmt.empty(x.p.phone()) || Fmt.empty(x.p.email()) ? "" : "  ·  ") + x.p.email()).trim();
-        if (!contact.isEmpty()) p.text(contact, 9.5f, false);
-        if (!Fmt.empty(x.p.license())) p.text("Dealer license (GDN): " + x.p.license(), 9.5f, false);
+        if (!contact.isEmpty()) p.text(contact, 10, false);
+        if (!Fmt.empty(x.p.license())) p.text("Dealer license (GDN): " + x.p.license(), 10, false);
         float yl = p.y;
         p.y = y0;
         p.textRight(title, 12, true);
-        if (!Fmt.empty(x.dealNo())) p.textRight("Deal #" + x.dealNo(), 9.5f, false);
-        p.textRight("Date: " + x.date(), 9.5f, false);
+        if (!Fmt.empty(x.dealNo())) p.textRight("Deal #" + x.dealNo(), 10, false);
+        p.textRight("Date: " + x.date(), 10, false);
         p.y = Math.max(yl, p.y) + 8;
     }
 
@@ -901,8 +911,8 @@ final class Docs {
         p.flow(P.L, P.CW, 10, "Federal law (and State law, if applicable) requires that you state the mileage upon transfer of ownership. Failure to complete or providing a false statement may result in fines and/or imprisonment.");
         p.gap(8);
         String miles = trade ? x.tradeMiles() : x.miles(), seller = trade ? x.buyerName() : x.p.dealerName();
-        p.flow(P.L, P.CW, 10.5f, "I, **" + (Fmt.empty(seller) ? "______________________________" : seller) + "** (transferor's name, print), state that the odometer now reads **" + (miles.isEmpty() ? "________" : miles)
-                + "** (no tenths) miles and to the best of my knowledge that it reflects the actual mileage of the vehicle described below, unless one of the following statements is checked.");
+        p.flow(P.L, P.CW, 10, "I, " + (Fmt.empty(seller) ? "______________________________" : seller) + " (transferor's name, print), state that the odometer now reads " + (miles.isEmpty() ? "________" : miles)
+                + " (no tenths) miles and to the best of my knowledge that it reflects the actual mileage of the vehicle described below, unless one of the following statements is checked.");
         p.gap(6);
         p.check(false, 10, "(1) I hereby certify that to the best of my knowledge the odometer reading reflects the amount of mileage in excess of its mechanical limits.");
         p.check(false, 10, "(2) I hereby certify that the odometer reading is NOT the actual mileage. **WARNING – ODOMETER DISCREPANCY.**");
@@ -943,8 +953,8 @@ final class Docs {
         int n = 1;
         for (String k : items) {
             String line = "**" + n + ". " + docName(k) + "**";
-            if (official(k)) line += "  Official " + (BUYERS_GUIDE.equals(k) ? "FTC" : "TxDMV") + " form" + (p.blank ? "." : ", filled in from the deal.");
-            else if (isOfficial(k)) line += "  Official TxDMV form, not in this PDF. Print it from txdmv.gov.";
+            if (official(k)) line += "  Official form" + (p.blank ? "." : ", filled in from the deal.");
+            else if (isOfficial(k)) line += "  Official form, not in this PDF. Print it from the agency's website.";
             else if (BRAND_ACK.equals(k)) line += "  Buyer signs it separately and gets the original.";
             else if (p.blank && madeFromDeal(k)) line += "  Made from a saved deal in the app, so it's not in the blank pack.";
             p.check(false, 10, line);
@@ -1643,7 +1653,7 @@ final class Docs {
         if (!Fmt.empty(x.d.notes)) {
             p.gap(6);
             p.bar("NOTES");
-            p.flow(P.L, P.CW, 9.5f, x.d.notes);
+            p.flow(P.L, P.CW, P.VALUE, x.d.notes);
         }
     }
 
@@ -1661,8 +1671,23 @@ final class Docs {
         private String pageFooter;
         /** Blank forms: amounts of zero print as empty space to fill by hand. */
         boolean blank;
-        private final Typeface regular = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL);
-        private final Typeface boldFace = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD);
+        /** Everything filled in is this size and never bold, in the same font as on the official forms and the website. */
+        static final float VALUE = OfficialForms.SIZE;
+        private static Typeface regular = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL), boldFace = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD);
+        private static boolean ours;
+
+        static void fonts(Context c) {
+            if (ours) return;
+            try {
+                Typeface r = Typeface.createFromAsset(c.getAssets(), "fonts/LiberationSans-Regular.ttf"), b = Typeface.createFromAsset(c.getAssets(), "fonts/LiberationSans-Bold.ttf");
+                regular = r;
+                boldFace = b;
+                ours = true;
+            } catch (RuntimeException ignored) {
+                // The phone's own font is close enough to print with.
+            }
+        }
+
         private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
 
@@ -1830,7 +1855,7 @@ final class Docs {
 
         void boxes(String[] labels, String[] values, float[] fractions) {
             Paint lab = font(label, false);
-            Paint val = font(10, false);
+            Paint val = font(VALUE, false);
             // A long value wraps and the row grows: nothing on a contract or a notice may be cut off.
             List<List<String>> text = new ArrayList<>();
             int most = 1;
@@ -1880,7 +1905,7 @@ final class Docs {
                 flow(x + 4, w - 8, i < 2 ? 8.5f : 8, i < 2 ? "**" + heads[i] + "**" : "**" + heads[i] + "**");
                 flow(x + 4, w - 8, 8, meanings[i]);
                 y = save;
-                Paint v = font(11, true);
+                Paint v = font(VALUE, false);
                 cv.drawText(values[i], x + 4, save + h - 8, v);
             }
             y += h;
@@ -1904,7 +1929,7 @@ final class Docs {
             List<String> lines = wrap(label, l, CW - 120);
             float h = 15 + 11.5f * (lines.size() - 1);
             need(h);
-            Paint a = font(9.5f, bold);
+            Paint a = font(VALUE, false);
             a.setTextAlign(Paint.Align.RIGHT);
             for (int k = 0; k < lines.size(); k++) cv.drawText(lines.get(k), L + 4, y + 11 + 11.5f * k, l);
             cv.drawText(value, R - 4, y + 11, a);
@@ -1922,7 +1947,7 @@ final class Docs {
             if (y < save) save = y;
             cv.drawText(label, L + 4, y + 10.5f, l);
             float y0 = y;
-            flow(L + 170, CW - 170, 9.5f, value == null || value.isEmpty() ? "—" : value);
+            flow(L + 170, CW - 170, VALUE, value == null || value.isEmpty() ? "—" : value);
             if (y < y0 + 14) y = y0 + 14;
         }
 
@@ -1972,8 +1997,8 @@ final class Docs {
                 fill.setColor(0xFFF4F4F4);
                 cv.drawRect(L, y, R, y + 12.5f, fill);
             }
-            Paint f = font(8.5f, false);
-            for (int i = 0; i < cells.length; i++) cv.drawText(cells[i], cols[i] + 3, y + 9.5f, f);
+            Paint f = font(VALUE, false);
+            for (int i = 0; i < cells.length; i++) cv.drawText(cells[i], cols[i] + 3, y + 10, f);
             y += 12.5f;
         }
 

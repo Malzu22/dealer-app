@@ -46,10 +46,13 @@ Like DealerCenter's print screen: on a deal, **Print** shows the dealership's pr
 is ticked) and a forms library to pick forms one by one, in order. Everything is filled in from the deal, the car,
 the buyer, the co-buyer and the dealership; signature lines stay blank.
 
-- Official forms are the real PDFs, filled in on top of a picture of each page: Form 130-U, VTR-271 power of
-  attorney (buyer, co-buyer, trade-in), VTR-346 transfer notification (sold car, trade-in), VTR-264 repossessed
-  vehicle affidavit, VTR-61 rebuilt vehicle statement and the FTC Buyers Guide. To add or update one, put the PDF
-  in `tools/forms/pdf/`, list its boxes in `tools/forms/official.json` and run `python3 tools/forms/build.py`.
+- Official forms (state, IRS, FTC, OCCC, Social Security, Harris County, Parks and Wildlife) are the real forms, with the
+  deal's details written on them. The website prints them over a picture of each page and the phone app writes on the PDF;
+  both read the same list, made by `tools/forms/build.py`. To update one: download the new PDF from its agency, run
+  `python3 tools/forms/build.py import NEW.pdf`, name its boxes in `tools/forms/official.json`, then run
+  `python3 tools/forms/build.py`.
+- Everything filled in prints in one font and one size, 10 point and never bold, on the website and the phone
+  (`FILL` in `web/js/forms.js`, `OfficialForms.SIZE` in the app). A long name keeps the height and its letters sit closer.
 - Starting packs follow Adam Sports Car's DealerCenter packs (cash, with trade-in, finance, BHPH, basic, wholesale).
   Owners change them in Settings → Print packs.
 - New deals start with the Texas fee lines (title, registration, plate transfer, inspection) from Settings, plus

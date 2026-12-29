@@ -100,7 +100,7 @@ test('paperwork checklist follows the kind of deal', () => {
   for (const id of ['apr', 'latefee', 'latedays', 'contract', 'privacy', 'occc', 'trade_equity', 'vtn']) assert.ok(has(own, id), id);
   assert.match(has(own, 'title').title, /Jan 15, 2027/);
   const ws = check({ deal: Dl('1', 'A', 'c', '2026-12-01', { type: 'wholesale' }), vehicle: v, customer: c, dealer: p });
-  assert.ok(has(ws, 'f14313')); assert.ok(!has(ws, 'buyers_guide'));
+  assert.ok(has(ws, 'tx_14313')); assert.ok(!has(ws, 'buyers_guide'));
   assert.equal(has(check({ deal: Dl('1', 'A', 'c', '2026-12-01'), vehicle: { ...v, year: 2009 }, customer: c, dealer: p }), 'odometer').state, 'ok');
   assert.ok(odometerNeeded(2011, 2030) && !odometerNeeded(2011, 2031) && !odometerNeeded(2010, 2026));
 });

@@ -4,7 +4,7 @@ import { F } from './fb.js';
 import * as L from './logic.js';
 import * as T from './tax.js';
 import { settle, explain } from './store.js';
-import { show, build, context } from './forms.js';
+import { show, build, context, taxForm } from './forms.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $m = n => (Number(n) || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
@@ -211,7 +211,7 @@ export function view(ctx, main, route) {
   const also = [tab === 'year' && [`Inventory declaration ${+period + 1}`, 'taxes/vity/' + (+period + 1)], ['vit', 'quarter'].includes(tab) && sfP && ['Seller-financed sales tax', 'taxes/sf/' + period]].filter(Boolean);
   const loading = (m.ready & 7) !== 7 && !m.trouble;
   frame(`<div class="card"><div class="txhead"><a class="btn small" href="${sib(before)}" aria-label="Earlier">‹</a><h2 style="margin:0">${esc(r.title)}</h2><a class="btn small" href="${sib(after)}" aria-label="Later">›</a><span style="flex:1"></span>
-      <button class="btn" id="tcsv">Spreadsheet</button><button class="btn" id="tpr">Print</button></div>
+      <button class="btn" id="tcsv">Spreadsheet</button><button class="btn" id="tpr">Print</button>${/^vity?$/.test(kind) ? `<button class="btn" id="tform">Print ${esc(r.form)}</button>` : ''}</div>
       <p><b style="font-size:20px">${esc(r.headline)}</b><br><span class="muted">${esc(r.form)}${r.due ? '. Due ' + esc(day(r.due)) : ''}${ended ? '' : '. This period isn\'t over yet'}</span></p>
       ${also.map(([a, h]) => `<a class="btn small" href="#/${h}">${esc(a)}</a>`).join(' ')}
       ${loading ? '<p class="warn-text">Still loading payments and expenses.</p>' : ''}
@@ -220,6 +220,7 @@ export function view(ctx, main, route) {
       ${r.send ? `<p class="muted">${esc(r.send)}</p>` : ''}
       <div class="actions">${snap?.closed ? `<span class="muted">Closed ${esc(day(new Date(snap.at).toISOString().slice(0, 10)))} by ${esc(snap.by)} at ${$m(snap.total)}</span><button class="btn" id="topen">Reopen</button>` : `<button class="btn primary" id="tclose" ${ended && !loading && !m.trouble ? '' : 'disabled'}>Close period</button>`}</div></div>
     ${r.sections.map(([h, b]) => `<div class="card"><h2>${esc(h)}</h2>${b}</div>`).join('')}`);
+  if ($('#tform')) $('#tform').onclick = () => { show(`${r.form}, ${r.title}`, taxForm(S.dealer, kind, r.rep)); logActivity('print tax form', r.title); };
   $('#tpr').onclick = () => { printReport(ctx, r); logActivity('print tax report', r.title); };
   $('#tcsv').onclick = () => saveCsv(ctx, r);
   busy($('#tclose'), async () => {

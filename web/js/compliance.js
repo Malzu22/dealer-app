@@ -95,7 +95,7 @@ export function check({ deal: d, vehicle: v = {}, customer: c = {}, cobuyer: co 
   if (v.source === 'repo' && !oos) add(P, 'print', 'tx_repo', 'Repossession affidavit, Form VTR-264', 'Tick how the car was repossessed and print the name of the person signing. They sign it before a notary, and it goes to the county with this title.', 'Form VTR-264');
   if (v.brand === 'rebuilt') add(P, 'print', 'brand_ack', 'Rebuilt salvage disclosure', 'Its own signature. The window notice must be on the car while it is for sale.', '43 TAC 215.160');
   if (v.brand === 'rebuilt') add(P, 'print', 'brand_sign', 'Rebuilt notice for the window', 'On the car the whole time it is for sale. Print it from the Forms library.', '43 TAC 215.160');
-  if (v.brand === 'salvage') add(E, 'todo', 'salvage', 'Salvage title: no plate, special form', 'Use TxDMV form ENF-SAL-221, and do not assign a plate.', 'TxDMV Dealer Manual');
+  if (v.brand === 'salvage') add(P, 'print', 'tx_salvage_ack', 'Salvage disclosure, Form ENF-SAL-221', 'The buyer signs it. Do not assign a plate to a salvage car.', 'TxDMV Dealer Manual');
   if (bhph) { add(P, 'print', 'contract', 'Retail installment contract', 'Complete before signing, no blanks, copy to the buyer.', 'Finance Code 348.101'); add(P, 'print', 'privacy', 'Privacy notice', 'By the time the contract starts.', '16 CFR 313'); add(P, 'print', 'credit_app', 'Credit application', 'Keep it with anything you used to decide.', '7 TAC 84.708'); }
   if (type === 'finance') { add(P, 'print', 'privacy', 'Privacy notice', 'By the time the contract starts.', '16 CFR 313'); add(P, 'print', 'credit_app', 'Credit application', "Dealer Desk's or the lender's. Keep it in the file.", '7 TAC 84.708'); }
   if (n(d.gap) > 0 || n(d.service_contract) > 0) add(P, 'print', 'optional_products', 'Optional products disclosure', 'Shows the buyer was told these are optional.', 'Finance Code 348.124');
@@ -105,7 +105,7 @@ export function check({ deal: d, vehicle: v = {}, customer: c = {}, cobuyer: co 
   // --- done elsewhere ---
   if (ws) {
     add(E, 'todo', 'gdn', "Copy of the buying dealer's license", 'Check it is current.', 'TxDMV Dealer Manual 4.2');
-    add(E, 'todo', 'f14313', 'Resale certificate, Form 14-313', 'The buying dealer signs it. Keep it; do not send it in.', '34 TAC 3.285');
+    add(P, 'print', 'tx_14313', 'Resale certificate, Form 14-313', 'The buying dealer signs it. Keep it; do not send it in.', '34 TAC 3.285');
   } else {
     add(E, 'todo', 'plate', 'Assign the plate in ePLATE', `${oos ? 'A green 60-day plate for a buyer leaving Texas' : 'Metal plate on the sale date'}, $10 fee. Keep your copy of the plate receipt in the deal file.`, '43 TAC 215.144, 215.155');
     const days = bhph ? 45 : 30, due = titleDue({ ...d, date: sale });
@@ -119,7 +119,7 @@ export function check({ deal: d, vehicle: v = {}, customer: c = {}, cobuyer: co 
     }
     add(E, 'todo', 'ofac', 'Check the buyer against the OFAC list', 'Free search on the Treasury site. Keep the result.', 'OFAC FAQ 11');
   }
-  if (oos) add(E, 'todo', 'f14312', 'Out-of-state exemption, Form 14-312', 'The buyer signs it at the sale. Keep it 4 years.', '34 TAC 3.90');
+  if (oos) add(P, 'print', 'tx_14312', 'Out-of-state exemption, Form 14-312', 'The buyer signs it at the sale. Keep it 4 years.', '34 TAC 3.90');
   if (trade) {
     const newer = odometerNeeded(d.trade_year, year);
     add(E, 'todo', 'tradetitle', 'Title for the trade-in', n(d.trade_payoff) > 0 ? 'Comes from the lienholder. If you need a power of attorney, use the secure VTR-271-A form from TxDMV; it cannot be printed here.' : newer ? 'The owners sign the title over to you. A VTR-271 cannot be used to assign a 2011 or newer title.' : 'The owners sign the title over to you.', '49 CFR 580.13');

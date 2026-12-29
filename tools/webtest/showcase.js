@@ -6,7 +6,7 @@ const path = require('path');
 const WEB = path.join(__dirname, '../../web');
 const OUT = process.argv[2] || path.join(__dirname, 'showcase');
 fs.mkdirSync(OUT, { recursive: true });
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 
 // A simple studio-style picture of a car in the given paint color (demo photos only).
 function carPic(paint, bg1, bg2) {

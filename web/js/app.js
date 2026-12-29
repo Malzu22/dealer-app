@@ -678,7 +678,7 @@ function vehicleForm(v = null) {
 const formButton = k => `<button class="btn" data-form="${k}"><b>${esc(FM.formName(k))}</b><span>${esc(FM.formNote(k))}</span></button>`;
 // Forms made from a car alone: window sticker, hang tags, Buyers Guide, purchase order, title brand notice.
 function carForms(car) {
-  const keys = ['window_sticker', 'hang_tag', 'buyers_guide', 'purchase_order', ...(car.brand ? ['brand_sign', 'tx_rebuilt'] : [])];
+  const keys = ['window_sticker', 'hang_tag', 'buyers_guide', 'buyers_guide_es', 'purchase_order', 'tx_certcopy', 'tx_sof', ...(car.brand ? ['brand_sign', 'tx_rebuilt', 'tx_salvage_title'] : [])];
   modal(`<h2>Print for ${esc(L.vehicleName(car))}</h2>
     <div class="formlist">${keys.map(formButton).join('')}</div>
     <div class="actions"><button class="btn" data-close>Close</button></div>`, (el, close) => {
@@ -690,7 +690,8 @@ function carForms(car) {
   });
 }
 const NEED_NOTE = { tx_poa_co: 'Add a co-buyer to the deal', tx_poa_trade: 'Add a trade-in', tx_vtn_trade: 'Add a trade-in', odometer_trade: 'Add a trade-in',
-  trade_payoff: 'Add a trade payoff', brand_ack: 'Car has no title brand', tx_rebuilt: 'Car has no title brand' };
+  trade_payoff: 'Add a trade payoff', brand_ack: 'Car has no title brand', tx_rebuilt: 'Car has no title brand', tx_survivor: 'Add a co-buyer to the deal', tx_salvage_ack: 'For a car with a salvage title',
+  tx_14312: 'For a buyer taking the car out of Texas', tx_14313: 'For a sale to another dealer', trade_equity: 'For a financed deal with a trade-in' };
 // Print screen for a deal, like DealerCenter's: print packs, or pick forms from the library.
 function printDialog(deal) {
   const car = byId('vehicles', deal.vehicle_id) || {};

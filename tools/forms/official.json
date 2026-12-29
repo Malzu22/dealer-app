@@ -1,9 +1,15 @@
 {
  "_about": "Official state and federal forms the website fills in. build.py turns each PDF page into a picture in web/forms/ and writes web/forms/official.json with where each box is. {name} is filled from the deal; a check is ticked when its condition is true. pages = which PDF pages print (0 = first).",
+ "_squares": [
+  "PWD-143.pdf",
+  "PWD-144.pdf",
+  "PWD-403.pdf",
+  "ENF-SAL-221.pdf"
+ ],
  "tx_130u": {
   "title": "Application for Texas Title and/or Registration (Form 130-U)",
   "short": "130-U title application",
-  "cat": "Title",
+  "cat": "Title and registration",
   "file": "Form-130-U.pdf",
   "pages": [
    0
@@ -99,12 +105,13 @@
     "/On",
     "sale"
    ]
-  ]
+  ],
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/Form-130-U.pdf"
  },
  "tx_poa": {
   "title": "Limited Power of Attorney, buyer (Form VTR-271)",
   "short": "VTR-271 power of attorney (buyer)",
-  "cat": "Title",
+  "cat": "Title and registration",
   "file": "VTR-271.pdf",
   "pages": [
    0
@@ -123,12 +130,13 @@
    "City County State Zip_2": "{dealer_city_line}",
    "Printed Name": "{buyer_name}",
    "Date": "{date}"
-  }
+  },
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-271.pdf"
  },
  "tx_poa_co": {
   "title": "Limited Power of Attorney, co-buyer (Form VTR-271)",
   "short": "VTR-271 power of attorney (co-buyer)",
-  "cat": "Title",
+  "cat": "Title and registration",
   "file": "VTR-271.pdf",
   "pages": [
    0
@@ -148,12 +156,13 @@
    "City County State Zip_2": "{dealer_city_line}",
    "Printed Name": "{cobuyer_name}",
    "Date": "{date}"
-  }
+  },
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-271.pdf"
  },
  "tx_poa_trade": {
   "title": "Limited Power of Attorney, trade-in (Form VTR-271)",
   "short": "VTR-271 power of attorney (trade-in)",
-  "cat": "Title",
+  "cat": "Trade-in",
   "file": "VTR-271.pdf",
   "pages": [
    0
@@ -162,7 +171,8 @@
   "fields": {
    "Vehicle Identification Number": "{trade_vin}",
    "Year": "{trade_year}",
-   "Make": "{trade_make}", "Body Style": "{trade_body}",
+   "Make": "{trade_make}",
+   "Body Style": "{trade_body}",
    "Model": "{trade_model}",
    "First Name or Entity Name Middle Name Last Name Suffix if any": "{buyer_name}",
    "Address": "{buyer_street}",
@@ -172,12 +182,13 @@
    "City County State Zip_2": "{dealer_city_line}",
    "Printed Name": "{buyer_name}",
    "Date": "{date}"
-  }
+  },
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-271.pdf"
  },
  "tx_vtn": {
   "title": "Texas Motor Vehicle Transfer Notification, sold car (Form VTR-346)",
   "short": "VTR-346 transfer notification (sold car)",
-  "cat": "Title",
+  "cat": "Title and registration",
   "file": "VTR-346.pdf",
   "pages": [
    0
@@ -200,12 +211,13 @@
    "Email_2": "{buyer_email}",
    "Printed Name": "{dealer_name}",
    "Date": "{date}"
-  }
+  },
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-346.pdf"
  },
  "tx_vtn_trade": {
   "title": "Texas Motor Vehicle Transfer Notification, trade-in (Form VTR-346)",
   "short": "VTR-346 transfer notification (trade-in)",
-  "cat": "Title",
+  "cat": "Trade-in",
   "file": "VTR-346.pdf",
   "pages": [
    0
@@ -214,7 +226,8 @@
   "fields": {
    "Vehicle Identification Number": "{trade_vin}",
    "Year": "{trade_year}",
-   "Make": "{trade_make}", "Body Style": "{trade_body}",
+   "Make": "{trade_make}",
+   "Body Style": "{trade_body}",
    "Model": "{trade_model}",
    "Date of Transfer month day and year": "{date}",
    "First Name or Entity Name as shown on the Texas title Middle Name if any Last Name Suffix if any": "{buyer_name}",
@@ -227,12 +240,13 @@
    "Email_2": "{dealer_email}",
    "Printed Name": "{buyer_name}",
    "Date": "{date}"
-  }
+  },
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-346.pdf"
  },
  "tx_repo": {
   "title": "Repossessed Vehicle Affidavit (Form VTR-264)",
   "short": "VTR-264 repossessed vehicle affidavit",
-  "cat": "Title",
+  "cat": "Title and registration",
   "file": "VTR-264.pdf",
   "pages": [
    0
@@ -248,12 +262,13 @@
    "Date of Repossession": "{repo_date}",
    "Email": "{repo_email}",
    "Address City State Zip": "{repo_address}"
-  }
+  },
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-264.pdf"
  },
  "tx_rebuilt": {
   "title": "Rebuilt Vehicle Statement (Form VTR-61)",
   "short": "VTR-61 rebuilt vehicle statement",
-  "cat": "Title",
+  "cat": "Title and registration",
   "file": "VTR-61.pdf",
   "pages": [
    0,
@@ -267,7 +282,8 @@
    "Model": "{model}",
    "First Name or Entity Name Middle Name Last Name Suffix if any": "{dealer_name}",
    "Printed Name (Same as Signature)": "{dealer_name}"
-  }
+  },
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-61.pdf"
  },
  "buyers_guide": {
   "title": "FTC Buyers Guide (official form)",
@@ -318,6 +334,1598 @@
     "/1",
     "service_contracts"
    ]
+  ],
+  "src": "https://www.ftc.gov/business-guidance/resources/buyers-guide"
+ },
+ "tx_certcopy": {
+  "title": "Application for a Certified Copy of Title (Form VTR-34)",
+  "short": "VTR-34 certified copy of title",
+  "cat": "Title and registration",
+  "file": "VTR-34.pdf",
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/Form_VTR-34.pdf",
+  "pages": [
+   0,
+   1
+  ],
+  "fields": {
+   "Vehicle Identification Number": "{vin}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "Model": "{model}",
+   "First Name or Entity Name Middle Name Last Name Suffix if any": "{buyer_name}",
+   "Mailing Address City State Zip": "{buyer_address}",
+   "Email": "{buyer_email}",
+   "Phone Number": "{buyer_phone}",
+   "Issued By state or country": "{id_state}",
+   "ID Number": "{id_number}",
+   "Expiration Date": "{id_expiry}",
+   "Printed Name Sames as Signature": "{buyer_name}",
+   "Printed Name Sames as Signature2": "{cobuyer_name}",
+   "Date": "{date}",
+   "Date_2": "{cobuyer_date}"
+  },
+  "checks": [
+   [
+    "US Driver LicenseID Card",
+    "/On",
+    "dl"
+   ],
+   [
+    "Passport",
+    "/On",
+    "passport"
+   ]
   ]
+ },
+ "tx_lien_release": {
+  "title": "Prescribed Form for Release of Lien (Form VTR-266)",
+  "short": "VTR-266 release of lien",
+  "cat": "Title and registration",
+  "file": "VTR-266.pdf",
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-266.pdf",
+  "pages": [
+   0
+  ],
+  "fields": {
+   "Vehicle Identification Number": "{vin}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "Model": "{model}",
+   "Lienholder Name": "{lh_name}",
+   "Address City State Zip": "{lh_address}",
+   "Phone Number": "{lh_phone}",
+   "Email": "{lh_email}"
+  },
+  "checks": []
+ },
+ "tx_liens": {
+  "title": "Additional Liens Statement (Form VTR-267)",
+  "short": "VTR-267 additional liens",
+  "cat": "Title and registration",
+  "file": "VTR-267.pdf",
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-267.pdf",
+  "pages": [
+   0
+  ],
+  "fields": {
+   "Vehicle Identification Number": "{vin}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "Model": "{model}",
+   "Text1": "{buyer_name}",
+   "Text2": "{cobuyer_name}",
+   "Date": "{date}",
+   "Date_2": "{cobuyer_date}"
+  },
+  "checks": []
+ },
+ "tx_survivor": {
+  "title": "Rights of Survivorship Ownership Agreement for a Motor Vehicle (Form VTR-122)",
+  "short": "VTR-122 rights of survivorship",
+  "cat": "Title and registration",
+  "file": "VTR-122.pdf",
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-122.pdf",
+  "pages": [
+   0,
+   1
+  ],
+  "fields": {
+   "Vehicle Identification Number": "{vin}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "Model": "{model}"
+  },
+  "checks": []
+ },
+ "tx_sof": {
+  "title": "Bonded Title Application or Tax Collector Hearing Statement of Fact (Form VTR-130-SOF)",
+  "short": "VTR-130-SOF bonded title statement of fact",
+  "cat": "Title and registration",
+  "file": "VTR-130-SOF.pdf",
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-130-SOF.pdf",
+  "pages": [
+   0,
+   1
+  ],
+  "fields": {
+   "Vehicle Identification Number": "{vin}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "Model": "{model}",
+   "Vehicle Purchased or Obtained From Name of Individual or Entity": "{seller_name}",
+   "Odometer Reading no tenths": "{miles_plain}",
+   "Purchase Date": "{acquired_date}",
+   "Purchase Price": "{cost_plain}",
+   "Name": "{dealer_name}",
+   "Address": "{dealer_address}",
+   "Email": "{dealer_email}",
+   "Phone Number": "{dealer_phone}"
+  },
+  "checks": []
+ },
+ "tx_trailer": {
+  "title": "Trailer Verification Statement of Fact (Form VTR-141)",
+  "short": "VTR-141 trailer statement of fact",
+  "cat": "Title and registration",
+  "file": "VTR-141.pdf",
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-141.pdf",
+  "pages": [
+   0,
+   1
+  ],
+  "fields": {
+   "Vehicle Identification Number": "{vin}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "PrintedName1": "{buyer_name}",
+   "PrintedName2": "{cobuyer_name}",
+   "Date": "{date}",
+   "Date_2": "{cobuyer_date}"
+  },
+  "checks": []
+ },
+ "tx_travel_trailer": {
+  "title": "Self-Certification of Travel Trailers More Than 7,500 lbs. (Form VTR-269)",
+  "short": "VTR-269 travel trailer self-certification",
+  "cat": "Title and registration",
+  "file": "VTR-269.pdf",
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-269.pdf",
+  "pages": [
+   0
+  ],
+  "fields": {
+   "First Name": "{buyer_first}",
+   "Middle Name": "{buyer_middle}",
+   "Last Name": "{buyer_last}",
+   "Address": "{buyer_street}",
+   "City": "{buyer_city}",
+   "State": "{buyer_state}",
+   "ZIP": "{buyer_zip}",
+   "Email": "{buyer_email}",
+   "Phone Number": "{buyer_phone}",
+   "Vehicle Identification Number": "{vin}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "Date": "{date}"
+  },
+  "checks": []
+ },
+ "tx_plate_transfer": {
+  "title": "License Plate Transfer Form (Form VTR-904)",
+  "short": "VTR-904 plate transfer",
+  "cat": "Plates and permits",
+  "file": "VTR-904.pdf",
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-904.pdf",
+  "pages": [
+   0
+  ],
+  "fields": {
+   "Middle Name": "{buyer_middle}",
+   "Last Name": "{buyer_last}",
+   "Address": "{buyer_street}",
+   "City": "{buyer_city}",
+   "State": "{buyer_state}",
+   "ZIP": "{buyer_zip}",
+   "Email": "{buyer_email}",
+   "Phone Number": "{buyer_phone}",
+   "First Name or Entity Name": "{buyer_first}",
+   "Dealer Name": "{dealer_name}",
+   "Dealer GDN": "{dealer_license}",
+   "Vehicle Identification Number": "{vin}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "License Plate Number": "{trade_plate}",
+   "Printed Name": "{buyer_name}",
+   "Date": "{date}"
+  },
+  "checks": []
+ },
+ "tx_permit": {
+  "title": "Application for Timed Temporary Permits (Form VTR-66)",
+  "short": "VTR-66 30-day temporary permit",
+  "cat": "Plates and permits",
+  "file": "VTR-66.pdf",
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-66.pdf",
+  "pages": [
+   0,
+   1
+  ],
+  "fields": {
+   "First Name": "{buyer_first}",
+   "Middle Initial": "{buyer_middle}",
+   "Last Name": "{buyer_last}",
+   "Address": "{buyer_street}",
+   "City": "{buyer_city}",
+   "State": "{buyer_state}",
+   "ZIP": "{buyer_zip}",
+   "Email": "{buyer_email}",
+   "Phone Number": "{buyer_phone}",
+   "Vehicle Identification Number": "{vin}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "Model": "{model}",
+   "Major Color": "{color}",
+   "Date": "{date}"
+  },
+  "checks": []
+ },
+ "tx_plate_replace": {
+  "title": "Application for Replacement License Plate(s) and/or Registration Sticker (Form VTR-60)",
+  "short": "VTR-60 replacement plates or sticker",
+  "cat": "Plates and permits",
+  "file": "VTR-60.pdf",
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-60.pdf",
+  "pages": [
+   0
+  ],
+  "fields": {
+   "First Name": "{buyer_first}",
+   "Middle Name": "{buyer_middle}",
+   "Last Name": "{buyer_last}",
+   "Address": "{buyer_street}",
+   "City": "{buyer_city}",
+   "State": "{buyer_state}",
+   "ZIP": "{buyer_zip}",
+   "Email": "{buyer_email}",
+   "Phone Number": "{buyer_phone}",
+   "County": "{buyer_county}",
+   "Vehicle Identification Number": "{vin}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "Date": "{date}"
+  },
+  "checks": []
+ },
+ "tx_farm": {
+  "title": "Application for Farm License Plates (Form VTR-52-A)",
+  "short": "VTR-52-A farm plates",
+  "cat": "Plates and permits",
+  "file": "VTR-52-A.pdf",
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-52-A.pdf",
+  "pages": [
+   0,
+   1
+  ],
+  "fields": {
+   "First Name": "{buyer_first}",
+   "Middle Name": "{buyer_middle}",
+   "Last Name": "{buyer_last}",
+   "Address": "{buyer_street}",
+   "City": "{buyer_city}",
+   "State": "{buyer_state}",
+   "ZIP": "{buyer_zip}",
+   "Email": "{buyer_email}",
+   "Phone Number": "{buyer_phone}",
+   "County": "{buyer_county}",
+   "Vehicle Identification Number": "{vin}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "Date": "{date}"
+  },
+  "checks": []
+ },
+ "tx_antique": {
+  "title": "Application for Antique License Plate (Form VTR-54)",
+  "short": "VTR-54 antique plate",
+  "cat": "Plates and permits",
+  "file": "VTR-54.pdf",
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-54.pdf",
+  "pages": [
+   0
+  ],
+  "fields": {
+   "First Name": "{buyer_first}",
+   "Middle Name": "{buyer_middle}",
+   "Last Name": "{buyer_last}",
+   "Address": "{buyer_street}",
+   "City": "{buyer_city}",
+   "State": "{buyer_state}",
+   "ZIP": "{buyer_zip}",
+   "Email": "{buyer_email}",
+   "Phone Number": "{buyer_phone}",
+   "County": "{buyer_county}",
+   "Vehicle Identification Number": "{vin}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "Date": "{date}"
+  },
+  "checks": []
+ },
+ "tx_classic": {
+  "title": "Application for Classic License Plates (Form VTR-850)",
+  "short": "VTR-850 classic plates",
+  "cat": "Plates and permits",
+  "file": "VTR-850.pdf",
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-850.pdf",
+  "pages": [
+   0,
+   1
+  ],
+  "fields": {
+   "First Name": "{buyer_first}",
+   "Middle Name": "{buyer_middle}",
+   "Last Name": "{buyer_last}",
+   "Address": "{buyer_street}",
+   "City": "{buyer_city}",
+   "State": "{buyer_state}",
+   "ZIP": "{buyer_zip}",
+   "Email": "{buyer_email}",
+   "Phone Number": "{buyer_phone}",
+   "County": "{buyer_county}",
+   "Vehicle Identification Number": "{vin}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "Date": "{date}"
+  },
+  "checks": []
+ },
+ "tx_salvage_title": {
+  "title": "Application for Salvage or Nonrepairable Vehicle Title (Form VTR-441)",
+  "short": "VTR-441 salvage or nonrepairable title",
+  "cat": "Salvage and export",
+  "file": "VTR-441.pdf",
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-441.pdf",
+  "pages": [
+   0,
+   1
+  ],
+  "fields": {
+   "Vehicle Identification Number": "{vin}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "Model": "{model}",
+   "Odometer Reading no tenths": "{miles_plain}",
+   "First Name or Entity Name Middle Name Last Name Suffix if any": "{dealer_name}",
+   "Address City State Zip": "{dealer_address}",
+   "Email": "{dealer_email}",
+   "Phone Number": "{dealer_phone}"
+  },
+  "checks": [
+   [
+    "exempt",
+    "/On",
+    "odo_exempt"
+   ]
+  ]
+ },
+ "tx_salvage_ack": {
+  "title": "Salvage Motor Vehicle Disclosure (Form ENF-SAL-221)",
+  "short": "ENF-SAL-221 salvage disclosure",
+  "cat": "Salvage and export",
+  "file": "ENF-SAL-221.pdf",
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/ENF-SAL-221.pdf",
+  "pages": [
+   0
+  ],
+  "fields": {
+   "Year": "{year}",
+   "Make": "{make}",
+   "VIN": "{vin}",
+   "I Printed Name of Purchaser": "{buyer_name}"
+  },
+  "checks": []
+ },
+ "tx_demolish": {
+  "title": "Application for Authority to Dispose of a Motor Vehicle to a Demolisher after Statutory Foreclosure (Form VTR-71-6)",
+  "short": "VTR-71-6 dispose of a car to a demolisher",
+  "cat": "Salvage and export",
+  "file": "VTR-71-6.pdf",
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-71-6.pdf",
+  "pages": [
+   0,
+   1
+  ],
+  "fields": {
+   "Vehicle Identification Number": "{vin}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "Model": "{model}",
+   "Odometer Reading no tenths": "{miles_plain}",
+   "Physical Location of the Vehicle": "{dealer_address}",
+   "Business Name": "{dealer_name}",
+   "License Number if applicable": "{dealer_license}",
+   "Address City State Zip": "{dealer_address}"
+  },
+  "checks": [
+   [
+    "Exempt",
+    "/On",
+    "odo_exempt"
+   ]
+  ]
+ },
+ "tx_export_cert": {
+  "title": "Purchaser's Certification of Export-Only Sale (Form VTR-901)",
+  "short": "VTR-901 export-only sale certification",
+  "cat": "Salvage and export",
+  "file": "VTR-901.pdf",
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-901.pdf",
+  "pages": [
+   0
+  ],
+  "fields": {
+   "Vehicle Identification Number": "{vin}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "Model": "{model}",
+   "Dealer or Government Agency Name": "{dealer_name}",
+   "Dealer License Number if applicable": "{dealer_license}",
+   "Date of Sale": "{date}",
+   "Address City State Zip": "{dealer_address}",
+   "First Name or Entity Name Middle Name Last Name Suffix if any": "{buyer_name}",
+   "Type of Government Issued Photo ID": "{id_type_name}",
+   "Jurisdiction that Issued the Photo ID": "{id_state}",
+   "Photo ID Number": "{id_number}",
+   "Address City StateCountry ZipPostal Code": "{buyer_address}",
+   "Printed Name": "{buyer_name}",
+   "Date": "{date}"
+  },
+  "checks": []
+ },
+ "tx_export_record": {
+  "title": "For Export-Only Sales Record (Form VTR-902)",
+  "short": "VTR-902 export-only sales record",
+  "cat": "Salvage and export",
+  "file": "VTR-902.pdf",
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-902.pdf",
+  "pages": [
+   0,
+   1
+  ],
+  "fields": {
+   "Vehicle Identification Number": "{vin}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "Model": "{model}",
+   "Type of Government Issued Photo Identification ID": "{id_type_name}",
+   "Jurisdiction That Issued the Photo ID": "{id_state}",
+   "Photo ID Number": "{id_number}",
+   "Dealer or Government Agency Name": "{dealer_name}",
+   "Phone Number": "{dealer_phone}",
+   "Dealer License Number if applicable": "{dealer_license}",
+   "Address City State Zip": "{dealer_address}",
+   "First Name or Entity Name Middle Name Last Name Suffix if any": "{buyer_name}",
+   "Address City Country Postal Code": "{buyer_address}",
+   "Date of Sale": "{date}"
+  },
+  "checks": []
+ },
+ "tx_casual_record": {
+  "title": "Casual Sales Record (Form VTR-903)",
+  "short": "VTR-903 casual sales record",
+  "cat": "Salvage and export",
+  "file": "VTR-903.pdf",
+  "src": "https://www.txdmv.gov/sites/default/files/form_files/VTR-903.pdf",
+  "pages": [
+   0,
+   1
+  ],
+  "fields": {
+   "Vehicle Identification Number": "{vin}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "Model": "{model}",
+   "Type of Government Issued Photo Identification ID": "{id_type_name}",
+   "Jurisdiction That Issued the Photo ID": "{id_state}",
+   "Photo ID Number": "{id_number}",
+   "Dealer or Insurance Company Name": "{dealer_name}",
+   "Phone Number": "{dealer_phone}",
+   "Dealer License Number if applicable": "{dealer_license}",
+   "Address City State Zip": "{dealer_address}",
+   "First Name or Entity Name Middle Name Last Name Suffix if any": "{buyer_name}",
+   "Address City State Zip_2": "{buyer_address}",
+   "Date of Sale": "{date}",
+   "Sales Price": "{sale_price}"
+  },
+  "checks": []
+ },
+ "tx_14312": {
+  "title": "Texas Motor Vehicle Sales Tax Exemption Certificate for Vehicles Taken Out of State (Form 14-312)",
+  "short": "14-312 out-of-state buyer exemption",
+  "cat": "Taxes and IRS",
+  "file": "14-312.pdf",
+  "src": "https://comptroller.texas.gov/forms/14-312.pdf",
+  "pages": [
+   0
+  ],
+  "fields": {
+   "Purch": "{buyer_name}",
+   "PurchSt": "{buyer_street}",
+   "PurchCty": "{buyer_city_line2}",
+   "PurchPh": "{buyer_phone}",
+   "VehId": "{vin}",
+   "VehMake": "{make}",
+   "VehYear": "{year}",
+   "SigDate": "{date}",
+   "Seller": "{dealer_name}",
+   "SellSt": "{dealer_street}",
+   "SellCty": "{dealer_city_line2}",
+   "RegSt": "{out_state}"
+  },
+  "checks": []
+ },
+ "tx_14313": {
+  "title": "Texas Motor Vehicle Sales Tax Resale Certificate (Form 14-313)",
+  "short": "14-313 resale certificate (sale to a dealer)",
+  "cat": "Taxes and IRS",
+  "file": "14-313.pdf",
+  "src": "https://comptroller.texas.gov/forms/14-313.pdf",
+  "pages": [
+   0
+  ],
+  "fields": {
+   "Purch": "{buyer_name}",
+   "PurchSt": "{buyer_street}",
+   "PurchCty": "{buyer_city_line2}",
+   "PurchPh": "{buyer_phone}",
+   "VehId": "{vin}",
+   "VehMake": "{make}",
+   "VehYear": "{year}",
+   "SigDate": "{date}",
+   "Seller": "{dealer_name}",
+   "SellSt": "{dealer_street}",
+   "SellCty": "{dealer_city_line2}",
+   "DealNo": "{buyer_gdn}"
+  },
+  "checks": []
+ },
+ "tx_14319": {
+  "title": "Texas Motor Vehicle Tax Exemption Certificate for Agricultural and Timber Operations (Form 14-319)",
+  "short": "14-319 farm and timber exemption",
+  "cat": "Taxes and IRS",
+  "file": "14-319.pdf",
+  "src": "https://comptroller.texas.gov/forms/14-319.pdf",
+  "pages": [
+   0,
+   1
+  ],
+  "fields": {
+   "SellerDealerName": "{dealer_name}",
+   "SellerDealerAddress": "{dealer_street}",
+   "SellerDealerCity": "{dealer_city_line2}",
+   "SellerDealerPhone": "{dealer_phone}",
+   "PurchaserName": "{buyer_name}",
+   "PurchaserAddress": "{buyer_street}",
+   "PurchaserCity": "{buyer_city_line2}",
+   "PurchaserPhone": "{buyer_phone}",
+   "VIN": "{vin}",
+   "Make": "{make}",
+   "Model year": "{year}",
+   "PurchaserPrintName": "{buyer_name}",
+   "Date": "{date}"
+  },
+  "checks": []
+ },
+ "tx_01339": {
+  "title": "Texas Sales and Use Tax Resale Certificate and Exemption Certification (Form 01-339)",
+  "short": "01-339 resale certificate (parts and supplies)",
+  "cat": "Taxes and IRS",
+  "file": "01-339.pdf",
+  "src": "https://comptroller.texas.gov/forms/01-339.pdf",
+  "pages": [
+   0,
+   1
+  ],
+  "fields": {
+   "Purchaser": "{dealer_name}",
+   "Purchaser phone": "{dealer_phone}",
+   "Purchaser address": "{dealer_street}",
+   "Purchaser city, state, ZIP": "{dealer_city_line2}"
+  },
+  "checks": []
+ },
+ "tx_01924": {
+  "title": "Texas Agricultural Sales and Use Tax Exemption Certificate (Form 01-924)",
+  "short": "01-924 farm sales tax exemption",
+  "cat": "Taxes and IRS",
+  "file": "01-924.pdf",
+  "src": "https://comptroller.texas.gov/forms/01-924.pdf",
+  "pages": [
+   0,
+   1
+  ],
+  "fields": {
+   "NameR": "{dealer_name}",
+   "StrAddyR": "{dealer_street}",
+   "CSZ-1": "{dealer_city_line2}",
+   "NameA": "{buyer_name}",
+   "StrAddyA": "{buyer_street}",
+   "CSZ-2": "{buyer_city_line2}",
+   "DTPhone": "{buyer_phone}",
+   "PrintedName": "{buyer_name}",
+   "Date2_af_date": "{date}"
+  },
+  "checks": []
+ },
+ "tx_50246": {
+  "title": "Dealer's Motor Vehicle Inventory Tax Statement (Form 50-246)",
+  "short": "50-246 monthly inventory tax statement",
+  "cat": "Taxes and IRS",
+  "file": "50-246.pdf",
+  "src": "https://comptroller.texas.gov/forms/50-246.pdf",
+  "pages": [
+   0,
+   1,
+   2
+  ],
+  "fields": {
+   "Month": "{vit_month}",
+   "Deater's name": "{dealer_name}",
+   "Dealer's mailing address": "{dealer_street}",
+   "Dealers city, state, ZIP code": "{dealer_city_line2}",
+   "Dealer's phone number": "{dealer_phone}",
+   "Name of business": "{dealer_name}",
+   "Business address": "{dealer_address}",
+   "Business start date": "{business_start}",
+   "GDN": "{dealer_license}",
+   "Date of Sale_1": "{s1_date}",
+   "Model Year_1": "{s1_year}",
+   "Make_1": "{s1_make}",
+   "Vehicle Identification Number_1": "{s1_vin}",
+   "Purchasers Name_1": "{s1_buyer}",
+   "Type of Sale_1": "{s1_type}",
+   "Sales Price_1": "{s1_price}",
+   "Unit Property Tax_1": "{s1_tax}",
+   "Date of Sale_2": "{s2_date}",
+   "Model Year_2": "{s2_year}",
+   "Make_2": "{s2_make}",
+   "Vehicle Identification Number_2": "{s2_vin}",
+   "Purchasers Name_2": "{s2_buyer}",
+   "Type of Sale_2": "{s2_type}",
+   "Sales Price_2": "{s2_price}",
+   "Unit Property Tax_2": "{s2_tax}",
+   "Date of Sale_3": "{s3_date}",
+   "Model Year_3": "{s3_year}",
+   "Make_3": "{s3_make}",
+   "Vehicle Identification Number_3": "{s3_vin}",
+   "Purchasers Name_3": "{s3_buyer}",
+   "Type of Sale_3": "{s3_type}",
+   "Sales Price_3": "{s3_price}",
+   "Unit Property Tax_3": "{s3_tax}",
+   "Date of Sale_4": "{s4_date}",
+   "Model Year_4": "{s4_year}",
+   "Make_4": "{s4_make}",
+   "Vehicle Identification Number_4": "{s4_vin}",
+   "Purchasers Name_4": "{s4_buyer}",
+   "Type of Sale_4": "{s4_type}",
+   "Sales Price_4": "{s4_price}",
+   "Unit Property Tax_4": "{s4_tax}",
+   "Date of Sale_5": "{s5_date}",
+   "Model Year_5": "{s5_year}",
+   "Make_5": "{s5_make}",
+   "Vehicle Identification Number_5": "{s5_vin}",
+   "Purchasers Name_5": "{s5_buyer}",
+   "Type of Sale_5": "{s5_type}",
+   "Sales Price_5": "{s5_price}",
+   "Unit Property Tax_5": "{s5_tax}",
+   "Date of Sale_6": "{s6_date}",
+   "Model Year_6": "{s6_year}",
+   "Make_6": "{s6_make}",
+   "Vehicle Identification Number_6": "{s6_vin}",
+   "Purchasers Name_6": "{s6_buyer}",
+   "Type of Sale_6": "{s6_type}",
+   "Sales Price_6": "{s6_price}",
+   "Unit Property Tax_6": "{s6_tax}",
+   "Date of Sale_7": "{s7_date}",
+   "Model Year_7": "{s7_year}",
+   "Make_7": "{s7_make}",
+   "Vehicle Identification Number_7": "{s7_vin}",
+   "Purchasers Name_7": "{s7_buyer}",
+   "Type of Sale_7": "{s7_type}",
+   "Sales Price_7": "{s7_price}",
+   "Unit Property Tax_7": "{s7_tax}",
+   "Date of Sale_8": "{s8_date}",
+   "Model Year_8": "{s8_year}",
+   "Make_8": "{s8_make}",
+   "Vehicle Identification Number_8": "{s8_vin}",
+   "Purchasers Name_8": "{s8_buyer}",
+   "Type of Sale_8": "{s8_type}",
+   "Sales Price_8": "{s8_price}",
+   "Unit Property Tax_8": "{s8_tax}",
+   "Date of Sale_9": "{s9_date}",
+   "Model Year_9": "{s9_year}",
+   "Make_9": "{s9_make}",
+   "Vehicle Identification Number_9": "{s9_vin}",
+   "Purchasers Name_9": "{s9_buyer}",
+   "Type of Sale_9": "{s9_type}",
+   "Sales Price_9": "{s9_price}",
+   "Unit Property Tax_9": "{s9_tax}",
+   "Date of Sale_10": "{s10_date}",
+   "Model Year_10": "{s10_year}",
+   "Make_10": "{s10_make}",
+   "Vehicle Identification Number_10": "{s10_vin}",
+   "Purchasers Name_10": "{s10_buyer}",
+   "Type of Sale_10": "{s10_type}",
+   "Sales Price_10": "{s10_price}",
+   "Unit Property Tax_10": "{s10_tax}",
+   "Date of Sale_11": "{s11_date}",
+   "Model Year_11": "{s11_year}",
+   "Make_11": "{s11_make}",
+   "Vehicle Identification Number_11": "{s11_vin}",
+   "Purchasers Name_11": "{s11_buyer}",
+   "Type of Sale_11": "{s11_type}",
+   "Sales Price_11": "{s11_price}",
+   "Unit Property Tax_11": "{s11_tax}",
+   "Date of Sale_12": "{s12_date}",
+   "Model Year_12": "{s12_year}",
+   "Make_12": "{s12_make}",
+   "Vehicle Identification Number_12": "{s12_vin}",
+   "Purchasers Name_12": "{s12_buyer}",
+   "Type of Sale_12": "{s12_type}",
+   "Sales Price_12": "{s12_price}",
+   "Unit Property Tax_12": "{s12_tax}",
+   "Date of Sale_13": "{s13_date}",
+   "Model Year_13": "{s13_year}",
+   "Make_13": "{s13_make}",
+   "Vehicle Identification Number_13": "{s13_vin}",
+   "Purchasers Name_13": "{s13_buyer}",
+   "Type of Sale_13": "{s13_type}",
+   "Sales Price_13": "{s13_price}",
+   "Unit Property Tax_13": "{s13_tax}",
+   "Date of Sale_14": "{s14_date}",
+   "Model Year_14": "{s14_year}",
+   "Make_14": "{s14_make}",
+   "Vehicle Identification Number_14": "{s14_vin}",
+   "Purchasers Name_14": "{s14_buyer}",
+   "Type of Sale_14": "{s14_type}",
+   "Sales Price_14": "{s14_price}",
+   "Unit Property Tax_14": "{s14_tax}",
+   "Date of Sale_15": "{s15_date}",
+   "Model Year_15": "{s15_year}",
+   "Make_15": "{s15_make}",
+   "Vehicle Identification Number_15": "{s15_vin}",
+   "Purchasers Name_15": "{s15_buyer}",
+   "Type of Sale_15": "{s15_type}",
+   "Sales Price_15": "{s15_price}",
+   "Unit Property Tax_15": "{s15_tax}",
+   "Date of Sale_16": "{s16_date}",
+   "Model Year_16": "{s16_year}",
+   "Make_16": "{s16_make}",
+   "Vehicle Identification Number_16": "{s16_vin}",
+   "Purchasers Name_16": "{s16_buyer}",
+   "Type of Sale_16": "{s16_type}",
+   "Sales Price_16": "{s16_price}",
+   "Unit Property Tax_16": "{s16_tax}",
+   "Date of Sale_17": "{s17_date}",
+   "Model Year_17": "{s17_year}",
+   "Make_17": "{s17_make}",
+   "Vehicle Identification Number_17": "{s17_vin}",
+   "Purchasers Name_17": "{s17_buyer}",
+   "Type of Sale_17": "{s17_type}",
+   "Sales Price_17": "{s17_price}",
+   "Unit Property Tax_17": "{s17_tax}",
+   "Date of Sale_18": "{s18_date}",
+   "Model Year_18": "{s18_year}",
+   "Make_18": "{s18_make}",
+   "Vehicle Identification Number_18": "{s18_vin}",
+   "Purchasers Name_18": "{s18_buyer}",
+   "Type of Sale_18": "{s18_type}",
+   "Sales Price_18": "{s18_price}",
+   "Unit Property Tax_18": "{s18_tax}",
+   "Date of Sale_19": "{s19_date}",
+   "Model Year_19": "{s19_year}",
+   "Make_19": "{s19_make}",
+   "Vehicle Identification Number_19": "{s19_vin}",
+   "Purchasers Name_19": "{s19_buyer}",
+   "Type of Sale_19": "{s19_type}",
+   "Sales Price_19": "{s19_price}",
+   "Unit Property Tax_19": "{s19_tax}",
+   "Total Unit Property Tax": "{vit_page_total}",
+   "Unit property tax factor": "{vit_factor}",
+   "Page": "{page}",
+   "Total pages": "{pages}",
+   "Net motor vehicle inventory": "{u_MV}",
+   "Fleet sales": "{u_FL}",
+   "Dealer sales": "{u_DL}",
+   "Subsequent sales": "{u_SS}",
+   "Net motor vehicle inventory_2": "{a_MV}",
+   "Fleet sales_2": "{a_FL}",
+   "Dealer sales_2": "{a_DL}",
+   "Subsequent sales_2": "{a_SS}",
+   "Year": "{vit_year}"
+  },
+  "checks": [],
+  "report": "vit"
+ },
+ "tx_50244": {
+  "title": "Dealer's Motor Vehicle Inventory Declaration (Form 50-244)",
+  "short": "50-244 yearly inventory declaration",
+  "cat": "Taxes and IRS",
+  "file": "50-244.pdf",
+  "src": "https://comptroller.texas.gov/forms/50-244.pdf",
+  "pages": [
+   0,
+   1
+  ],
+  "fields": {
+   "Year": "{vit_year}",
+   "Name of Dealer": "{dealer_name}",
+   "Mailing Address": "{dealer_street}",
+   "City State ZIP Code": "{dealer_city_line2}",
+   "Phone area code and number_4": "{dealer_phone}",
+   "Name of Business": "{dealer_name}",
+   "General Distinguishing Number of Location": "{dealer_license}",
+   "Address of Business Location number street city state ZIP code": "{dealer_address}",
+   "Business Start Date if Not in Business on Jan 1": "{business_start}",
+   "Motor Vehicle Inventory": "{u_MV}",
+   "Fleet Transactions": "{u_FL}",
+   "Dealer Sales": "{u_DL}",
+   "Subsequent Sales": "{u_SS}",
+   "Motor Vehicle Inventory_2": "{a_MV}",
+   "Fleet Transactions_2": "{a_FL}",
+   "Dealer Sales_2": "{a_DL}",
+   "Subsequent Sales_2": "{a_SS}",
+   "Dealers Motor Vehicle Inventory Sales for Prior Year": "{a_MV}",
+   "Market Value for Current Tax Year": "{vit_value}",
+   "On Behalf of name of dealer": "{dealer_name}"
+  },
+  "checks": [],
+  "report": "vity"
+ },
+ "irs_8300": {
+  "title": "Report of Cash Payments Over $10,000 Received in a Trade or Business (IRS Form 8300)",
+  "short": "8300 cash over $10,000 report",
+  "cat": "Taxes and IRS",
+  "file": "IRS-8300.pdf",
+  "src": "https://www.irs.gov/pub/irs-pdf/f8300.pdf",
+  "pages": [
+   0,
+   1
+  ],
+  "fields": {
+   "topmostSubform[0].Page1[0].f1_01[0]": "{buyer_last}",
+   "topmostSubform[0].Page1[0].f1_02[0]": "{buyer_first}",
+   "topmostSubform[0].Page1[0].f1_03[0]": "{buyer_mi}",
+   "topmostSubform[0].Page1[0].f1_05[0]": "{buyer_street}",
+   "topmostSubform[0].Page1[0].Line8_CombField[0].f1_06[0]": "{buyer_dob}",
+   "topmostSubform[0].Page1[0].f1_07[0]": "{buyer_city}",
+   "topmostSubform[0].Page1[0].Line10_CombField[0].f1_08[0]": "{buyer_state}",
+   "topmostSubform[0].Page1[0].f1_09[0]": "{buyer_zip}",
+   "topmostSubform[0].Page1[0].f1_12[0]": "{id_type_name}",
+   "topmostSubform[0].Page1[0].f1_13[0]": "{id_state}",
+   "topmostSubform[0].Page1[0].f1_14[0]": "{id_number}",
+   "topmostSubform[0].Page1[0].f1_32[0]": "{price_whole}",
+   "topmostSubform[0].Page1[0].f1_44[0]": "{car}",
+   "topmostSubform[0].Page1[0].f1_45[0]": "VIN {vin}",
+   "topmostSubform[0].Page1[0].f1_48[0]": "{dealer_name}",
+   "topmostSubform[0].Page1[0].f1_50[0]": "{dealer_street}",
+   "topmostSubform[0].Page1[0].f1_52[0]": "{dealer_city}",
+   "topmostSubform[0].Page1[0].Line39_CombField[0].f1_53[0]": "{dealer_state}",
+   "topmostSubform[0].Page1[0].f1_54[0]": "{dealer_zip}",
+   "topmostSubform[0].Page1[0].f1_59[0]": "{dealer_phone}"
+  },
+  "checks": [],
+  "comb": {
+   "topmostSubform[0].Page1[0].Line8_CombField[0].f1_06[0]": 8,
+   "topmostSubform[0].Page1[0].Line10_CombField[0].f1_08[0]": 2,
+   "topmostSubform[0].Page1[0].Line39_CombField[0].f1_53[0]": 2
+  }
+ },
+ "irs_w9": {
+  "title": "Request for Taxpayer Identification Number and Certification (IRS Form W-9)",
+  "short": "W-9 (your dealership)",
+  "cat": "Taxes and IRS",
+  "file": "IRS-W-9.pdf",
+  "src": "https://www.irs.gov/pub/irs-pdf/fw9.pdf",
+  "pages": [
+   0
+  ],
+  "fields": {
+   "topmostSubform[0].Page1[0].f1_01[0]": "{dealer_name}",
+   "topmostSubform[0].Page1[0].Address_ReadOrder[0].f1_07[0]": "{dealer_street}",
+   "topmostSubform[0].Page1[0].Address_ReadOrder[0].f1_08[0]": "{dealer_city_line2}"
+  },
+  "checks": []
+ },
+ "irs_2848": {
+  "title": "Power of Attorney and Declaration of Representative (IRS Form 2848)",
+  "short": "2848 IRS power of attorney",
+  "cat": "Taxes and IRS",
+  "file": "IRS-2848.pdf",
+  "src": "https://www.irs.gov/pub/irs-pdf/f2848.pdf",
+  "pages": [
+   0,
+   1
+  ],
+  "fields": {
+   "topmostSubform[0].Page1[0].TaxpayerName[0]": "{dealer_name}",
+   "topmostSubform[0].Page1[0].TaxpayerAddress[0]": "{dealer_address}",
+   "topmostSubform[0].Page1[0].TaxpayerTelephone[0]": "{dealer_phone}"
+  },
+  "checks": []
+ },
+ "irs_8936": {
+  "title": "Clean Vehicle Credits (IRS Form 8936)",
+  "short": "8936 clean vehicle credits",
+  "cat": "Taxes and IRS",
+  "file": "IRS-8936.pdf",
+  "src": "https://www.irs.gov/pub/irs-pdf/f8936.pdf",
+  "pages": [
+   0
+  ],
+  "fields": {},
+  "checks": []
+ },
+ "ssa_89": {
+  "title": "Authorization for the SSA to Release SSN Verification (Form SSA-89)",
+  "short": "SSA-89 Social Security number check",
+  "cat": "Financing",
+  "file": "SSA-89.pdf",
+  "src": "https://www.ssa.gov/forms/ssa-89.pdf",
+  "pages": [
+   0
+  ],
+  "fields": {
+   "form1[0].#subform[0].p1_PrintedName_FLD[0]": "{buyer_name}",
+   "form1[0].#subform[0].p1_DOB_FLD[0]": "{buyer_dob_us}",
+   "form1[0].#subform[0].P1_CompanyName_FLD[0]": "{dealer_name}",
+   "form1[0].#subform[0].p1_CompanyAddress_FLD[0]": "{dealer_address}"
+  },
+  "checks": [
+   [
+    "form1[0].#subform[0].p1_Loan_CB[0]",
+    "/1",
+    "financed"
+   ]
+  ]
+ },
+ "trade_equity": {
+  "title": "Texas Disclosure of Equity in Trade-in Motor Vehicle (7 TAC 84.204(h))",
+  "short": "Trade-in equity disclosure (official OCCC form)",
+  "cat": "Trade-in",
+  "file": "OCCC-equity.pdf",
+  "src": "https://occc.texas.gov/wp-content/uploads/2025/11/mvsf-equity-disclosure-form.pdf",
+  "pages": [
+   0
+  ],
+  "fields": {},
+  "checks": [],
+  "boxes": [
+   [
+    0,
+    [
+     238,
+     88,
+     138,
+     13
+    ],
+    "{date}"
+   ],
+   [
+    0,
+    [
+     86,
+     125.5,
+     236,
+     13
+    ],
+    "{buyer_name}"
+   ],
+   [
+    0,
+    [
+     86,
+     137.5,
+     236,
+     13
+    ],
+    "{cobuyer_name}"
+   ],
+   [
+    0,
+    [
+     112,
+     149.5,
+     200,
+     13
+    ],
+    "{date}"
+   ],
+   [
+    0,
+    [
+     326,
+     137.5,
+     202,
+     13
+    ],
+    "{trade_mmy}"
+   ],
+   [
+    0,
+    [
+     352,
+     149.5,
+     176,
+     13
+    ],
+    "{trade_vin}"
+   ],
+   [
+    0,
+    [
+     334,
+     189.5,
+     108,
+     13
+    ],
+    "{equity_allow}"
+   ],
+   [
+    0,
+    [
+     334,
+     219.5,
+     108,
+     13
+    ],
+    "{equity_owed}"
+   ],
+   [
+    0,
+    [
+     334,
+     249.5,
+     108,
+     13
+    ],
+    "{equity_amount}"
+   ],
+   [
+    0,
+    [
+     334,
+     370.5,
+     108,
+     13
+    ],
+    "{price}"
+   ],
+   [
+    0,
+    [
+     334,
+     400.8,
+     108,
+     13
+    ],
+    "{amount_financed}"
+   ],
+   [
+    0,
+    [
+     197,
+     614.5,
+     234,
+     13
+    ],
+    "{dealer_name}"
+   ],
+   [
+    0,
+    [
+     197,
+     637.5,
+     234,
+     13
+    ],
+    "{dealer_street}"
+   ],
+   [
+    0,
+    [
+     197,
+     660.5,
+     234,
+     13
+    ],
+    "{dealer_city_line2}"
+   ],
+   [
+    0,
+    [
+     197,
+     683.5,
+     234,
+     13
+    ],
+    "{dealer_phone}"
+   ]
+  ],
+  "marks": [
+   [
+    0,
+    [
+     446,
+     275,
+     9,
+     9
+    ],
+    "equity_pos"
+   ],
+   [
+    0,
+    [
+     446,
+     299,
+     9,
+     9
+    ],
+    "equity_neg"
+   ]
+  ]
+ },
+ "buyers_guide_es": {
+  "title": "FTC Buyers Guide in Spanish (Guía del Comprador)",
+  "short": "Buyers Guide in Spanish (official FTC form)",
+  "cat": "Buyers Guide",
+  "file": "FTC-Guia-del-Comprador.pdf",
+  "src": "https://www.ftc.gov/system/files/documents/plain-language/spdf-0083-guia-del-comprador.pdf",
+  "pages": [
+   0,
+   2
+  ],
+  "fields": {},
+  "checks": [],
+  "pages_implied": [
+   1,
+   2
+  ],
+  "boxes": [
+   [
+    0,
+    [
+     82,
+     137.5,
+     118,
+     13
+    ],
+    "{make}"
+   ],
+   [
+    0,
+    [
+     203,
+     137.5,
+     88,
+     13
+    ],
+    "{model}"
+   ],
+   [
+    0,
+    [
+     294,
+     137.5,
+     84,
+     13
+    ],
+    "{year}"
+   ],
+   [
+    0,
+    [
+     382,
+     137.5,
+     158,
+     13
+    ],
+    "{vin}"
+   ],
+   [
+    1,
+    [
+     82,
+     137.5,
+     118,
+     13
+    ],
+    "{make}"
+   ],
+   [
+    1,
+    [
+     203,
+     137.5,
+     88,
+     13
+    ],
+    "{model}"
+   ],
+   [
+    1,
+    [
+     294,
+     137.5,
+     84,
+     13
+    ],
+    "{year}"
+   ],
+   [
+    1,
+    [
+     382,
+     137.5,
+     158,
+     13
+    ],
+    "{vin}"
+   ],
+   [
+    2,
+    [
+     82,
+     562,
+     448,
+     13
+    ],
+    "{dealer_name}"
+   ],
+   [
+    2,
+    [
+     82,
+     587,
+     448,
+     13
+    ],
+    "{dealer_address}"
+   ],
+   [
+    2,
+    [
+     82,
+     612,
+     218,
+     13
+    ],
+    "{dealer_phone}"
+   ],
+   [
+    2,
+    [
+     306,
+     612,
+     224,
+     13
+    ],
+    "{dealer_email}"
+   ],
+   [
+    2,
+    [
+     82,
+     637,
+     448,
+     13
+    ],
+    "{complaints}"
+   ]
+  ],
+  "marks": [
+   [
+    0,
+    [
+     80,
+     194,
+     23,
+     23
+    ],
+    "always"
+   ],
+   [
+    1,
+    [
+     80,
+     194,
+     23,
+     23
+    ],
+    "always"
+   ],
+   [
+    0,
+    [
+     80,
+     551,
+     9,
+     9
+    ],
+    "service_contracts"
+   ],
+   [
+    1,
+    [
+     80,
+     551,
+     9,
+     9
+    ],
+    "service_contracts"
+   ]
+  ]
+ },
+ "hc_bill_of_sale": {
+  "title": "Bill of Sale to a Motor Vehicle (Harris County MV-015)",
+  "short": "MV-015 bill of sale",
+  "cat": "Harris County",
+  "file": "HC-MV-015.pdf",
+  "src": "https://www.hctax.net/Forms/MV-015.pdf",
+  "pages": [
+   0
+  ],
+  "fields": {
+   "This  is  to  certify  that  on  the": "{date_day}",
+   "month": "{date_month}",
+   "undefined": "{date_yy}",
+   "did sell the following": "{dealer_name}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "VIN Number": "{vin}",
+   "after rebate": "{sale_price}",
+   "To": "{buyer_name}",
+   "Date of Statement": "{date}",
+   "Printed name same as signature": "{dealer_name}"
+  },
+  "checks": []
+ },
+ "hc_one_same": {
+  "title": "One and Same Statement (Harris County MV-50)",
+  "short": "MV-50 one and same name",
+  "cat": "Harris County",
+  "file": "HC-MV-050.pdf",
+  "src": "https://www.hctax.net/Forms/mv-050.pdf",
+  "pages": [
+   0
+  ],
+  "fields": {
+   "Text23": "{buyer_name}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "VIN": "{vin}",
+   "Date": "{date}"
+  },
+  "checks": []
+ },
+ "hc_facts": {
+  "title": "Statement of Facts, General (Harris County MV-001-A)",
+  "short": "MV-001-A statement of facts",
+  "cat": "Harris County",
+  "file": "HC-MV-001-A.pdf",
+  "src": "https://www.hctax.net/Forms/MV-001-A.pdf",
+  "pages": [
+   0
+  ],
+  "fields": {
+   "Text4": "{year}",
+   "Text5": "{make}",
+   "Vin": "{vin}",
+   "Text7": "{buyer_name_address}"
+  },
+  "checks": []
+ },
+ "hc_authorization": {
+  "title": "Authorization Letter (Harris County MV-454)",
+  "short": "MV-454 authorization letter",
+  "cat": "Harris County",
+  "file": "HC-MV-454.pdf",
+  "src": "https://www.hctax.net/Forms/MV-454.pdf",
+  "pages": [
+   0
+  ],
+  "fields": {
+   "do hereby authorize the following representative": "{buyer_name}",
+   "to complete the following transactions": "{dealer_name}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "Vehicle Identification Number": "{vin}",
+   "Date": "{date}"
+  },
+  "checks": []
+ },
+ "hc_title_service": {
+  "title": "Vehicle Specific Authorization Letter (Harris County TS-12)",
+  "short": "TS-12 title service authorization",
+  "cat": "Harris County",
+  "file": "HC-TS-12.pdf",
+  "src": "https://www.hctax.net/Forms/TS-12.pdf",
+  "pages": [
+   0
+  ],
+  "fields": {
+   "Service Enter as listed on DBA": "{dealer_name}",
+   "Name": "{dealer_name}",
+   "Dealer  If any": "{dealer_license}",
+   "Phone_2": "{dealer_phone}",
+   "Address": "{dealer_street}",
+   "City": "{dealer_city}",
+   "State": "{dealer_state}",
+   "Zip Code": "{dealer_zip}",
+   "Name_2": "{dealer_name}",
+   "Dealer  If any_2": "{dealer_license}",
+   "Phone_3": "{dealer_phone}",
+   "Address_2": "{dealer_street}",
+   "City_2": "{dealer_city}",
+   "State_2": "{dealer_state}",
+   "Zip Code_2": "{dealer_zip}",
+   "Year": "{year}",
+   "Make": "{make}",
+   "Body Style": "{body}",
+   "Vehicle Identification Number": "{vin}",
+   "Date": "{date}"
+  },
+  "checks": []
+ },
+ "pwd_143": {
+  "title": "Vessel/Boat Application (PWD 143)",
+  "short": "PWD 143 boat title and registration",
+  "cat": "Boats",
+  "file": "PWD-143.pdf",
+  "src": "https://tpwd.texas.gov/publications/pwdforms/media/pwd_143_a0900_vessel_boat_application.pdf",
+  "pages": [
+   0,
+   1
+  ],
+  "fields": {
+   "C serial 3": "{vin}",
+   "I serial": "{vin}",
+   "I make of vessel": "{make}",
+   "I model": "{model}",
+   "I model year": "{year}",
+   "F Last Name or Company": "{buyer_last_or_company}",
+   "F first name": "{buyer_first_only}",
+   "F MI": "{buyer_mi}",
+   "F Area code 2": "{buyer_area}",
+   "F Phone 2": "{buyer_phone7}",
+   "F email": "{buyer_email}",
+   "F EIN number": "{buyer_ein}",
+   "F ID number": "{buyer_dl_only}",
+   "F ID state/country": "{dl_state}",
+   "F Address": "{buyer_street}",
+   "F Zip": "{buyer_zip}",
+   "F City": "{buyer_city}",
+   "F State": "{buyer_state}",
+   "F County": "{buyer_county}",
+   "J Last Name": "{dealer_name}",
+   "J Address": "{dealer_street}",
+   "J City": "{dealer_city}",
+   "J State": "{dealer_state}",
+   "J Zip": "{dealer_zip}"
+  },
+  "checks": [
+   [
+    "F ID type",
+    "/0",
+    "dl"
+   ],
+   [
+    "F",
+    "/0",
+    "individual"
+   ],
+   [
+    "F",
+    "/1",
+    "business"
+   ]
+  ]
+ },
+ "pwd_144": {
+  "title": "Outboard Motor Application (PWD 144)",
+  "short": "PWD 144 outboard motor title",
+  "cat": "Boats",
+  "file": "PWD-144.pdf",
+  "src": "https://tpwd.texas.gov/publications/pwdforms/media/pwd_144_a0900_outboard_motor_application.pdf",
+  "pages": [
+   0,
+   1
+  ],
+  "fields": {
+   "C serial": "{vin}",
+   "I serial 2": "{vin}",
+   "I make of motor": "{make}",
+   "I model year 2": "{year}",
+   "F Last Name or Company 2": "{buyer_last_or_company}",
+   "F first name 2": "{buyer_first_only}",
+   "F MI 2": "{buyer_mi}",
+   "F Area code 3": "{buyer_area}",
+   "F Phone 3": "{buyer_phone7}",
+   "F email 2": "{buyer_email}",
+   "F EIN number 2": "{buyer_ein}",
+   "F ID number 2": "{buyer_dl_only}",
+   "F ID state/country 2": "{dl_state}",
+   "F Address 2": "{buyer_street}",
+   "F Zip 2": "{buyer_zip}",
+   "F City 2": "{buyer_city}",
+   "F State 2": "{buyer_state}",
+   "F County 2": "{buyer_county}",
+   "J Last Name 2": "{dealer_name}",
+   "J Address 2": "{dealer_street}",
+   "J City 2": "{dealer_city}",
+   "J State 2": "{dealer_state}",
+   "J Zip 2": "{dealer_zip}"
+  },
+  "checks": [
+   [
+    "F ID type",
+    "/0",
+    "dl"
+   ],
+   [
+    "F",
+    "/0",
+    "individual"
+   ],
+   [
+    "F",
+    "/1",
+    "business"
+   ]
+  ]
+ },
+ "pwd_403": {
+  "title": "Request to Release a Lien, Add a New Lien or Correct a Lien (PWD 403)",
+  "short": "PWD 403 boat lien request",
+  "cat": "Boats",
+  "file": "PWD-403.pdf",
+  "src": "https://tpwd.texas.gov/publications/pwdforms/media/pwd_0403_a0900_request_to_release_a_lien_add_new_lien_or_correct_lien.pdf",
+  "pages": [
+   0
+  ],
+  "fields": {
+   "Make": "{make}",
+   "HIN/MIN or Serial #": "{vin}",
+   "Year Built": "{year}",
+   "Owner Name": "{buyer_name}",
+   "Address": "{buyer_street}",
+   "City": "{buyer_city}",
+   "State": "{buyer_state}",
+   "Zip": "{buyer_zip}",
+   "Area code": "{buyer_area}",
+   "Phone number": "{buyer_phone7}",
+   "Lien Holder Name": "{lh_name}"
+  },
+  "checks": []
  }
 }

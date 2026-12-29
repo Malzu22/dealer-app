@@ -7,7 +7,7 @@ import { run, readPrinted, DEALS } from './typed-core.mjs';
 const HERE = path.dirname(new URL(import.meta.url).pathname), WEB = path.join(HERE, '../../web'), SHOTS = path.join(HERE, 'shots'), errors = [];
 fs.mkdirSync(SHOTS, { recursive: true });
 let fails = 0; const check = (ok, m) => { console.log((ok ? 'PASS ' : 'FAIL ') + m); if (!ok) fails++; };
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 const browser = await chromium.launch(), ctx = await browser.newContext({ viewport: { width: 1360, height: 950 } });
 await ctx.route('**/*', route => {
   const u = new URL(route.request().url()); if (u.hostname !== 'dealer.test') return route.abort();

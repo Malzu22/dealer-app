@@ -65,19 +65,16 @@ export const FORMS = {
 };
 // Links for forms that aren't filled in here.
 export const LINKS = {
-  tx_sof: ['Statement of fact (Form VTR-130-SOF)', 'https://www.txdmv.gov/sites/default/files/form_files/VTR-130-SOF.pdf'],
-  tx_14312: ['Out-of-state buyer tax exemption (Comptroller 14-312)', 'https://comptroller.texas.gov/forms/14-312.pdf'],
-  tx_14313: ['Resale certificate for dealer-to-dealer sales (Comptroller 14-313)', 'https://comptroller.texas.gov/forms/14-313.pdf'],
-  irs_8300: ['Cash over $10,000 report (IRS Form 8300)', 'https://www.irs.gov/pub/irs-pdf/f8300.pdf'],
   tx_all: ['All TxDMV forms', 'https://www.txdmv.gov/forms'],
+  tx_ptax: ['All Comptroller property tax forms', 'https://comptroller.texas.gov/taxes/property-tax/forms/'],
 };
-// The official forms (Form 130-U, VTR-271, VTR-346, VTR-264, VTR-61 and the FTC Buyers Guide), built by
+// The official state, county and federal forms, listed in tools/forms/official.json and built by
 // tools/forms/build.py: a picture of each page and where each box is. Filled in on top of the picture.
 export const OFFICIAL = await fetch(new URL('../forms/official.json', import.meta.url)).then(r => r.ok ? r.json() : {}).catch(() => ({}));
 const isOfficial = k => k in OFFICIAL;
 
 // The forms library, by category, in the order they show.
-export const CATS = ['Title and registration', 'Buyers Guide', 'Sale', 'Disclosures', 'Trade-in', 'Financing', 'For the car', 'Internal'];
+export const CATS = ['Title and registration', 'Buyers Guide', 'Sale', 'Disclosures', 'Trade-in', 'Financing', 'For the car', 'Internal', 'Plates and permits', 'Taxes and IRS', 'Salvage and export', 'Harris County', 'Boats'];
 const CAT_OF = {
   tx_130u: 0, tx_poa: 0, tx_poa_co: 0, tx_vtn: 0, tx_repo: 0, tx_rebuilt: 0, title_worksheet: 7,
   buyers_guide: 1, buyers_guide_dd: 1,
@@ -87,12 +84,13 @@ const CAT_OF = {
   credit_app: 5, contract: 5, schedule: 5, privacy: 5,
   window_sticker: 6, hang_tag: 6, purchase_order: 6, brand_sign: 6, recap: 7,
 };
-export const LIBRARY = Object.keys(CAT_OF).filter(k => FORMS[k] || OFFICIAL[k]);
-export const catOf = k => CATS[CAT_OF[k]] || 'Other';
+// Official forms not placed above go by their own category, in the order of tools/forms/official.json.
+export const LIBRARY = [...Object.keys(CAT_OF).filter(k => FORMS[k] || OFFICIAL[k]), ...Object.keys(OFFICIAL).filter(k => !(k in CAT_OF) && !OFFICIAL[k].report)];
+export const catOf = k => CATS[CAT_OF[k]] || OFFICIAL[k]?.cat || 'Other';
 export const formName = k => OFFICIAL[k]?.short || FORMS[k]?.[0] || LINKS[k]?.[0] || 'Form';
 export const formNote = k => OFFICIAL[k] ? 'Official form, filled in' : FORMS[k]?.[1] || '';
 /** Forms that need a co-buyer, a trade-in or a saved deal print only when the deal has one. */
-const NEEDS = { odometer: 'miles', odometer_trade: 'tradeMiles', trade_equity: 'tradeFin', tx_poa_co: 'cobuyer', tx_poa_trade: 'tradeOld', tx_repo: 'repo', tx_130u: 'texas', brand_sign: 'rebuilt', optional_products: 'any', tx_vtn_trade: 'trade', trade_payoff: 'payoff',
+const NEEDS = { odometer: 'miles', odometer_trade: 'tradeMiles', trade_equity: 'tradeFin', tx_poa_co: 'cobuyer', tx_survivor: 'cobuyer', tx_salvage_ack: 'salvage', tx_14312: 'out_of_state', tx_14313: 'wholesale', tx_poa_trade: 'tradeOld', tx_repo: 'repo', tx_130u: 'texas', brand_sign: 'rebuilt', optional_products: 'any', tx_vtn_trade: 'trade', trade_payoff: 'payoff',
   contract: 'bhph', schedule: 'bhph', brand_ack: 'brand', tx_rebuilt: 'brand' };
 export const tradeName = d => [+d.trade_year || '', d.trade_make, d.trade_model].filter(Boolean).join(' ') || d.trade_desc || 'Trade-in';
 export const hasTrade = d => !!d && ((!empty(d.trade_desc) && String(d.trade_desc) !== '0') || !empty(d.trade_vin) || +d.trade_allowance > 0 || +d.trade_year > 0 || !empty(d.trade_make));
@@ -103,6 +101,9 @@ function applies(k, x) {
   if (n === 'bhph') return x.d?.type === 'bhph';
   if (n === 'repo') return x.v.source === 'repo';
   if (n === 'rebuilt') return x.v.brand === 'rebuilt';
+  if (n === 'salvage') return x.v.brand === 'salvage';
+  if (n === 'out_of_state') return x.d?.tax_status === 'out_of_state';
+  if (n === 'wholesale') return x.d?.type === 'wholesale' || x.d?.tax_status === 'resale';
   // A buyer taking the car out of Texas, or another dealer, doesn't title it here.
   if (n === 'texas') return !x.d || (x.d.type !== 'wholesale' && x.d.tax_status !== 'out_of_state');
   if (n === 'cobuyer') return !!x.co;
@@ -129,7 +130,7 @@ export const DEFAULT_PACKS = [
   { id: 'finance', name: 'Finance pack', for: 'finance', items: ['tx_130u', 'buyers_guide', 'tx_poa', 'tx_poa_co', 'odometer', 'insurance', 'contact_consent', 'we_owe'] },
   { id: 'bhph', name: 'BHPH deal pack', for: 'bhph', items: ['credit_app', 'bill_of_sale', 'trade_equity', 'contract', 'schedule', 'privacy', 'receipt', 'tx_130u', 'tx_poa', 'tx_poa_co', 'insurance', 'odometer', 'airbag', 'contact_consent', 'optional_products', 'buyers_guide', 'we_owe'] },
   { id: 'basic', name: 'Basic pack', items: ['tx_130u', 'bill_of_sale', 'odometer', 'buyers_guide', 'tx_poa'] },
-  { id: 'wholesale', name: 'Wholesale pack', for: 'wholesale', items: ['bill_of_sale', 'odometer', 'tx_poa', 'tx_vtn'] },
+  { id: 'wholesale', name: 'Wholesale pack', for: 'wholesale', items: ['bill_of_sale', 'odometer', 'tx_14313', 'tx_poa', 'tx_vtn'] },
 ];
 export const packsOf = dealer => (Array.isArray(dealer?.packs) && dealer.packs.length ? dealer.packs : DEFAULT_PACKS)
   .map(p => ({ ...p, items: (p.items || []).filter(k => FORMS[k] || OFFICIAL[k]) }));
@@ -150,7 +151,8 @@ export function packItems(items, x) {
   // Papers this deal can't go without, added at the end when the pack doesn't have them.
   if (d && !x.blank) {
     const fin = L.isFinanced(d.type), ws = d.type === 'wholesale';
-    const must = [!ws && !l.includes('buyers_guide_dd') && 'buyers_guide', 'bill_of_sale', !ws && 'odometer', !ws && 'tx_130u', fin && 'credit_app', d.type === 'bhph' && 'contract', fin && 'privacy', (+d.gap > 0 || +d.service_contract > 0) && 'optional_products', hasTrade(d) && 'odometer_trade', +d.trade_payoff > 0 && 'trade_payoff', x.v.source === 'repo' && 'tx_repo'];
+    const must = [!ws && !l.includes('buyers_guide_dd') && 'buyers_guide', 'bill_of_sale', !ws && 'odometer', !ws && 'tx_130u', fin && 'credit_app', d.type === 'bhph' && 'contract', fin && 'privacy', (+d.gap > 0 || +d.service_contract > 0) && 'optional_products', hasTrade(d) && 'odometer_trade', +d.trade_payoff > 0 && 'trade_payoff', x.v.source === 'repo' && 'tx_repo',
+      ws && 'tx_14313', !ws && d.tax_status === 'out_of_state' && 'tx_14312', x.v.brand === 'salvage' && 'tx_salvage_ack'];
     for (const k of must) if (k && !l.includes(k)) k === 'bill_of_sale' ? l.unshift(k) : l.push(k);
   }
   if (hasTrade(d) && L.isFinanced(d.type) && !l.includes('trade_equity')) { const at = l.indexOf('contract'); l.splice(at < 0 ? l.length : at, 0, 'trade_equity'); }
@@ -333,7 +335,7 @@ F.odometer = (x, trade = false) => {
   const dealer = [D.name(x), D.address(x)], buyer = [[D.buyer(x), D.cobuyer(x)].filter(Boolean).join(' and '), D.buyerAddress(x)];
   return form(`<div class="pf-big">${trade ? 'ODOMETER DISCLOSURE STATEMENT · TRADE-IN' : 'ODOMETER DISCLOSURE STATEMENT'}</div>
     ${p('Federal law (and State law, if applicable) requires that you state the mileage upon transfer of ownership. Failure to complete or providing a false statement may result in fines and/or imprisonment.', 10)}
-    ${p(`I, **${(trade ? D.buyer(x) : D.name(x)) || '______________________________'}** (transferor's name, print), state that the odometer now reads **${miles || '________'}** (no tenths) miles and to the best of my knowledge that it reflects the actual mileage of the vehicle described below, unless one of the following statements is checked.`, 10.5)}
+    ${p(`I, ${(trade ? D.buyer(x) : D.name(x)) || '______________________________'} (transferor's name, print), state that the odometer now reads ${miles || '________'} (no tenths) miles and to the best of my knowledge that it reflects the actual mileage of the vehicle described below, unless one of the following statements is checked.`, 10)}
     ${check(false, '(1) I hereby certify that to the best of my knowledge the odometer reading reflects the amount of mileage in excess of its mechanical limits.', 10)}
     ${check(false, '(2) I hereby certify that the odometer reading is NOT the actual mileage. **WARNING – ODOMETER DISCREPANCY.**', 10)}
     ${gap()}${bar(trade ? 'VEHICLE TRADED IN' : 'VEHICLE')}
@@ -514,7 +516,7 @@ F.recap = x => {
     ${fin ? line('Amount financed', money(r.amountFinanced)) + kv('APR / term', num(d.apr) + ' %  ·  ' + r.term + ' payments, ' + D.freq(x)) + line('Payment', money(r.payment))
       + line('Finance charge (interest over the term)', money(r.financeCharge)) + line('Total of payments', money(r.totalOfPayments))
       : line('Total collected', money(r.totalCashPrice + r.negativeEquity))}
-    ${d.notes ? bar('NOTES') + p(d.notes) : ''}`, footFor(x, 'Deal recap (internal, not for the buyer)'));
+    ${d.notes ? bar('NOTES') + p(d.notes, FILL.size) : ''}`, footFor(x, 'Deal recap (internal, not for the buyer)'));
 };
 
 // ---------- New forms (Dec 2026) ----------
@@ -679,6 +681,24 @@ function cover(x, title, items) {
 
 const MONTH_DAY = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? `${m[2]}/${m[3]}/${m[1]}` : ''; };
 const plain = n => (Number(n) || 0) ? (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+/** The same details cut up the way some forms ask for them: first and last name, city and ZIP, area code. */
+function more(x, c, d, dl, fin) {
+  const biz = c.ctype === 'business', phone = String(c.phone || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''), line2 = o => [o.city, [o.state, o.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  const iso = MONTH_DAY(d.date) ? d.date : x.blank ? '' : L.today(), allow = +d.trade_allowance || 0, owed = +d.trade_payoff || 0, trade = hasTrade(d), plain0 = n => trade ? plain(n) || '0.00' : '';
+  const own = d.type === 'bhph', lender = d.type === 'finance';
+  return {
+    buyer_first: biz ? D.buyer(x) : c.first, buyer_middle: biz ? '' : c.middle, buyer_last: biz ? '' : c.last, buyer_mi: biz ? '' : (c.middle || '').slice(0, 1), buyer_first_only: biz ? '' : c.first, buyer_last_or_company: biz ? D.buyer(x) : c.last,
+    buyer_city: c.city, buyer_state: c.state, buyer_zip: c.zip, buyer_city_line2: line2(c), buyer_gdn: c.gdn, buyer_ein: biz ? c.ein : '', buyer_area: phone.length === 10 ? phone.slice(0, 3) : '', buyer_phone7: phone.length === 10 ? phone.slice(3, 6) + '-' + phone.slice(6) : c.phone,
+    buyer_dob: biz ? '' : MONTH_DAY(c.dob).replace(/\D/g, ''), buyer_dob_us: biz ? '' : MONTH_DAY(c.dob), buyer_name_address: [D.buyer(x), D.buyerAddress(x)].filter(Boolean).join(', '), out_state: String(c.state || '').toUpperCase() === 'TX' ? '' : c.state,
+    id_type_name: biz || empty(c.dl_number) ? '' : { passport: 'Passport', military: 'US Military ID' }[c.id_type] || 'Driver license', id_state: biz ? '' : c.dl_state, id_expiry: biz ? '' : MONTH_DAY(c.dl_expiry), buyer_dl_only: biz ? '' : c.dl_number,
+    dealer_city: dl.city, dealer_state: dl.state, dealer_zip: dl.zip, dealer_city_line2: line2(dl),
+    seller_name: x.v.seller_name, acquired_date: MONTH_DAY(x.v.acquired), cost_plain: plain(x.v.cost), sale_price: plain(d.price), price_whole: +d.price > 0 ? Math.round(d.price).toLocaleString('en-US') : '', car: x.blank ? '' : D.car(x),
+    // Who holds the lien: the dealership on its own contract, else the lender.
+    lh_name: own ? D.name(x) : lender ? d.lender : '', lh_address: own ? D.address(x) : lender ? d.lender_address : '', lh_phone: own ? dl.phone : '', lh_email: own ? dl.email : '',
+    trade_plate: d.trade_plate, trade_mmy: trade ? [d.trade_make, d.trade_model, +d.trade_year || ''].filter(Boolean).join(' / ') || D.trade(x) : '', equity_allow: plain0(allow), equity_owed: plain0(owed), equity_amount: plain0(r2(allow - owed)), amount_financed: fin && x.r ? plain(x.r.amountFinanced) : '',
+    date_day: iso ? String(+iso.slice(8)) : '', date_month: iso ? new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' }) : '', date_yy: iso.slice(2, 4),
+  };
+}
 function values(x) {
   const c = x.c, co = x.co || {}, pdl = x.p, d = x.d || {};
   const cityCounty = (o, county) => [[o.city, county || o.county].filter(Boolean).join(', '), [o.state, o.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
@@ -704,6 +724,7 @@ function values(x) {
     tax_due: d.type === 'wholesale' || L.TAX_EXEMPT.includes(d.tax_status) || d.tax_status === 'deferred' ? '' : plain(Math.round(taxable * 6.25) / 100),
     tax_exempt_reason: d.tax_status === 'deferred' ? `Seller-financed sale. Permit ${pdl.sfPermit || '___________'}` : '',
     date: MONTH_DAY(d.date) || (x.blank ? '' : MONTH_DAY(L.today())),
+    ...more(x, c, d, pdl, fin),
   };
   if (x.blank) for (const k of Object.keys(v)) if (!/^dealer_|^complaints/.test(k)) v[k] = '';
   return v;
@@ -721,26 +742,57 @@ function condition(c, x) {
   if (c === 'tax_exempt') return d.tax_status === 'deferred';
   if (c === 'trade') return hasTrade(d);
   if (c === 'sale') return +d.price > 0 && d.type !== 'wholesale';
+  if (c === 'financed') return L.isFinanced(d.type);
+  if (c === 'equity_pos') return hasTrade(d) && (+d.trade_allowance || 0) >= (+d.trade_payoff || 0);
+  if (c === 'equity_neg') return hasTrade(d) && (+d.trade_allowance || 0) < (+d.trade_payoff || 0);
   if (c === 'service_contracts') return !!x.p.serviceContracts || +d.service_contract > 0;
   return false;
 }
-function overlay(f, text) {
-  const [l, t, w, h] = f.r;
-  const len = String(text).length;
-  let size = Math.min(10, Math.max(6, h * 0.62));
-  if (len * size * 0.55 > w - 4) size = Math.max(5, (w - 4) / (len * 0.55));
-  return `<div class="pf-ov" style="left:${l}pt;top:${t}pt;width:${w}pt;height:${h}pt;font-size:${size.toFixed(1)}pt;padding-bottom:${Math.min(4, Math.max(1.5, h * 0.16)).toFixed(1)}pt">${esc(text)}</div>`;
+// Everything filled in prints in one font and one size, never bold, on the official forms and on ours.
+export const FILL = { font: 'Dealer Form', size: 10 };
+/** How wide each letter of the font is, from space to ~, in thousandths of its size. */
+const WIDE = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584];
+const textWidth = (s, size = FILL.size) => [...s].reduce((n, ch) => n + (WIDE[ch.codePointAt(0) - 32] ?? 667), 0) * size / 1000;
+/** Fits a detail in its box: the same height as the rest, with the letters set closer when it's long. Only what still
+ *  can't fit gets smaller, so nothing is cut off. The phone app does the same (OfficialForms.java). */
+export function fitText(s, w) {
+  const room = w - 3, full = textWidth(s);
+  if (full <= room) return { size: FILL.size, squeeze: 1 };
+  const k = room / full;
+  return k >= 0.62 ? { size: FILL.size, squeeze: k } : { size: Math.max(4, FILL.size * k / 0.62), squeeze: 0.62 };
 }
-function official(key, x) {
+function overlay(f, text) {
+  const [l, t, w, h] = f.r, s = String(text), at = (x, wide, body, css = '') => `<div class="pf-ov" style="left:${x.toFixed(1)}pt;top:${t}pt;width:${wide.toFixed(1)}pt;height:${h}pt;padding-bottom:${h < 14 ? 0.8 : Math.min(4, h * 0.14).toFixed(1)}pt${css}">${body}</div>`;
+  if (f.c) return [...s.replace(/\s/g, '')].slice(0, f.c).map((ch, i) => at(l + w / f.c * i, w / f.c, esc(ch), ';justify-content:center;padding-left:0;padding-right:0')).join('');
+  const { size, squeeze } = fitText(s, w);
+  return at(l, w, squeeze === 1 ? esc(s) : `<span style="transform:scaleX(${squeeze.toFixed(3)})">${esc(s)}</span>`, size === FILL.size ? '' : `;font-size:${size.toFixed(1)}pt`);
+}
+function official(key, x, extra) {
   const o = OFFICIAL[key];
   if (!o) return '';
-  const vals = values(x);
+  const vals = { ...values(x), ...extra };
   const fill = t => t.replace(/\{(\w+)\}/g, (_, k) => vals[k] ?? '').replace(/^[\s,]+|[\s,]+$/g, '');
-  const pages = x.v.warranty === 'implied' && o.pages_implied ? o.pages_implied : o.pages;
+  const pages = extra?.only || (x.v.warranty === 'implied' && o.pages_implied ? o.pages_implied : o.pages);
   return pages.map(pg => `<section class="pf-form pf-off"><img src="${esc(o.img[pg])}" alt="${esc(o.title)}">
     ${o.fields.filter(f => f.p === pg).map(f => { const t = fill(f.t); return t ? overlay(f, t) : ''; }).join('')}
     ${o.checks.filter(c => c.p === pg && condition(c.c, x)).map(c => `<div class="pf-ov pf-x" style="left:${c.r[0]}pt;top:${c.r[1]}pt;width:${c.r[2]}pt;height:${c.r[3]}pt;font-size:${(c.r[3] * 0.9).toFixed(1)}pt">X</div>`).join('')}
   </section>`).join('');
+}
+
+const FILL_ROWS = 19; // sales on one page of Form 50-246
+/** The county's inventory tax forms, filled in from the tax report: 50-246 for a month, 50-244 for a year. */
+export function taxForm(dealer, kind, r) {
+  const x = context({ deal: null, vehicle: {}, customer: {}, dealer }), by = r.byType, two = n => (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const sums = { business_start: (dealer?.businessStart || '') > `${kind === 'vit' ? r.period.slice(0, 4) : r.taxYear}-01-01` ? MONTH_DAY(dealer.businessStart) : '' };
+  for (const k of Object.keys(by)) { sums['u_' + k] = String(by[k].units); sums['a_' + k] = two(by[k].amount); }
+  if (kind === 'vity') return official('tx_50244', x, { ...sums, vit_year: String(r.taxYear), vit_value: two(r.value) });
+  const sheets = Math.max(1, Math.ceil(r.rows.length / FILL_ROWS)), pages = String(sheets + 2);
+  const top = { ...sums, vit_month: new Date(r.period + '-15T12:00:00Z').toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' }), vit_year: r.period.slice(0, 4), vit_factor: r.factor ? r.factor.toFixed(8).replace(/0+$/, '') : '', page: '1', pages };
+  return official('tx_50246', x, { ...top, only: [0] }) + Array.from({ length: sheets }, (_, n) => {
+    const rows = r.rows.slice(n * FILL_ROWS, (n + 1) * FILL_ROWS), v = {};
+    rows.forEach((w, i) => Object.assign(v, Object.fromEntries(Object.entries({ date: MONTH_DAY(w.date), year: w.year, make: w.make, vin: w.vin, buyer: w.buyer, type: w.type, price: two(w.price), tax: two(w.tax) }).map(([k, a]) => [`s${i + 1}_${k}`, String(a ?? '')]))));
+    return official('tx_50246', x, { ...top, ...v, vit_page_total: two(rows.reduce((s, w) => s + Math.round((w.tax || 0) * 100), 0) / 100), only: [1] });
+  }).join('') + official('tx_50246', x, { ...top, only: [2] });
 }
 
 // ---------- For the car window ----------
@@ -787,22 +839,24 @@ export function blankContext(dealer, type = '') {
 
 // ---------- Print view ----------
 
+const asset = f => new URL('../fonts/' + f, import.meta.url).href;
 const CSS = `
+@font-face{font-family:'Dealer Form';src:url(${asset('LiberationSans-Regular.ttf')});font-weight:400}
+@font-face{font-family:'Dealer Form';src:url(${asset('LiberationSans-Bold.ttf')});font-weight:700}
 .pf-view{position:fixed;inset:0;z-index:1000;background:#e5e7eb;overflow:auto;color:#000}
 .pf-bar-top{position:sticky;top:0;display:flex;gap:8px;align-items:center;padding:10px 16px;background:#1B1E23;color:#fff;z-index:2}
 .pf-bar-top b{flex:1;font-size:15px}
 .pf-bar-top button{font:600 14px Archivo,system-ui;padding:8px 14px;border-radius:8px;border:0;cursor:pointer}
 .pf-bar-top .go{background:#FFC627;color:#1B1E23}
 .pf-pages{padding:16px 0 40px}
-.pf-form{background:#fff;width:8.5in;min-height:11in;margin:0 auto 16px;padding:.45in .5in;box-sizing:border-box;font:9.5pt/1.32 Helvetica,Arial,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.15);position:relative}
+.pf-form{background:#fff;width:8.5in;min-height:11in;margin:0 auto 16px;padding:.45in .5in;box-sizing:border-box;font:9.5pt/1.32 'Dealer Form',Arial,Helvetica,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.15);position:relative}
 .pf-form p.pf-p{margin:3pt 0}
-.pf-head{display:flex;justify-content:space-between;gap:20px;margin-bottom:8pt;font-size:9pt}
-.pf-dealer{font-size:15pt;font-weight:700}
-.pf-title{text-align:right;display:flex;flex-direction:column;font-size:9pt}.pf-title div{font-size:12pt;font-weight:700}
+.pf-head{display:flex;justify-content:space-between;gap:20px;margin-bottom:8pt}
+.pf-title{text-align:right;display:flex;flex-direction:column}.pf-title div{font-size:12pt;font-weight:700}
 .pf-row{display:flex;margin-top:-1px}
 .pf-cell{border:1px solid #000;margin-left:-1px;padding:1.5pt 4pt;min-width:0}
 .pf-l{font-size:6.5pt;color:#333;text-transform:uppercase;letter-spacing:.02em}
-.pf-v{font-size:10pt;min-height:13pt;overflow-wrap:anywhere;line-height:1.15}
+.pf-v{min-height:13pt;overflow-wrap:anywhere}
 .pf-bar{background:#000;color:#fff;font-weight:700;font-size:9pt;padding:2pt 5pt;margin:7pt 0 3pt}
 .pf-check{display:flex;gap:6pt;margin:3pt 0;align-items:flex-start}
 .pf-box{flex:none;width:10pt;height:10pt;border:1px solid #000;font-size:8pt;line-height:10pt;text-align:center;margin-top:1pt}
@@ -813,19 +867,22 @@ const CSS = `
 .pf-money{display:flex;justify-content:space-between;border-bottom:1px dotted #999;padding:1.5pt 0}.pf-money.b{font-weight:700}
 .pf-kv{display:flex;gap:10pt;padding:1.5pt 0;border-bottom:1px solid #eee}.pf-kv span:first-child{width:170px;color:#555;font-size:9pt;flex:none}
 .pf-tila{display:flex;border:2px solid #000;margin:6pt 0}.pf-tila>div{flex:1;border-left:1px solid #000;padding:3pt}.pf-tila>div:first-child{border-left:0}
-.pf-tila .b{border:2px solid #000}.pf-th{font-weight:700;font-size:8pt}.pf-ts{font-size:7pt;min-height:30pt}.pf-tv{font-size:11pt;font-weight:700}
-.pf-table{width:100%;border-collapse:collapse;margin-top:8pt;font-size:8.5pt}.pf-table th,.pf-table td{text-align:right;padding:1.5pt 4pt;border-bottom:1px solid #ddd}
+.pf-tila .b{border:2px solid #000}.pf-th{font-weight:700;font-size:8pt}.pf-ts{font-size:7pt;min-height:30pt}
+.pf-table{width:100%;border-collapse:collapse;margin-top:8pt}.pf-table th{font-size:8.5pt}.pf-table th,.pf-table td{text-align:right;padding:1.5pt 4pt;border-bottom:1px solid #ddd}
 .pf-table th:nth-child(-n+2),.pf-table td:nth-child(-n+2){text-align:left}.pf-table tr:nth-child(even) td{background:#f3f4f6}
-.pf-tight{padding:.35in .5in .3in;line-height:1.22}.pf-tight .pf-bar{margin:4pt 0 2pt;padding:1.5pt 5pt}.pf-tight .pf-money{padding:.7pt 0}.pf-tight p.pf-p{margin:2pt 0;font-size:8.3pt!important}.pf-tight .pf-sigs{margin-top:6pt}.pf-tight .pf-v{min-height:12pt;font-size:9.5pt}
+.pf-tight{padding:.35in .5in .3in;line-height:1.22}.pf-tight .pf-bar{margin:4pt 0 2pt;padding:1.5pt 5pt}.pf-tight .pf-money{padding:.7pt 0}.pf-tight p.pf-p{margin:2pt 0;font-size:8.3pt!important}.pf-tight .pf-sigs{margin-top:6pt}.pf-tight .pf-v{min-height:12pt}
 .pf-legal .pf-l,.pf-legal .pf-ts,.pf-legal .pf-sl,.pf-legal .pf-foot{font-size:8pt}.pf-legal .pf-th{font-size:8.5pt}
 .pf-foot{position:absolute;left:.5in;right:.5in;bottom:.22in;font-size:7pt;color:#555;border-top:1px solid #ccc;padding-top:2pt}
 .pf-bg{font-size:32pt;font-weight:800;margin-bottom:4pt}
 .pf-big{font-size:17pt;font-weight:700;margin-bottom:6pt}
 .pf-cols{display:flex;gap:20pt;margin:6pt 0}.pf-cols>div{flex:1}.pf-defect{margin-bottom:4pt;font-size:8.5pt}.pf-defect div{margin-left:8pt}
 .pf-break{break-after:page;height:0}
+/* Everything filled in: one font, one size, never bold (FILL). */
+.pf-v,.pf-tv,.pf-head>div:first-child,.pf-title span,.pf-kv span:last-child,.pf-money span:last-child,.pf-table td{font:400 10pt/1.2 'Dealer Form',Arial,Helvetica,sans-serif}
 .pf-form.pf-off{padding:0;height:11in;overflow:hidden}
 .pf-off img{position:absolute;left:0;top:0;width:8.5in;height:11in}
-.pf-ov{position:absolute;display:flex;align-items:flex-end;padding:0 2pt 1.5pt;box-sizing:border-box;white-space:nowrap;overflow:hidden;font-family:Helvetica,Arial,sans-serif;color:#0b2a8a;line-height:1}
+.pf-ov{position:absolute;display:flex;align-items:flex-end;padding:0 2pt 1.5pt;box-sizing:border-box;white-space:nowrap;overflow:hidden;font:400 10pt/1 'Dealer Form',Arial,Helvetica,sans-serif;color:#000}
+.pf-ov span{transform-origin:0 100%;flex:none}
 .pf-ov.pf-x{align-items:center;justify-content:center;padding:0;font-weight:700}
 .pf-ws{text-align:center;padding-top:.3in}.pf-ws-d{font-size:16pt;font-weight:700;letter-spacing:.02em}
 .pf-ws-car{font-size:34pt;font-weight:800;line-height:1.1;margin:.35in 0 .25in}.pf-ws-price{font-size:64pt;font-weight:800;line-height:1}
