@@ -46,7 +46,7 @@ Like DealerCenter's print screen: on a deal, **Print** shows the dealership's pr
 is ticked) and a forms library to pick forms one by one, in order. Everything is filled in from the deal, the car,
 the buyer, the co-buyer and the dealership; signature lines stay blank.
 
-- Official forms (state, IRS, FTC, OCCC, Social Security, Harris County, Parks and Wildlife) are the real forms, with the
+- Official forms (state, IRS, FTC, OCCC, Social Security, Harris and Hidalgo counties, Parks and Wildlife) are the real forms, with the
   deal's details written on them. The website prints them over a picture of each page and the phone app writes on the PDF;
   both read the same list, made by `tools/forms/build.py`. To update one: download the new PDF from its agency, run
   `python3 tools/forms/build.py import NEW.pdf`, name its boxes in `tools/forms/official.json`, then run

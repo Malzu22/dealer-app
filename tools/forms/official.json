@@ -1754,9 +1754,21 @@
    "Text4": "{year}",
    "Text5": "{make}",
    "Vin": "{vin}",
-   "Text7": "{buyer_name_address}"
+   "Text7": "{buyer_address}"
   },
-  "checks": []
+  "checks": [],
+  "boxes": [
+   [
+    0,
+    [
+     264.2,
+     273.6,
+     273.4,
+     20.7
+    ],
+    "{buyer_name}"
+   ]
+  ]
  },
  "hc_authorization": {
   "title": "Authorization Letter (Harris County MV-454)",
