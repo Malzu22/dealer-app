@@ -77,9 +77,16 @@ def scroll_down():
 
 
 def scroll_top():
-    for _ in range(4):
-        adb("shell", "input", "swipe", "540", "600", "540", "1900", "200")
-    time.sleep(0.5)
+    """Up until nothing moves any more: the list of forms is a long one."""
+    seen = None
+    for _ in range(12):
+        for _ in range(3):
+            adb("shell", "input", "swipe", "540", "600", "540", "1900", "200")
+        time.sleep(0.5)
+        now = [(n.get("text"), n.get("bounds")) for n in nodes()]
+        if now == seen:
+            break
+        seen = now
 
 
 def tap(text, exact=False, scrolls=6):
@@ -708,7 +715,7 @@ def new_forms():
     check(seek("(IRS Form 8300)", 36) is not None, "Documents screen has IRS Form 8300")
     shot("documents-official-more")
     for name in ["Rebuilt or branded title disclosure", "Rebuilt vehicle window notice", "Dealer purchase order (buying a car)",
-                 "Payment receipt", "Trade-in payoff authorization", "Credit application", "Privacy notice"]:
+                 "Payment receipt", "Trade-in payoff authorization", "Credit application", "Credit denial notice", "Notice to cosigner", "Privacy notice"]:
         seek(name, 18)
         ok = open_doc(name)
         shot("blank-" + re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-"))
