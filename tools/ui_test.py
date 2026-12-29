@@ -515,10 +515,13 @@ def sample_lot():
 
 
 def open_doc(name):
-    for _ in range(10):
+    for n in range(24):
         if find(name, exact=True) is not None:
             break
-        scroll_down()
+        if n == 9:  # it can be above where the last document left the screen
+            scroll_top()
+        else:
+            scroll_down()
     tap(name, exact=True)
     ok = wait_for("Page 1", 20)
     time.sleep(1)
