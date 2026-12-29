@@ -872,6 +872,9 @@ def words_on_paper():
     adb("pull", folder + newest, here)
     text = subprocess.run(["pdftotext", "-layout", here, "-"], capture_output=True, text=True, timeout=60).stdout
     log("Read %s: %d words" % (newest, len(text.split())))
+    fonts = [l.split()[0].split("+")[-1] for l in subprocess.run(["pdffonts", here], capture_output=True, text=True, timeout=60).stdout.splitlines()[2:]]
+    log("Fonts: " + ", ".join(sorted(set(fonts))))
+    assert any("Liberation" in f for f in fonts) and not any("Roboto" in f for f in fonts), "the pack isn't printed in the one font: %s" % fonts
     return " ".join(text.split())
 
 

@@ -1409,7 +1409,7 @@ final class Docs {
         p.boxes(new String[]{"HOME ADDRESS", "TIME THERE"}, new String[]{x.buyerAddress(), c.get("res_time")}, new float[]{0.75f, 0.25f});
         p.boxes(new String[]{"OWN / RENT / OTHER", "MONTHLY RENT OR MORTGAGE", "LANDLORD OR MORTGAGE CO. / PHONE"}, new String[]{Ui.label(Ui.RES_TYPE, Ui.RES_PRINT, c.get("res_type")), x.cash(c, "res_payment"), c.get("landlord")}, new float[]{0.2f, 0.25f, 0.55f});
         p.boxes(new String[]{"PREVIOUS ADDRESS (IF LESS THAN 2 YEARS)", "TIME THERE"}, new String[]{c.get("prev_address"), c.get("prev_res_time")}, new float[]{0.75f, 0.25f});
-        p.gap(6);
+        p.gap(2);
         p.bar("EMPLOYMENT AND INCOME");
         p.boxes(new String[]{"EMPLOYER", "POSITION", "TIME THERE"}, new String[]{c.get("employer"), c.get("job_title"), c.get("job_time")}, new float[]{0.45f, 0.3f, 0.25f});
         p.boxes(new String[]{"EMPLOYER ADDRESS", "EMPLOYER PHONE"}, new String[]{c.get("employer_address"), c.get("employer_phone")}, new float[]{0.65f, 0.35f});
@@ -1417,22 +1417,22 @@ final class Docs {
         p.boxes(new String[]{"PREVIOUS EMPLOYER (IF LESS THAN 2 YEARS)", "TIME THERE"}, new String[]{c.get("prev_employer"), c.get("prev_job_time")}, new float[]{0.75f, 0.25f});
         p.boxes(new String[]{"OTHER INCOME AND SOURCE (optional)", "AMOUNT"}, new String[]{c.get("other_income"), x.cash(c, "other_income_amount")}, new float[]{0.7f, 0.3f});
         p.flow(P.L, P.CW, 8, "You don't have to list alimony, child support or separate maintenance income unless you want it counted.");
-        p.gap(6);
+        p.gap(2);
         p.bar("REFERENCES (NOT LIVING WITH YOU)");
         float[] rw = {0.35f, 0.25f, 0.4f};
         for (int i = 1; i <= 4; i++) {
             p.boxes(i == 1 ? new String[]{"NAME", "PHONE", "RELATIONSHIP / CITY"} : new String[]{"", "", ""},
                     new String[]{(i + ". " + c.get("ref" + i + "_name")).trim(), c.get("ref" + i + "_phone"), c.get("ref" + i + "_rel")}, rw);
         }
-        p.gap(6);
+        p.gap(2);
         p.bar("CO-APPLICANT (IF ANY)");
         p.boxes(new String[]{"FULL NAME", "DATE OF BIRTH", "PHONE"},
                 new String[]{x.cobuyerName(), x.co == null ? "" : Fmt.nice(x.co.dob), x.co == null ? "" : x.co.phone}, new float[]{0.5f, 0.2f, 0.3f});
         p.boxes(new String[]{"EMPLOYER", "GROSS INCOME"}, x.co == null ? new String[]{"", ""} : new String[]{OfficialForms.join(", ", x.co.get("employer"), x.co.get("job_title")),
                         (x.cash(x.co, "income") + " " + Ui.label(Ui.PAY_PERIOD, Ui.PAY_PRINT, x.co.get("pay_period")).toLowerCase(Locale.US)).trim()}, new float[]{0.7f, 0.3f});
-        p.gap(6);
-        p.flow(P.L, P.CW, 8.5f, "I certify that the information in this application is true and complete. I authorize " + x.dealer() + " to check my credit, employment and references, and to share this application with companies that may finance or buy my contract. If my application is denied, I may ask for the reasons.");
         p.gap(2);
+        p.flow(P.L, P.CW, 8.5f, "I certify that the information in this application is true and complete. I authorize " + x.dealer() + " to check my credit, employment and references, and to share this application with companies that may finance or buy my contract. If my application is denied, I may ask for the reasons.");
+        p.gap(1);
         p.box(8, "**Equal Credit Opportunity Act notice:** " + Legal.ECOA);
         p.signatures("Applicant", "Date", "Co-applicant", "Date");
     }
@@ -1819,6 +1819,9 @@ final class Docs {
 
         /** Wrapped text. Parts between ** are bold. */
         void flow(float x, float w, float size, String s) {
+            // A short paragraph or a notice starts on the next page before it breaks across two.
+            float h = height(w, size, s);
+            if (h < 100) need(h);
             wrap(x, w, size, s, true);
         }
 
@@ -1881,7 +1884,7 @@ final class Docs {
             Paint t = font(9.5f, true);
             t.setColor(0xFFFFFFFF);
             cv.drawText(s, L + 6, y + 12.5f, t);
-            y += 22;
+            y += 21;
         }
 
         private void box(float x, float top, float size) {
@@ -1926,13 +1929,15 @@ final class Docs {
                 text.add(wrap(values[i] == null ? "" : values[i], val, fractions[i] * CW - 7));
                 most = Math.max(most, text.get(i).size());
             }
-            float h = 28 + 11.5f * (most - 1), x = L;
+            boolean named = false; // rows under a heading row have no labels and need no room for them
+            for (String l : labels) named |= !l.isEmpty();
+            float base = named ? 19.5f : 12.5f, h = base + 5 + 11.5f * (most - 1), x = L;
             need(h + 2);
             for (int i = 0; i < labels.length; i++) {
                 float w = fractions[i] * CW;
                 cv.drawRect(x, y, x + w, y + h, stroke);
                 cv.drawText(labels[i], x + 3, y + 8, lab);
-                for (int k = 0; k < text.get(i).size(); k++) cv.drawText(text.get(i).get(k), x + 4, y + 22 + 11.5f * k, val);
+                for (int k = 0; k < text.get(i).size(); k++) cv.drawText(text.get(i).get(k), x + 4, y + base + 11.5f * k, val);
                 x += w;
             }
             y += h;
@@ -2027,7 +2032,7 @@ final class Docs {
 
         /** Two blank signature lines side by side, each with a date line. Labels only, never filled in. */
         void signatures(String a, String aDate, String b, String bDate) {
-            need(42);
+            need(38);
             y += 26;
             float half = (CW - 20) / 2f;
             Paint lab = font(Math.max(7.5f, label), false);
