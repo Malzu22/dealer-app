@@ -73,7 +73,7 @@ final class Jacket {
         return out;
     }
 
-    /** What the jacket keeps: never costs, notes or pictures. */
+    /** pack is the pack's name. What the jacket keeps: never costs, notes or pictures. */
     static JSONObject entry(SQLiteDatabase db, Db.Deal d, Prefs p, String pack, List<String> items) throws JSONException {
         Set<String> deal = new HashSet<>(OWN), car = new HashSet<>(OWN), person = new HashSet<>(OWN);
         deal.addAll(Arrays.asList("jacket", "back_gross"));
@@ -81,7 +81,7 @@ final class Jacket {
         if (!items.contains(Docs.RECAP) && !items.contains(Docs.PURCHASE_ORDER)) car.addAll(COSTS);
         person.addAll(Arrays.asList("follow_up", "follow_up_note"));
         if (!items.contains(Docs.CREDIT_APP)) person.addAll(CREDIT);
-        JSONObject e = new JSONObject().put("name", Docs.packName(pack)).put("items", new JSONArray(items)).put("at", System.currentTimeMillis()).put("by", Sync.who()).put("ed", EDITION)
+        JSONObject e = new JSONObject().put("name", pack).put("items", new JSONArray(items)).put("at", System.currentTimeMillis()).put("by", Sync.who()).put("ed", EDITION)
                 .put("deal", record(db, "deals", d.id, deal)).put("vehicle", record(db, "vehicles", d.vehicleId, car)).put("customer", record(db, "customers", d.customerId, person)).put("dealer", p.forJacket());
         if (d.cobuyerId > 0) e.put("cobuyer", record(db, "customers", d.cobuyerId, person));
         return e;

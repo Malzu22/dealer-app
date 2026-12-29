@@ -47,16 +47,6 @@ final class Docs {
     static final String CASH_BOS = "cash_bos";
     static final String PURCHASE_AGREEMENT = "purchase_agreement";
 
-    // Deal packs, modeled on the dealership's DealerCenter print packs.
-    static final String PACK_CASH_CLEAN = "pack_cash_clean";
-    static final String PACK_CASH_REBUILT = "pack_cash_rebuilt";
-    static final String PACK_CASH = "pack_cash";
-    static final String PACK_FINANCE = "pack_finance";
-    static final String PACK_BHPH = "pack_bhph";
-    static final String PACK_TRADE = "pack_trade";
-    static final String PACK_WHOLESALE = "pack_wholesale";
-    static final String[] PACKS = {PACK_CASH_CLEAN, PACK_CASH_REBUILT, PACK_CASH, PACK_FINANCE, PACK_BHPH, PACK_TRADE, PACK_WHOLESALE};
-
     // Official forms the app treats by name. The rest of them, with their titles, come from assets/forms/official.json.
     static final String TX_130U = "tx_130u";
     static final String TX_POA = "tx_poa";
@@ -74,7 +64,7 @@ final class Docs {
     static final String URL_TAX_FORMS = "https://comptroller.texas.gov/taxes/property-tax/forms/";
 
     static boolean isPack(String key) {
-        return PACKET.equals(key) || key.startsWith("pack_");
+        return PACKET.equals(key) || key.startsWith("pack_"); // see Packs
     }
 
     /** An official form this app has no drawing of its own for. */
@@ -82,70 +72,45 @@ final class Docs {
         return key.startsWith("tx_") || key.startsWith("irs_") || key.startsWith("ssa_") || key.startsWith("hc_") || key.startsWith("hd_") || key.startsWith("occc_") || key.startsWith("pwd_") || BUYERS_GUIDE_ES.equals(key);
     }
 
-    /** The pack that fits the deal type, and on a cash deal the car's title. */
-    static String packFor(String dealType, Db.Vehicle v) {
-        if ("bhph".equals(dealType)) return PACK_BHPH;
-        if ("finance".equals(dealType)) return PACK_FINANCE;
-        if ("wholesale".equals(dealType)) return PACK_WHOLESALE;
-        return v != null && v.branded() ? PACK_CASH_REBUILT : PACK_CASH_CLEAN;
-    }
-
-    static String packName(String pack) {
-        switch (pack) {
-            case PACK_CASH_CLEAN: return "Cash deal, clean title";
-            case PACK_CASH_REBUILT: return "Cash deal, rebuilt title";
-            case PACK_FINANCE: return "Finance deal pack";
-            case PACK_BHPH: return "BHPH deal pack";
-            case PACK_TRADE: return "Trade-in pack";
-            case PACK_WHOLESALE: return "Wholesale pack";
-            default: return "Cash deal pack";
-        }
-    }
-
-    static String packNote(String pack) {
-        switch (pack) {
-            case PACK_CASH_CLEAN: return "Title application, bill of sale, odometer statement, purchase agreement, Buyers Guide and power of attorney.";
-            case PACK_CASH_REBUILT: return "The clean title pack plus the rebuilt disclosure.";
-            case PACK_FINANCE: return "Title application, Buyers Guide, power of attorney, credit application and privacy notice. The lender's contract comes from the lender.";
-            case PACK_BHPH: return "Everything in the cash pack plus the installment contract and payment schedule.";
-            case PACK_WHOLESALE: return "For a sale to another dealer: bill of sale, odometer statement, resale certificate, power of attorney and transfer notice.";
-            case PACK_TRADE: return "For a deal with a trade-in: as-is page and odometer statements for both cars.";
-            default: return "The longer cash pack: bill of sale, title papers, insurance, disclosures, Buyers Guide and We Owe.";
-        }
-    }
-
-    /** What goes in each pack, in print order: the same as the website's starting packs. */
-    static String[] packContents(String pack) {
-        switch (pack) {
-            case PACK_CASH_CLEAN:
-                return new String[]{TX_130U, CASH_BOS, ODOMETER, PURCHASE_AGREEMENT, BUYERS_GUIDE, TX_POA, TX_POA_CO};
-            case PACK_CASH_REBUILT:
-                return new String[]{TX_130U, CASH_BOS, ODOMETER, PURCHASE_AGREEMENT, BUYERS_GUIDE, TX_POA, TX_POA_CO, BRAND_ACK};
-            case PACK_FINANCE:
-                return new String[]{TX_130U, BUYERS_GUIDE, TX_POA, TX_POA_CO, ODOMETER, INSURANCE, CONTACT, WE_OWE};
-            case PACK_BHPH:
-                return new String[]{CREDIT_APP, BILL_OF_SALE, TRADE_EQUITY, CONTRACT, SCHEDULE, PRIVACY, RECEIPT, TX_130U, TX_POA, TX_POA_CO, INSURANCE, ODOMETER, AIRBAG, CONTACT, PRODUCTS, BUYERS_GUIDE, WE_OWE};
-            case PACK_WHOLESALE:
-                return new String[]{BILL_OF_SALE, ODOMETER, TX_14313, TX_POA, TX_VTN};
-            case PACK_TRADE:
-                return new String[]{TX_130U, BILL_OF_SALE, AS_IS, ODOMETER, ODOMETER_TRADE, PAYOFF, TX_POA_TRADE, TX_VTN_TRADE, BUYERS_GUIDE, TX_POA, TX_REPO};
-            default:
-                return new String[]{BILL_OF_SALE, RECEIPT, TX_POA_CO, TX_POA, TX_130U, INSURANCE, ODOMETER, AIRBAG, PRODUCTS, CONTACT, BUYERS_GUIDE, WE_OWE};
-        }
-    }
-
-    /** What a pack usually holds. The forms only some deals need are added or left out when it prints. */
-    static List<String> packList(String pack) {
-        List<String> l = new ArrayList<>();
-        for (String k : packContents(pack)) if (!SOME_DEALS.contains(k)) l.add(k);
-        return l;
-    }
-
-    private static final List<String> SOME_DEALS = java.util.Arrays.asList(TRADE_EQUITY, TX_POA_CO, TX_POA_TRADE, TX_VTN_TRADE, TX_REPO);
-
     /** The dealership's own forms, for the blank forms list. The official ones are in OfficialForms.keys(). */
     static final String[] BLANK_FORMS = {BILL_OF_SALE, CASH_BOS, PURCHASE_AGREEMENT, ODOMETER, ODOMETER_TRADE, AS_IS, INSURANCE, AIRBAG, CONTACT, PRODUCTS, WE_OWE,
             PURCHASE_ORDER, BRAND_ACK, BRAND_SIGN, RECEIPT, PAYOFF, CREDIT_APP, CREDIT_DENIAL, COSIGNER_NOTICE, PRIVACY};
+
+    /** The dealership's own forms by section, in the order they're listed when picking forms for a pack. */
+    private static final String[][] SECTIONS = {
+            {"Sale", BUYERS_GUIDE, CASH_BOS, PURCHASE_AGREEMENT, BILL_OF_SALE, WE_OWE, RECEIPT, AS_IS, INSURANCE},
+            {"Disclosures", ODOMETER, BRAND_ACK, AIRBAG, CONTACT, PRODUCTS},
+            {"Trade-in", ODOMETER_TRADE, TRADE_EQUITY, PAYOFF},
+            {"Financing", CREDIT_APP, CONTRACT, SCHEDULE, PRIVACY, COSIGNER_NOTICE, CREDIT_DENIAL},
+            {"For the car", BRAND_SIGN, PURCHASE_ORDER},
+            {"Internal", TITLE_WORKSHEET, RECAP}};
+
+    /** Every form this app prints, for making a pack. */
+    static List<String> library() {
+        List<String> l = new ArrayList<>();
+        for (String[] c : SECTIONS) for (int i = 1; i < c.length; i++) l.add(c[i]);
+        for (String k : OfficialForms.keys()) if (!l.contains(k)) l.add(k);
+        // Section by section, each one once.
+        java.util.LinkedHashMap<String, List<String>> by = new java.util.LinkedHashMap<>();
+        by.put(OfficialForms.category(TX_130U), new ArrayList<String>());
+        for (String k : l) {
+            if (!by.containsKey(section(k))) by.put(section(k), new ArrayList<String>());
+            by.get(section(k)).add(k);
+        }
+        l.clear();
+        for (List<String> c : by.values()) l.addAll(c);
+        return l;
+    }
+
+    static String section(String key) {
+        for (String[] c : SECTIONS) for (int i = 1; i < c.length; i++) if (c[i].equals(key)) return c[0];
+        return OfficialForms.category(key);
+    }
+
+    static boolean known(String key) {
+        for (String[] c : SECTIONS) for (int i = 1; i < c.length; i++) if (c[i].equals(key)) return true;
+        return isOfficial(key) && (OfficialForms.app == null || OfficialForms.keys().contains(key));
+    }
 
     static String docName(String key) {
         switch (key) {
@@ -184,7 +149,6 @@ final class Docs {
             case TX_VTN: return "Vehicle transfer notification, sold car (Form VTR-346)";
             case TX_VTN_TRADE: return "Vehicle transfer notification, trade-in (Form VTR-346)";
             default:
-                if (isPack(key)) return packName(key);
                 return OfficialForms.title(key).isEmpty() ? "Document" : OfficialForms.title(key);
         }
     }
@@ -234,7 +198,7 @@ final class Docs {
         l.add(new String[]{TX_14313, docName(TX_14313), "Buyer is another dealer"});
         l.add(new String[]{TX_SALVAGE_ACK, docName(TX_SALVAGE_ACK), "Buyer signs that the car has a salvage title"});
         l.add(new String[]{BUYERS_GUIDE_ES, docName(BUYERS_GUIDE_ES), "For a sale made in Spanish"});
-        l.add(new String[]{BILL_OF_SALE, "Buyer's order and bill of sale", "Price, fees, tax, trade and what's due"});
+        if (!"cash".equals(d.type)) l.add(new String[]{BILL_OF_SALE, "Buyer's order and bill of sale", "Price, fees, tax, trade and what's due"});
         l.add(new String[]{CASH_BOS, docName(CASH_BOS), docDesc(CASH_BOS)});
         l.add(new String[]{PURCHASE_AGREEMENT, docName(PURCHASE_AGREEMENT), docDesc(PURCHASE_AGREEMENT)});
         l.add(new String[]{ODOMETER, "Odometer disclosure", "Federal mileage statement, boxes left for the seller"});
@@ -300,9 +264,11 @@ final class Docs {
         List<String> items = new ArrayList<>();
         String pack = null;
         if (isPack(key)) {
-            pack = PACKET.equals(key) ? packFor(d == null ? "cash" : d.type, v) : key;
-            items = packItems(pack, x);
-            key = pack;
+            Packs.Pack k = pack(key, d, v, prefs);
+            pack = k.name();
+            items = packItems(k.items(), k.mine(), x);
+            if (items.isEmpty()) throw new Exception("this deal can't use any of the forms in that pack");
+            key = k.key();
         } else {
             items.add(key);
         }
@@ -312,6 +278,13 @@ final class Docs {
         return write(c, f, key, pack, items, x, blank);
     }
 
+    /** The pack behind a key. PACKET is the one that fits the deal. */
+    static Packs.Pack pack(String key, Db.Deal d, Db.Vehicle v, Prefs prefs) {
+        List<Packs.Pack> l = Packs.all(prefs);
+        Packs.Pack p = Packs.find(l, key);
+        return p != null ? p : Packs.fits(l, d == null ? "cash" : d.type, v);
+    }
+
     /** The papers kept in a deal's jacket, made again. */
     static File jacketFile(Context c, String name, List<String> items, Data x, String tag) throws Exception {
         File f = new File(dir(c), "jacket-" + tag.replaceAll("[^A-Za-z0-9-]", "") + ".pdf");
@@ -319,7 +292,7 @@ final class Docs {
         return write(c, f, "", name, items, x, false);
     }
 
-    /** pack is the pack's key, or the name to print on top when it comes from a deal's jacket. */
+    /** pack is the pack's name, printed on top, or null for a single form. */
     private static File write(Context c, File f, String key, String pack, List<String> items, Data x, boolean blank) throws Exception {
         P.fonts(appContext);
         boolean anyOfficial = false;
@@ -419,12 +392,12 @@ final class Docs {
         Db.Deal d = new Db.Deal();
         d.dealNo = "";
         d.date = "";
-        if (PACK_BHPH.equals(key) || CONTRACT.equals(key) || SCHEDULE.equals(key)) d.type = "bhph";
-        else if (PACK_FINANCE.equals(key)) d.type = "finance";
-        else if (PACK_WHOLESALE.equals(key)) d.type = "wholesale";
+        Packs.Pack k = isPack(key) ? pack(key, null, null, prefs) : null;
+        if (CONTRACT.equals(key) || SCHEDULE.equals(key)) d.type = "bhph";
+        else if (k != null && !k.type().isEmpty()) d.type = k.type();
         Db.Vehicle v = new Db.Vehicle();
         v.warranty = "as_is";
-        if (BRAND_ACK.equals(key) || BRAND_SIGN.equals(key) || PACK_CASH_REBUILT.equals(key)) v.brand = "rebuilt";
+        if (BRAND_ACK.equals(key) || BRAND_SIGN.equals(key) || (k != null && k.brand())) v.brand = "rebuilt";
         return make(c, key, d, v, new Db.Customer(), prefs, true);
     }
 
@@ -465,27 +438,43 @@ final class Docs {
      * The pack's forms for this deal, in order: leaves out what the deal doesn't need and adds what it can't go without.
      * Same rules as packItems() in web/js/forms.js.
      */
-    static List<String> packItems(String pack, Data x) {
-        List<String> l = new ArrayList<>(java.util.Arrays.asList(packContents(pack)));
+    static List<String> packItems(List<String> items, boolean mine, Data x) {
+        boolean cash = !x.blank && x.d != null && "cash".equals(x.d.type);
+        java.util.LinkedHashSet<String> each = new java.util.LinkedHashSet<>();
+        for (String k : items) {
+            // A cash deal has its own bill of sale and purchase agreement, also in a pack from before they were made.
+            if (!mine && cash && BILL_OF_SALE.equals(k)) {
+                each.add(CASH_BOS);
+                each.add(PURCHASE_AGREEMENT);
+            } else {
+                each.add(k);
+            }
+        }
+        List<String> l = new ArrayList<>(each);
         if (x.blank) {
             // The co-buyer's and the trade's power of attorney are the same empty page as the buyer's.
-            l.remove(TX_POA_CO);
-            l.remove(TX_POA_TRADE);
+            if (l.contains(TX_POA)) {
+                l.remove(TX_POA_CO);
+                l.remove(TX_POA_TRADE);
+            }
             return l;
         }
+        // A pack someone made prints what they picked, nothing added.
+        if (mine) return usable(l, x);
         Db.Deal d = x.d;
         boolean trade = x.trade();
         if (trade && l.contains(ODOMETER) && !l.contains(ODOMETER_TRADE)) l.add(l.indexOf(ODOMETER) + 1, ODOMETER_TRADE);
         // A rebuilt, salvage or flood title needs the buyer's signed disclosure (43 TAC 215.160).
         if (x.v.branded() && !l.contains(BRAND_ACK)) {
-            int at = l.indexOf(BILL_OF_SALE);
+            int at = Math.max(l.indexOf(BILL_OF_SALE), l.indexOf(PURCHASE_AGREEMENT));
             l.add(at < 0 ? Math.min(1, l.size()) : at + 1, BRAND_ACK);
         }
         if (d != null) {
             // Papers this deal can't go without, added at the end when the pack doesn't have them.
             boolean fin = d.financed(), ws = "wholesale".equals(d.type);
-            if (!l.contains(BILL_OF_SALE) && !l.contains(CASH_BOS) && !l.contains(PURCHASE_AGREEMENT)) l.add(0, BILL_OF_SALE);
             must(l, !ws, BUYERS_GUIDE);
+            if (!l.contains(cash ? CASH_BOS : BILL_OF_SALE)) l.add(0, cash ? CASH_BOS : BILL_OF_SALE);
+            must(l, cash, PURCHASE_AGREEMENT);
             must(l, !ws, ODOMETER);
             must(l, !ws, TX_130U);
             must(l, fin, CREDIT_APP);
@@ -505,6 +494,10 @@ final class Docs {
             // A deal with nothing paid at signing needs no receipt.
             if (receiptAmount(x) <= 0) l.remove(RECEIPT);
         }
+        return usable(l, x);
+    }
+
+    private static List<String> usable(List<String> l, Data x) {
         List<String> out = new ArrayList<>();
         for (String k : l) if (applies(k, x)) out.add(k);
         return out;
@@ -1159,10 +1152,9 @@ final class Docs {
     // ---------- Pack cover: what's in the pack, in order ----------
 
     static void cover(P p, Data x, String pack, List<String> items) {
-        String name = isPack(pack) ? packName(pack) : pack;
-        p.footer = x.footer(name + " checklist");
+        p.footer = x.footer(pack + " checklist");
         p.newPage();
-        dealerHeader(p, x, name.toUpperCase(Locale.US));
+        dealerHeader(p, x, pack.toUpperCase(Locale.US));
         p.boxes(new String[]{"BUYER", "VEHICLE", "STOCK #"},
                 new String[]{x.buyers(), (x.yearStr() + " " + Fmt.nz(x.v.make) + " " + Fmt.nz(x.v.model)).trim(), x.v.stock}, new float[]{0.4f, 0.4f, 0.2f});
         p.boxes(new String[]{"VIN", "DEAL TYPE"}, new String[]{x.v.vin, x.d == null ? "" : Ui.label(Ui.DEAL_TYPE, Ui.DEAL_TYPE_L, x.d.type)}, new float[]{0.6f, 0.4f});
@@ -1179,7 +1171,7 @@ final class Docs {
             n++;
         }
         p.gap(8);
-        p.flow(P.L, P.CW, 9, "Tick each form once it's signed. Signature lines are left blank for the people signing. Have your attorney or lender check the wording of the dealer forms before customers sign.");
+        p.flow(P.L, P.CW, 9, "Tick each form once it's signed. Signature lines are left blank for the people signing.");
     }
 
     // ---------- We Owe ----------

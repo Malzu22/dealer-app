@@ -187,10 +187,11 @@ public class ScreenTest {
         Db.Customer ana = buyer("Ana", "Lopez"), ben = buyer("Ben", "Lopez");
         DealActivity a = open(DealActivity.class, new Intent().putExtra("customer_id", ana.id).putExtra("vehicle_id", v.id));
         assertEquals("the special price", "9500", ((EditText) find(a, "Sale price")).getText().toString());
-        pick(a, "Deal type", "BHPH (in-house)");
-        pick(a, "Stage", "Sold, needs financing");
+        pick(a, "How are they paying?", "BHPH (in-house)");
+        pick(a, "Where is this deal?", "Sold, needs financing");
         type(a, "Sales tax %", "6.25");
         type(a, "Cash down", "1500");
+        tap(a, "More fees and add-ons");
         tap(a, "State and lender fees, line by line");
         View box = dialog().getWindow().getDecorView();
         ((EditText) find(box, "Registration fee")).setText("78.25");
@@ -199,7 +200,8 @@ public class ScreenTest {
         answer(AlertDialog.BUTTON_POSITIVE);
         assertEquals("111.25", ((EditText) find(a, "Title and license")).getText().toString());
         assertFalse("changed through the lines now", find(a, "Title and license").isEnabled());
-        tap(a, "More deal details");
+        tap(a, "Trade-in");
+        tap(a, "Deal number, salesperson and tax settings");
         type(a, "Inventory tax %", "0.2077");
         type(a, "Salesperson", "Sam");
         type(a, "Trade-in VIN", "5YJ3E1EA2KF317000");
@@ -256,11 +258,12 @@ public class ScreenTest {
         type(a, "Title and license", "118.50");
         type(a, "Sales tax %", "6.25");
         assertTrue(words(a).contains("Sales tax: $593.75"));
+        tap(a, "Deal number, salesperson and tax settings");
         pick(a, "Sales tax is", "Exempt: leaving Texas (Form 14-312)");
         assertTrue(words(a), words(a).contains("Sales tax: $0.00"));
         assertEquals("not titled or registered here", "", shows(a, "Title and license"));
         assertFalse(words(a).contains("Application for Texas Title (Form 130-U)"));
-        pick(a, "Stage", "Sold / funded");
+        pick(a, "Where is this deal?", "Sold / funded");
         tap(a, "Save deal");
         Db.Deal d = db.allDeals().get(0);
         assertEquals("out_of_state", d.get("tax_status"));
@@ -276,7 +279,7 @@ public class ScreenTest {
         assertEquals("", d.get("tax_status"));
         assertEquals(Fmt.addDays(d.date, 30), d.get("title_due"));
         a = open(DealActivity.class, new Intent().putExtra("id", d.id));
-        pick(a, "Deal type", "BHPH (in-house)");
+        pick(a, "How are they paying?", "BHPH (in-house)");
         tap(a, "Save deal");
         assertEquals("follows the deal", Fmt.addDays(d.date, 45), db.deal(d.id).get("title_due"));
         db.deal(d.id);
@@ -284,9 +287,70 @@ public class ScreenTest {
         d.set("title_due", "2030-01-01");
         db.save(d);
         a = open(DealActivity.class, new Intent().putExtra("id", d.id));
-        pick(a, "Deal type", "Cash");
+        pick(a, "How are they paying?", "Cash");
         tap(a, "Save deal");
         assertEquals("a day someone picked stays", "2030-01-01", db.deal(d.id).get("title_due"));
+    }
+
+    private static String papers(Activity a) {
+        String w = words(a);
+        return w.substring(w.indexOf("Paperwork"), w.indexOf("Print the paperwork"));
+    }
+
+    @Test
+    public void aPackOfTheirOwn() throws Exception {
+        OfficialForms.app = c;
+        OfficialForms.folder = new java.io.File(System.getProperty("repo", ".."), "app/src/main/assets");
+        new Prefs(c).savePacks(null, 0);
+        Db.Vehicle v = car();
+        Db.Customer ana = buyer("Ana", "Lopez");
+        DealActivity a = open(DealActivity.class, new Intent().putExtra("customer_id", ana.id).putExtra("vehicle_id", v.id));
+        assertTrue(papers(a), papers(a).contains("Cash deal, clean title") && papers(a).contains("Purchase agreement (cash deal)"));
+        assertFalse("no old bill of sale on a cash deal", words(a).contains("Buyer's order and bill of sale"));
+        assertFalse(words(a).toLowerCase().contains("attorney or"));
+
+        PackActivity p = open(PackActivity.class, new Intent());
+        type(p, "Pack name", "My cash deal");
+        pick(p, "Pick it for me on", "Cash deals");
+        type(p, "Search forms, like title or odometer", "we owe");
+        assertFalse(words(p).contains("Trade-in odometer disclosure"));
+        ((android.widget.CheckBox) find(p, "We Owe")).performClick();
+        type(p, "Search forms, like title or odometer", "vtr 271");
+        assertTrue(words(p), words(p).contains("Limited power of attorney (Form VTR-271)"));
+        type(p, "Search forms, like title or odometer", "guide");
+        ((android.widget.CheckBox) find(p, "Buyers Guide")).performClick();
+        type(p, "Search forms, like title or odometer", "receipt");
+        ((android.widget.CheckBox) find(p, "Payment receipt")).performClick();
+        tap(p, "Move up: Buyers Guide");
+        tap(p, "Take out: Payment receipt");
+        tap(p, "Save pack");
+        assertTrue(p.isFinishing());
+        List<Packs.Pack> l = Packs.all(new Prefs(c));
+        Packs.Pack mine = l.get(l.size() - 1);
+        assertEquals("My cash deal", mine.name());
+        assertEquals("[buyers_guide, we_owe]", mine.items().toString());
+        assertEquals("the starting packs are still there", Packs.starting().size() + 1, l.size());
+
+        // The deal picks it by itself, and prints those forms only.
+        a.onActivityResult(Ui.REQ_PACK, Activity.RESULT_OK, null);
+        assertTrue(papers(a), papers(a).contains("My cash deal\n1.  Buyers Guide\n2.  We Owe\n"));
+        pick(a, "How are they paying?", "BHPH (in-house)");
+        assertTrue(papers(a), papers(a).contains("BHPH deal pack"));
+
+        // Changed and deleted again.
+        p = open(PackActivity.class, new Intent().putExtra("pack", mine.key()));
+        type(p, "Pack name", "Cash deal, clean title");
+        tap(p, "Save pack");
+        assertFalse("that name is taken", p.isFinishing());
+        type(p, "Pack name", "Quick cash");
+        tap(p, "Save pack");
+        assertEquals("Quick cash", Packs.find(Packs.all(new Prefs(c)), mine.key()).name());
+        p = open(PackActivity.class, new Intent().putExtra("pack", mine.key()));
+        tap(p, "Delete this pack");
+        answer(AlertDialog.BUTTON_POSITIVE);
+        assertEquals(Packs.starting().size(), Packs.all(new Prefs(c)).size());
+        OfficialForms.app = null;
+        OfficialForms.folder = null;
     }
 
     @Test
@@ -294,12 +358,12 @@ public class ScreenTest {
         Db.Vehicle v = car();
         Db.Customer ana = buyer("Ana", "Lopez");
         DealActivity a = open(DealActivity.class, new Intent().putExtra("customer_id", ana.id).putExtra("vehicle_id", v.id));
-        pick(a, "Deal type", "BHPH (in-house)");
+        pick(a, "How are they paying?", "BHPH (in-house)");
         String t = Fmt.today();
         assertEquals(Compliance.firstDue(t, "monthly"), shows(a, "First payment due"));
         pick(a, "Paid", "Bi-weekly");
         assertEquals(Fmt.addDays(t, 14), shows(a, "First payment due"));
-        type(a, "Deal date", Fmt.addDays(t, 3));
+        type(a, "Sale date", Fmt.addDays(t, 3));
         assertEquals(Fmt.addDays(t, 17), shows(a, "First payment due"));
         type(a, "First payment due", Fmt.addDays(t, 60));
         pick(a, "Paid", "Weekly");
@@ -311,9 +375,9 @@ public class ScreenTest {
         Db.Vehicle v = car();
         Db.Customer ana = buyer("Ana", "Lopez");
         DealActivity a = open(DealActivity.class, new Intent().putExtra("customer_id", ana.id).putExtra("vehicle_id", v.id));
-        pick(a, "Deal type", "BHPH (in-house)");
+        pick(a, "How are they paying?", "BHPH (in-house)");
         type(a, "First payment due", Fmt.addDays(Fmt.today(), 90));
-        tap(a, "More deal details");
+        tap(a, "Trade-in");
         type(a, "Trade-in VIN", "5YJ3E1EA7KF317000");
         tap(a, "Save deal");
         String ask = String.valueOf(Shadows.shadowOf(dialog()).getMessage());
@@ -370,6 +434,7 @@ public class ScreenTest {
         db.save(d);
         db.afterDeal(null, d);
         DealActivity a = open(DealActivity.class, new Intent().putExtra("id", d.id));
+        tap(a, "Trade-in");
         assertEquals("", shows(a, "Trade-in (year make model)"));
         assertFalse(words(a).contains("Trade-in odometer disclosure"));
         tap(a, "Save deal");
@@ -381,7 +446,6 @@ public class ScreenTest {
 
         a = open(DealActivity.class, new Intent().putExtra("id", d.id));
         type(a, "Lender's address (for the title)", "1 Bank St, Austin, TX 78799");
-        tap(a, "More deal details");
         assertEquals("Fleet (5 or more to one buyer in the year)", shows(a, "Inventory tax type"));
         pick(a, "Inventory tax type", "Motor vehicle inventory");
         tap(a, "After the sale: title");
@@ -421,7 +485,7 @@ public class ScreenTest {
         Db.Customer ana = buyer("Ana", "Lopez");
         DealActivity a = open(DealActivity.class, new Intent().putExtra("customer_id", ana.id).putExtra("vehicle_id", v.id));
         type(a, "Title and license", "50");
-        pick(a, "Deal type", "Wholesale");
+        pick(a, "How are they paying?", "Wholesale");
         tap(a, "Save deal");
         Db.Deal d = db.allDeals().get(0);
         assertEquals("wholesale", d.type);
@@ -628,6 +692,37 @@ public class ScreenTest {
         assertTrue("what was here is in a backup", Sync.saved(c).length >= 1);
     }
 
+    /** A connected phone shares its packs with the website, and only the owner can change them. */
+    @Test
+    public void packsAreSharedWithTheWebsite() throws Exception {
+        dealership();
+        JSONObject theirs = new JSONObject().put("id", "w1").put("name", "Made on the website").put("mine", true).put("for", "").put("items", new org.json.JSONArray().put("we_owe").put("window_sticker"));
+        org.json.JSONArray list = Packs.json(Packs.starting()).put(theirs);
+        String at = admin.get("dealers/d1").updateTime;
+        admin.commit(Cloud.Write.change("dealers/d1", new JSONObject().put("packs", list).put("packsV", Packs.V), at, false));
+        signIn("owner@test.example");
+        settle();
+        assertEquals("Made on the website", Packs.find(Packs.all(new Prefs(c)), "pack_w1").name());
+
+        // Another one is added at the website while the phone is making its own: both stay.
+        admin.commit(Cloud.Write.change("dealers/d1", new JSONObject().put("packs", new org.json.JSONArray(list.toString()).put(new JSONObject().put("id", "w2").put("name", "Later").put("mine", true).put("items", new org.json.JSONArray().put("we_owe")))), null, false));
+        PackActivity p = open(PackActivity.class, new Intent());
+        type(p, "Pack name", "From the phone");
+        type(p, "Search forms, like title or odometer", "guide");
+        ((android.widget.CheckBox) find(p, "Buyers Guide")).performClick();
+        tap(p, "Save pack");
+        settle();
+        String all = admin.get("dealers/d1").data.getJSONArray("packs").toString();
+        for (String n : new String[]{"From the phone", "Later", "Made on the website", "window_sticker", "cash_rebuilt"}) assertTrue(n + all, all.contains(n));
+        assertEquals("the rest of the dealership is untouched", "175", String.valueOf(admin.get("dealers/d1").data.opt("docFee")));
+        assertEquals(Packs.starting().size() + 3, Packs.all(new Prefs(c)).size());
+
+        Sync.acc.member("sales", "Sam");
+        ShadowAlertDialog.reset();
+        PackActivity.open(open(DocsActivity.class, new Intent()), null);
+        assertTrue(String.valueOf(Shadows.shadowOf(dialog()).getMessage()).contains("only the owner"));
+    }
+
     @Test
     public void salesStaffSeeWhatOnlyManagersCanDo() throws Exception {
         dealership();
@@ -656,6 +751,7 @@ public class ScreenTest {
         d = open(DealActivity.class, new Intent());
         assertEquals("175", ((EditText) find(d, "Doc fee")).getText().toString());
         assertEquals("128.50", ((EditText) find(d, "Title and license")).getText().toString());
+        tap(d, "Deal number, salesperson and tax settings");
         assertEquals("102", ((EditText) find(d, "Deal #")).getText().toString());
     }
 

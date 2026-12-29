@@ -184,6 +184,29 @@ final class Sync {
         void run() throws Exception;
     }
 
+    /** Connected phones: only the owner changes the dealership's packs, like on the website. */
+    static boolean mayChangePacks() {
+        return !linked() || "owner".equals(acc.role());
+    }
+
+    /**
+     * Saves one pack, or takes it out. A connected phone changes it at the website first, starting from the packs that
+     * are there now, so nobody else's pack is lost. Run it off the screen's thread.
+     */
+    static void savePack(Prefs prefs, Packs.Pack p, boolean gone) throws Exception {
+        org.json.JSONArray now;
+        if (linked()) {
+            String path = "dealers/" + acc.dealer();
+            Cloud.Doc d = cloud.get(path);
+            if (d == null) throw new Cloud.Err(Cloud.Err.DENIED, "The dealership wasn't found.");
+            now = Packs.json(Packs.with(Packs.of(d.data.optJSONArray("packs"), (int) SyncStore.number(d.data.opt("packsV"))), p, gone));
+            cloud.commit(Cloud.Write.change(path, new JSONObject().put("packs", now).put("packsV", Packs.V), d.updateTime, false));
+        } else {
+            now = Packs.json(Packs.with(Packs.all(prefs), p, gone));
+        }
+        prefs.savePacks(now, Packs.V);
+    }
+
     interface Done {
         void done(Exception problem);
     }

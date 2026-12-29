@@ -61,12 +61,18 @@ public class TypedTest {
                 {"Reference 3", "Ref Three " + i}, {"Reference 3 phone", "(210) 555-04" + i + "3"}, {"Reference 4", "Ref Four " + i}, {"Reference 4 phone", "(210) 555-04" + i + "4"}};
     }
 
-    private static final String[][] DEAL = {{"Deal #", "5101"}, {"Deal date", "2026-12-10"}, {"Sale price", "12501"}, {"Doc fee", "150"}, {"Sales tax %", "6.25"}, {"Service contract", "1200"}, {"GAP", "595"},
+    private static final String[][] DEAL = {{"Deal #", "5101"}, {"Sale date", "2026-12-10"}, {"Sale price", "12501"}, {"Doc fee", "150"}, {"Sales tax %", "6.25"}, {"Service contract", "1200"}, {"GAP", "595"},
             {"Trade allowance", "3002"}, {"Trade payoff", "1500"}, {"Cash down", "2000"}, {"APR %", "17.9"}, {"Number of payments", "78"}, {"First payment due", "2026-12-24"},
             {"Inventory tax %", "0.2"}, {"Salesperson", "Sam Typed"}, {"Trade-in VIN", "1HGCM82633A004352"}, {"Trade year", "2012"}, {"Trade make", "Toyota"}, {"Trade model", "Corolla"}, {"Trade miles", "132002"},
             {"Trade body", "Coupe"}, {"Trade color", "Red"}, {"Trade title #", "TITLE2"}, {"Trade plate", "PLT002"}, {"Payoff goes to (lienholder)", "Old Lender"}, {"Lienholder address", "2 Bank St, Dallas, TX"}, {"Lienholder phone", "(210) 555-0721"}, {"Payoff good through", "2026-12-22"},
             {"Insurance company", "Insurer One"}, {"Policy #", "POL-1"}, {"Effective date", "2026-12-11"}, {"Agent", "Agent One"}, {"Agent phone", "(210) 555-0611"}, {"Maximum deductible you allow", "500"},
             {"What you still owe the buyer, one per line", "Second key\nFull detail"}};
+
+    /** The trade and the add-ons are already open when the deal has them. */
+    private static void openAll(Activity d) {
+        for (String[] f : new String[][]{{"Trade-in", "Trade allowance"}, {"More fees and add-ons", "GAP"}})
+            if (ScreenTest.find(d.findViewById(android.R.id.content), f[1]) == null) ScreenTest.tap(d, f[0]);
+    }
 
     private static void fill(Activity a, String[][] what) {
         for (String[] f : what) ScreenTest.type(a, f[0], f[1]);
@@ -126,9 +132,10 @@ public class TypedTest {
         assertTrue(one != two);
 
         DealActivity d = ScreenTest.open(DealActivity.class, new Intent().putExtra("customer_id", one).putExtra("vehicle_id", car));
-        ScreenTest.pick(d, "Deal type", "BHPH (in-house)");
+        ScreenTest.pick(d, "How are they paying?", "BHPH (in-house)");
         ScreenTest.pick(d, "Paid", "Bi-weekly");
-        ScreenTest.tap(d, "More deal details");
+        ScreenTest.tap(d, "Deal number, salesperson and tax settings");
+        openAll(d);
         ScreenTest.tap(d, "Buyer's insurance and We Owe");
         fill(d, DEAL);
         d.onActivityResult(Ui.REQ_PICK_COBUYER, Activity.RESULT_OK, new Intent().putExtra("id", two));
@@ -145,7 +152,8 @@ public class TypedTest {
         still(cu, casey, bad);
         long id = db.allDeals().get(0).id;
         d = ScreenTest.open(DealActivity.class, new Intent().putExtra("id", id));
-        ScreenTest.tap(d, "More deal details");
+        ScreenTest.tap(d, "Deal number, salesperson and tax settings");
+        openAll(d);
         ScreenTest.tap(d, "Buyer's insurance and We Owe");
         still(d, DEAL, bad);
 

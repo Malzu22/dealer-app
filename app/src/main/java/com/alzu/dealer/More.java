@@ -88,6 +88,12 @@ final class More {
     /** A card that opens and closes, for details not needed on every car, customer or deal. */
     static LinearLayout fold(final Activity a, ViewGroup page, final String title, String note, boolean open) {
         LinearLayout card = Ui.card(a);
+        page.addView(card);
+        return part(a, card, title, note, open);
+    }
+
+    /** The same inside a card that's already there. */
+    static LinearLayout part(final Activity a, ViewGroup card, final String title, String note, boolean open) {
         final LinearLayout inside = new LinearLayout(a);
         inside.setOrientation(LinearLayout.VERTICAL);
         final LinearLayout head = Ui.row(a);
@@ -113,7 +119,6 @@ final class More {
         inside.setVisibility(open ? View.VISIBLE : View.GONE);
         card.addView(head);
         card.addView(inside);
-        page.addView(card);
         return inside;
     }
 }

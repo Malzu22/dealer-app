@@ -118,7 +118,7 @@ public class SettingsActivity extends Activity implements Sync.Listener {
         serviceContracts.setTextColor(Ui.ink(this));
         serviceContracts.setChecked(prefs.serviceContracts());
         dd.addView(serviceContracts);
-        dd.addView(Ui.callout(this, "The late charge prints on in-house contracts. Texas allows it only after 15 days and up to 5% of the payment, so contracts never print more. Left blank, they print 5%. Have your attorney check your amounts.", Ui.ORANGE));
+        dd.addView(Ui.callout(this, "The late charge prints on in-house contracts. Texas allows it only after 15 days and up to 5% of the payment, so contracts never print more. Left blank, they print 5%.", Ui.ORANGE));
         dd.addView(Ui.primary(this, "Save details", new View.OnClickListener() {
             @Override
             public void onClick(View v) {

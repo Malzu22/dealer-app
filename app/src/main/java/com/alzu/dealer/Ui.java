@@ -62,6 +62,7 @@ final class Ui {
     static final int REQ_EDIT_BUYER = 52;
     static final int REQ_PICK_COBUYER = 53;
     static final int REQ_SAVE_COPY = 54;
+    static final int REQ_PACK = 55;
 
     private Ui() {}
 
@@ -250,6 +251,24 @@ final class Ui {
             l.setOnClickListener(click);
             r.addView(l);
         }
+        return r;
+    }
+
+    /** The heading of one step: its number on a blue circle, what it is, and a line on what to do there. */
+    static LinearLayout step(Context c, int n, String title, String note) {
+        LinearLayout r = row(c);
+        r.setPadding(dp(c, 4), 0, dp(c, 4), dp(c, 8));
+        TextView i = text(c, String.valueOf(n), 15, true);
+        i.setTextColor(0xFFFFFFFF);
+        i.setGravity(Gravity.CENTER);
+        i.setBackground(oval(accent(c)));
+        r.addView(i, new LinearLayout.LayoutParams(dp(c, 30), dp(c, 30)));
+        LinearLayout tx = new LinearLayout(c);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.setPadding(dp(c, 10), 0, 0, 0);
+        tx.addView(title(c, title));
+        if (!Fmt.empty(note)) tx.addView(muted(c, note));
+        r.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         return r;
     }
 
@@ -568,7 +587,7 @@ final class Ui {
         return b;
     }
 
-    /** A highlighted note, like the attorney-review reminder. */
+    /** A highlighted note. */
     static TextView callout(Context c, String s, int color) {
         TextView t = text(c, s, 13, false);
         t.setTextColor(dark(c) ? lighten(color) : darken(color));

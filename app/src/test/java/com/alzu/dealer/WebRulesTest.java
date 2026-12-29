@@ -159,6 +159,55 @@ public class WebRulesTest {
         return d;
     }
 
+    private static List<String> list(JSONArray a) {
+        List<String> l = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) l.add(a.optString(i));
+        return l;
+    }
+
+    /** A starting pack, or a handful of forms the way someone would pick them. */
+    private static List<String> somePack(Random r) {
+        List<Packs.Pack> l = Packs.starting();
+        if (r.nextInt(3) > 0) return l.get(r.nextInt(l.size())).all();
+        String[] any = {Docs.BILL_OF_SALE, Docs.CASH_BOS, Docs.PURCHASE_AGREEMENT, Docs.ODOMETER, Docs.TX_130U, Docs.TX_POA, Docs.TX_POA_CO, Docs.WE_OWE, Docs.BUYERS_GUIDE, Docs.RECEIPT, Docs.CONTRACT, Docs.BRAND_ACK, Docs.PAYOFF, Docs.AS_IS};
+        java.util.LinkedHashSet<String> s = new java.util.LinkedHashSet<>();
+        for (int i = 0; i < 1 + r.nextInt(7); i++) s.add(any[r.nextInt(any.length)]);
+        return new ArrayList<>(s);
+    }
+
+    /** The dealership's packs mean the same on the phone and the website: starting, old and their own. */
+    @Test
+    public void samePacks() throws Exception {
+        JSONArray old = new JSONArray().put(new JSONObject().put("id", "cash").put("name", "Cash deal pack").put("for", "cash").put("items", new JSONArray(Arrays.asList("bill_of_sale receipt tx_poa_co tx_poa tx_130u insurance odometer airbag optional_products contact_consent buyers_guide we_owe".split(" ")))))
+                .put(new JSONObject().put("id", "basic").put("name", "Basic").put("for", "cash").put("items", new JSONArray(Arrays.asList("bill_of_sale", "buyers_guide_dd"))));
+        JSONArray own = new JSONArray(Packs.json(Packs.starting()).toString()).put(new JSONObject().put("id", "m1").put("name", "Mine").put("for", "cash").put("mine", true).put("items", new JSONArray(Arrays.asList("we_owe", "buyers_guide"))))
+                .put(new JSONObject().put("id", "m2").put("name", "Newer").put("for", "finance").put("mine", true).put("items", new JSONArray(Arrays.asList("we_owe", "window_sticker"))));
+        JSONArray in = new JSONArray().put(new JSONObject()).put(new JSONObject().put("packs", old)).put(new JSONObject().put("packs", old).put("packsV", 3)).put(new JSONObject().put("packs", own).put("packsV", 3));
+        JSONArray web = new JSONArray(node("console.log(JSON.stringify(IN.map(d=>({packs:FM.packsOf(d).map(p=>[p.id,p.name,p.for,!!p.brand,!!p.mine,p.items.join()].join('|')),fits:['cash','finance','bhph','wholesale'].flatMap(t=>['','rebuilt'].map(brand=>FM.packFor(d,{type:t},{brand}).id))}))))", in));
+        for (int i = 0; i < in.length(); i++) {
+            List<Packs.Pack> l = Packs.of(in.getJSONObject(i).optJSONArray("packs"), in.getJSONObject(i).optInt("packsV"));
+            JSONArray mine = new JSONArray(), fits = new JSONArray();
+            for (Packs.Pack p : l) {
+                StringBuilder s = new StringBuilder();
+                for (String k : p.all()) s.append(s.length() > 0 ? "," : "").append(k);
+                mine.put(p.id() + "|" + p.name() + "|" + p.type() + "|" + p.brand() + "|" + p.mine() + "|" + s);
+            }
+            for (String t : new String[]{"cash", "finance", "bhph", "wholesale"}) for (String brand : new String[]{"", "rebuilt"}) {
+                Db.Vehicle v = new Db.Vehicle();
+                v.brand = brand;
+                fits.put(Packs.fits(l, t, v).id());
+            }
+            assertEquals(web.getJSONObject(i).getJSONArray("packs").toString(), mine.toString());
+            assertEquals(web.getJSONObject(i).getJSONArray("fits").toString(), fits.toString());
+        }
+        // What the phone can't print is left out there but kept when the pack is saved.
+        Packs.Pack newer = Packs.find(Packs.of(own, 3), "pack_m2");
+        assertEquals("[we_owe]", newer.items().toString());
+        assertTrue(Packs.json(Packs.with(Packs.of(own, 3), newer, false)).toString().contains("window_sticker"));
+        assertEquals(own.length() - 1, Packs.with(Packs.of(own, 3), newer, true).size());
+        assertEquals("[]", Packs.json(new ArrayList<Packs.Pack>()).toString());
+    }
+
     @Test
     public void samePapersInEveryPack() throws Exception {
         Random r = new Random(99);
@@ -171,13 +220,12 @@ public class WebRulesTest {
                 d.put("trade_year", any(r, 0, 0, 2008, 2011, 2015)).put("trade_desc", any(r, "0", "", "2008 Kia Rio")).put("trade_make", any(r, "", "", "Kia"))
                         .put("trade_vin", any(r, "", "", "1HGCM82633A004352")).put("trade_allowance", any(r, 0, 0, 1500)).put("trade_payoff", any(r, 0, 0, 2500));
             }
-            String pack = any(r, Docs.PACKS);
             in.put(new JSONObject().put("d", d).put("v", new JSONObject().put("year", any(r, 0, 2006, 2010, 2011, 2019)).put("brand", any(r, "", "", "rebuilt", "flood", "salvage")).put("source", any(r, "", "auction", "repo")))
-                    .put("co", r.nextInt(3) == 0).put("pack", new JSONArray(Arrays.asList(Docs.packContents(pack)))).put("name", pack));
+                    .put("co", r.nextInt(3) == 0).put("mine", r.nextInt(4) == 0).put("pack", new JSONArray(somePack(r))));
         }
-        String[] each = {Docs.CONTRACT, Docs.SCHEDULE, Docs.TRADE_EQUITY, Docs.ODOMETER, Docs.ODOMETER_TRADE, Docs.TX_130U, Docs.TX_POA_CO, Docs.TX_POA_TRADE, Docs.TX_REBUILT, Docs.TX_VTN_TRADE, Docs.TX_14312, Docs.TX_14313, Docs.TX_SALVAGE_ACK, Docs.BRAND_ACK, Docs.PAYOFF, Docs.CASH_BOS, Docs.PURCHASE_AGREEMENT};
+        String[] each = {Docs.CONTRACT, Docs.SCHEDULE, Docs.TRADE_EQUITY, Docs.ODOMETER, Docs.ODOMETER_TRADE, Docs.TX_130U, Docs.TX_POA_CO, Docs.TX_POA_TRADE, Docs.TX_REBUILT, Docs.TX_VTN_TRADE, Docs.TX_14312, Docs.TX_14313, Docs.TX_SALVAGE_ACK, Docs.BRAND_ACK, Docs.PAYOFF, Docs.CASH_BOS, Docs.PURCHASE_AGREEMENT, Docs.BILL_OF_SALE};
         JSONArray web = new JSONArray(node("console.log(JSON.stringify(IN.map(o=>{if(o.co)o.d.cobuyer_id='x';const x=FM.context({deal:o.d,vehicle:o.v,cobuyer:o.co?{}:null});"
-                + "return {best:FM.packFor({},o.d,o.v).id,trade:FM.hasTrade(o.d),pack:FM.packItems(o.pack,x),one:FM.dealForms(o.d,o.v)}})))", in));
+                + "return {best:FM.packFor({},o.d,o.v).id,trade:FM.hasTrade(o.d),pack:FM.packItems(o.pack,x,o.mine),one:FM.dealForms(o.d,o.v)}})))", in));
         for (int i = 0; i < in.length(); i++) {
             JSONObject o = in.getJSONObject(i), w = web.getJSONObject(i);
             Db.Vehicle v = new Db.Vehicle();
@@ -187,8 +235,8 @@ public class WebRulesTest {
             Docs.Data x = new Docs.Data(deal(o.getJSONObject("d")), v, null, prefs);
             if (o.getBoolean("co")) x.co = new Db.Customer();
             assertEquals(o.toString(), w.getBoolean("trade"), x.trade());
-            assertEquals(o.toString(), "pack_" + w.getString("best"), Docs.packFor(x.d.type, v));
-            assertEquals(o.toString(), w.getJSONArray("pack").toString(), new JSONArray(Docs.packItems(o.getString("name"), x)).toString());
+            assertEquals(o.toString(), "pack_" + w.getString("best"), Packs.fits(Packs.starting(), x.d.type, v).key());
+            assertEquals(o.toString(), w.getJSONArray("pack").toString(), new JSONArray(Docs.packItems(list(o.getJSONArray("pack")), o.getBoolean("mine"), x)).toString());
             List<String> offered = new ArrayList<>();
             for (String[] f : Docs.forDeal(x)) offered.add(f[0]);
             String one = w.getJSONArray("one").toString();
@@ -377,9 +425,10 @@ public class WebRulesTest {
         d.customerId = cu.id;
         d.vehicleId = v.id;
         db.save(d);
-        String pack = Docs.packFor(d.type, v);
-        assertEquals(Docs.PACK_CASH_REBUILT, pack);
-        List<String> items = Docs.packItems(pack, new Docs.Data(d, v, cu, prefs));
+        Packs.Pack fits = Docs.pack(Docs.PACKET, d, v, prefs);
+        String pack = fits.name();
+        assertEquals("Cash deal, rebuilt title", pack);
+        List<String> items = Docs.packItems(fits.items(), fits.mine(), new Docs.Data(d, v, cu, prefs));
         assertEquals("Saved in the deal jacket", Jacket.add(db, d, prefs, pack, items));
         Jacket.add(db, d, prefs, pack, items);
         d = db.deal(d.id);

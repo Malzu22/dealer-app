@@ -66,7 +66,7 @@ public class DocViewActivity extends Activity {
         file = f;
 
         LinearLayout page = Ui.page(this);
-        page.addView(Ui.callout(this, "Check every page before anyone signs. Signature lines are blank on purpose, and contract wording should be checked by your attorney or lender.", Ui.ORANGE));
+        page.addView(Ui.callout(this, "Check every page before anyone signs. Signature lines are blank for the people signing.", Ui.ORANGE));
         int pages = 0;
         try {
             ParcelFileDescriptor pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);

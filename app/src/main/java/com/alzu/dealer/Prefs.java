@@ -123,6 +123,21 @@ final class Prefs {
 
     org.json.JSONObject fees() { return Db.json(p.getString("fees", "{}")); }
 
+    /** The dealership's packs as saved, or null when it still has the starting ones. */
+    org.json.JSONArray packs() {
+        try {
+            return new org.json.JSONArray(p.getString("packs", ""));
+        } catch (org.json.JSONException e) {
+            return null;
+        }
+    }
+
+    int packsV() { return p.getInt("packs_v", 0); }
+
+    void savePacks(org.json.JSONArray packs, int v) {
+        p.edit().putString("packs", packs == null ? "" : packs.toString()).putInt("packs_v", v).apply();
+    }
+
     private static double parse(String s) {
         return Fmt.parse(s);
     }
@@ -143,6 +158,9 @@ final class Prefs {
         // Same starting lines as the website when the dealership hasn't set its own.
         org.json.JSONObject f = d.optJSONObject("fees");
         e.putString("fees", f != null ? f.toString() : "{\"title_fee\":33,\"reg_fee\":78,\"plate_fee\":10,\"insp_fee\":7.5}");
+        org.json.JSONArray packs = d.optJSONArray("packs");
+        e.putString("packs", packs == null ? "" : packs.toString());
+        e.putInt("packs_v", (int) SyncStore.number(d.opt("packsV")));
         e.apply();
     }
 

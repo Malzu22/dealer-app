@@ -37,6 +37,7 @@ public class DealActivity extends Activity {
     private EditText dealNo, date, lender, price, docFee, taxRate, titleFees, service, gap, other;
     private EditText tradeDesc, tradeAllow, tradePayoff, down, apr, term, fixedPay, firstDue, notes;
     private LinearLayout financeBox;
+    private View scheduleBtn;
     private TextView result, sumLabel, sumBig, sumLine;
     private LinearLayout docsList;
     private Button packBtn;
@@ -130,7 +131,7 @@ public class DealActivity extends Activity {
         page.addView(sum, slp);
 
         LinearLayout who = Ui.card(this);
-        who.addView(Ui.cardHead(this, "Buyer and car", null, null));
+        who.addView(Ui.step(this, 1, "Buyer and car", null));
         buyerTile = pickTile(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -158,49 +159,22 @@ public class DealActivity extends Activity {
         View spacer = new View(this);
         who.addView(spacer, new LinearLayout.LayoutParams(1, Ui.dp(this, 8)));
         showPicks();
-        LinearLayout r1 = Ui.row(this);
-        dealNo = Ui.field(r1, "Deal #", Fmt.empty(d.dealNo) ? db.nextDealNo() : d.dealNo, Ui.PLAIN);
-        firstNo = isNew ? Ui.str(dealNo) : "";
-        date = Ui.dateField(r1, "Deal date", d.date);
-        who.addView(r1);
-        LinearLayout r2 = Ui.row(this);
-        type = Ui.choice(r2, "Deal type", Ui.DEAL_TYPE_L, Ui.indexOf(Ui.DEAL_TYPE, d.type));
-        stage = Ui.choice(r2, "Stage", Ui.STAGE_L, Ui.indexOf(Ui.STAGE, d.stage));
-        who.addView(r2);
+        type = Ui.choice(who, "How are they paying?", Ui.DEAL_TYPE_L, Ui.indexOf(Ui.DEAL_TYPE, d.type));
         lender = Ui.field(who, "Lender (for outside finance)", d.lender, Ui.TEXT);
         lenderAddress = extra.field(who, "lender_address", "Lender's address (for the title)", Ui.TEXT);
         page.addView(who);
 
         LinearLayout desk = Ui.card(this);
-        desk.addView(Ui.cardHead(this, "Desk the deal", null, null));
+        desk.addView(Ui.step(this, 2, "Price", "Tax, fees and the total are worked out for you"));
         LinearLayout p1 = Ui.row(this);
         price = Ui.field(p1, "Sale price", Ui.money(d.price), Ui.MONEY);
-        docFee = Ui.field(p1, "Doc fee", Ui.money(d.docFee), Ui.MONEY);
+        down = Ui.field(p1, "Cash down", Ui.money(d.cashDown), Ui.MONEY);
         desk.addView(p1);
         LinearLayout p2 = Ui.row(this);
+        docFee = Ui.field(p2, "Doc fee", Ui.money(d.docFee), Ui.MONEY);
         taxRate = Ui.field(p2, "Sales tax %", Fmt.rate(d.taxRate), Ui.MONEY);
-        titleFees = Ui.field(p2, "Title and license", Ui.money(d.titleFees), Ui.MONEY);
         desk.addView(p2);
-        desk.addView(Ui.button(this, "State and lender fees, line by line", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                feeLines();
-            }
-        }));
-        taxStatus = extra.choice(desk, "tax_status", "Sales tax is", Ui.TAX_STATUS, Ui.TAX_STATUS_L);
-        taxBefore = taxStatus.getSelectedItemPosition();
-        LinearLayout p3 = Ui.row(this);
-        service = Ui.field(p3, "Service contract", Ui.money(d.serviceContract), Ui.MONEY);
-        gap = Ui.field(p3, "GAP", Ui.money(d.gap), Ui.MONEY);
-        other = Ui.field(p3, "Other fees", Ui.money(d.otherFees), Ui.MONEY);
-        desk.addView(p3);
-        tradeDesc = Ui.field(desk, "Trade-in (year make model)", tradeShown(), Ui.TEXT);
-        LinearLayout p4 = Ui.row(this);
-        tradeAllow = Ui.field(p4, "Trade allowance", Ui.money(d.tradeAllowance), Ui.MONEY);
-        tradePayoff = Ui.field(p4, "Trade payoff", Ui.money(d.tradePayoff), Ui.MONEY);
-        desk.addView(p4);
-        down = Ui.field(desk, "Cash down", Ui.money(d.cashDown), Ui.MONEY);
-
+        titleFees = Ui.field(desk, "Title and license", Ui.money(d.titleFees), Ui.MONEY);
         financeBox = new LinearLayout(this);
         financeBox.setOrientation(LinearLayout.VERTICAL);
         LinearLayout f1 = Ui.row(this);
@@ -215,63 +189,113 @@ public class DealActivity extends Activity {
         desk.addView(financeBox);
 
         result = Ui.text(this, "", 15, false);
-        result.setPadding(0, Ui.dp(this, 10), 0, 0);
+        result.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 6));
         result.setLineSpacing(0, 1.15f);
         desk.addView(result);
-        desk.addView(Ui.button(this, "Payment schedule", new View.OnClickListener() {
+        scheduleBtn = Ui.button(this, "Payment schedule", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 showSchedule();
             }
-        }));
-        page.addView(desk);
+        });
+        desk.addView(scheduleBtn);
 
-        LinearLayout md = More.fold(this, page, "More deal details", "Inventory tax, salesperson, trade-in VIN", false);
-        LinearLayout x1 = Ui.row(this);
-        invTax = extra.field(x1, "inv_tax_rate", "Inventory tax %", More.AMOUNT);
-        backGross = extra.field(x1, "back_gross", "Back-end gross", More.AMOUNT);
-        md.addView(x1);
-        vitType = extra.choice(md, "vit_type", "Inventory tax type", Ui.VIT_TYPE, Ui.VIT_TYPE_L);
-        salesperson = extra.field(md, "salesperson", "Salesperson", Ui.TEXT);
-        tradeVin = extra.field(md, "trade_vin", "Trade-in VIN", Ui.CAPS);
+        desk.addView(Ui.divider(this));
+        LinearLayout tr = More.part(this, desk, "Trade-in", "Only if they're trading a car in", d.tradeAllowance > 0 || d.tradePayoff > 0 || !Fmt.empty(tradeShown()) || !Fmt.empty(d.get("trade_vin")));
+        tradeDesc = Ui.field(tr, "Trade-in (year make model)", tradeShown(), Ui.TEXT);
+        LinearLayout p4 = Ui.row(this);
+        tradeAllow = Ui.field(p4, "Trade allowance", Ui.money(d.tradeAllowance), Ui.MONEY);
+        tradePayoff = Ui.field(p4, "Trade payoff", Ui.money(d.tradePayoff), Ui.MONEY);
+        tr.addView(p4);
+        tradeVin = extra.field(tr, "trade_vin", "Trade-in VIN", Ui.CAPS);
         LinearLayout x2 = Ui.row(this);
         tradeYear = extra.field(x2, "trade_year", "Trade year", More.YEAR);
         tradeMake = extra.field(x2, "trade_make", "Trade make", Ui.TEXT);
-        md.addView(x2);
+        tr.addView(x2);
         LinearLayout x3 = Ui.row(this);
         tradeModel = extra.field(x3, "trade_model", "Trade model", Ui.TEXT);
         extra.field(x3, "trade_miles", "Trade miles", More.WHOLE);
-        md.addView(x3);
+        tr.addView(x3);
         LinearLayout x4 = Ui.row(this);
         extra.field(x4, "trade_body", "Trade body", Ui.TEXT);
         extra.field(x4, "trade_color", "Trade color", Ui.TEXT);
-        md.addView(x4);
+        tr.addView(x4);
         LinearLayout x5 = Ui.row(this);
         extra.field(x5, "trade_title", "Trade title #", Ui.CAPS);
         extra.field(x5, "trade_plate", "Trade plate", Ui.CAPS);
-        md.addView(x5);
-        extra.field(md, "payoff_lender", "Payoff goes to (lienholder)", Ui.TEXT);
-        extra.field(md, "payoff_address", "Lienholder address", Ui.TEXT);
+        tr.addView(x5);
+        extra.field(tr, "payoff_lender", "Payoff goes to (lienholder)", Ui.TEXT);
+        extra.field(tr, "payoff_address", "Lienholder address", Ui.TEXT);
         LinearLayout x6 = Ui.row(this);
         extra.field(x6, "payoff_phone", "Lienholder phone", Ui.PHONE);
         extra.date(x6, "payoff_good", "Payoff good through");
-        md.addView(x6);
+        tr.addView(x6);
 
-        LinearLayout in = More.fold(this, page, "Buyer's insurance and We Owe", "Prints on the insurance and We Owe forms", false);
-        extra.field(in, "ins_company", "Insurance company", Ui.TEXT);
-        LinearLayout n1 = Ui.row(this);
-        extra.field(n1, "ins_policy", "Policy #", Ui.CAPS);
-        extra.date(n1, "ins_date", "Effective date");
-        in.addView(n1);
-        LinearLayout n2 = Ui.row(this);
-        extra.field(n2, "ins_agent", "Agent", Ui.TEXT);
-        extra.field(n2, "ins_phone", "Agent phone", Ui.PHONE);
-        in.addView(n2);
-        extra.field(in, "ins_deductible", "Maximum deductible you allow", More.AMOUNT);
-        extra.field(in, "we_owe", "What you still owe the buyer, one per line", Ui.MULTI);
+        desk.addView(Ui.divider(this));
+        LinearLayout fee = More.part(this, desk, "More fees and add-ons", "Fees line by line, service contract, GAP", d.serviceContract > 0 || d.gap > 0 || d.otherFees > 0);
+        fee.addView(Ui.button(this, "State and lender fees, line by line", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                feeLines();
+            }
+        }));
+        LinearLayout p3 = Ui.row(this);
+        service = Ui.field(p3, "Service contract", Ui.money(d.serviceContract), Ui.MONEY);
+        gap = Ui.field(p3, "GAP", Ui.money(d.gap), Ui.MONEY);
+        other = Ui.field(p3, "Other fees", Ui.money(d.otherFees), Ui.MONEY);
+        fee.addView(p3);
+        page.addView(desk);
+
+        // Everything to print, right after the numbers it's filled from.
+        LinearLayout docs = Ui.card(this);
+        docs.addView(Ui.step(this, 3, "Paperwork", "Filled in from this deal. Signature lines are left blank."));
+        packNote = Ui.text(this, "", 14, false);
+        packNote.setLineSpacing(Ui.dp(this, 3), 1f);
+        packNote.setPadding(Ui.dp(this, 4), Ui.dp(this, 2), 0, Ui.dp(this, 8));
+        docs.addView(packNote);
+        packBtn = Ui.primary(this, "Print the paperwork", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openDoc(Docs.PACKET);
+            }
+        });
+        docs.addView(packBtn, Ui.wide());
+        LinearLayout two = Ui.row(this);
+        two.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 4));
+        two.addView(pill("Other packs", R.drawable.ic_doc, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                choosePack();
+            }
+        }));
+        two.addView(Ui.gap(this, 0), new LinearLayout.LayoutParams(Ui.dp(this, 8), 1));
+        two.addView(pill("Deal jacket", R.drawable.ic_doc, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showJacket();
+            }
+        }));
+        docs.addView(two);
+        docs.addView(Ui.divider(this));
+        LinearLayout one = More.part(this, docs, "Print a single form", "Any form this deal can use", false);
+        docsList = new LinearLayout(this);
+        docsList.setOrientation(LinearLayout.VERTICAL);
+        one.addView(docsList);
+        page.addView(docs);
+
+        LinearLayout end = Ui.card(this);
+        end.addView(Ui.step(this, 4, "Finish the sale", null));
+        LinearLayout r2 = Ui.row(this);
+        stage = Ui.choice(r2, "Where is this deal?", Ui.STAGE_L, Ui.indexOf(Ui.STAGE, d.stage));
+        date = Ui.dateField(r2, "Sale date", d.date);
+        end.addView(r2);
+        notes = Ui.field(end, "Deal notes", d.notes, Ui.MULTI);
+        View sp2 = new View(this);
+        end.addView(sp2, new LinearLayout.LayoutParams(1, Ui.dp(this, 10)));
+        end.addView(Ui.divider(this));
 
         titleWork = new More(d);
-        LinearLayout tw = More.fold(this, page, "After the sale: title", "Where the title is and when it's due", !Fmt.empty(d.get("title_work")));
+        LinearLayout tw = More.part(this, end, "After the sale: title", "Where the title is and when it's due", !Fmt.empty(d.get("title_work")));
         titleWork.choice(tw, "title_work", "Title status", Ui.TITLE_WORK, Ui.TITLE_WORK_L);
         LinearLayout t1 = Ui.row(this);
         titleWork.field(t1, "title_number", "Title #", Ui.CAPS);
@@ -288,65 +312,37 @@ public class DealActivity extends Activity {
         // Not one of the title details that sales staff may change on a sold deal, so it's saved with the rest of the deal.
         extra.date(tw, "note_sold", "In-house contract sold on");
 
-        LinearLayout noteCard = Ui.card(this);
-        noteCard.addView(Ui.cardHead(this, "Notes", null, null));
-        notes = Ui.field(noteCard, "Deal notes", d.notes, Ui.MULTI);
-        page.addView(noteCard);
+        end.addView(Ui.divider(this));
 
-        // Documents filled from this deal
-        LinearLayout docs = Ui.card(this);
-        docs.addView(Ui.cardHead(this, "Documents", null, null));
-        docs.addView(Ui.callout(this, "Have your attorney or lender check the contract wording before customers sign. Signature lines are left blank for the people signing.", Ui.ORANGE));
-        packBtn = Ui.primary(this, "Print the deal pack", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                openDoc(Docs.packFor(docsType, vehicle));
-            }
-        });
-        LinearLayout.LayoutParams pbl = Ui.wide();
-        pbl.topMargin = Ui.dp(this, 8);
-        docs.addView(packBtn, pbl);
-        packNote = Ui.muted(this, "");
-        packNote.setPadding(Ui.dp(this, 2), Ui.dp(this, 6), 0, Ui.dp(this, 4));
-        docs.addView(packNote);
-        LinearLayout pills = Ui.row(this);
-        pills.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 8));
-        pills.addView(pill("Other packs", R.drawable.ic_doc, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                choosePack();
-            }
-        }));
-        pills.addView(Ui.gap(this, 0), new LinearLayout.LayoutParams(Ui.dp(this, 8), 1));
-        pills.addView(pill("Deal jacket", R.drawable.ic_doc, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                showJacket();
-            }
-        }));
-        pills.addView(Ui.gap(this, 0), new LinearLayout.LayoutParams(Ui.dp(this, 8), 1));
-        pills.addView(pill("Form 130-U", R.drawable.ic_doc, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                openDoc(Docs.TX_130U);
-            }
-        }));
-        pills.addView(Ui.gap(this, 0), new LinearLayout.LayoutParams(Ui.dp(this, 8), 1));
-        pills.addView(pill("POA", R.drawable.ic_doc, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                openDoc(Docs.TX_POA);
-            }
-        }));
-        android.widget.HorizontalScrollView ps = new android.widget.HorizontalScrollView(this);
-        ps.setHorizontalScrollBarEnabled(false);
-        ps.addView(pills);
-        docs.addView(ps);
-        docs.addView(Ui.header(this, "One form at a time"));
-        docsList = new LinearLayout(this);
-        docsList.setOrientation(LinearLayout.VERTICAL);
-        docs.addView(docsList);
-        page.addView(docs);
+        LinearLayout in = More.part(this, end, "Buyer's insurance and We Owe", "Prints on the insurance and We Owe forms", false);
+        extra.field(in, "ins_company", "Insurance company", Ui.TEXT);
+        LinearLayout n1 = Ui.row(this);
+        extra.field(n1, "ins_policy", "Policy #", Ui.CAPS);
+        extra.date(n1, "ins_date", "Effective date");
+        in.addView(n1);
+        LinearLayout n2 = Ui.row(this);
+        extra.field(n2, "ins_agent", "Agent", Ui.TEXT);
+        extra.field(n2, "ins_phone", "Agent phone", Ui.PHONE);
+        in.addView(n2);
+        extra.field(in, "ins_deductible", "Maximum deductible you allow", More.AMOUNT);
+        extra.field(in, "we_owe", "What you still owe the buyer, one per line", Ui.MULTI);
+
+        end.addView(Ui.divider(this));
+
+        LinearLayout md = More.part(this, end, "Deal number, salesperson and tax settings", null, !Fmt.empty(d.get("tax_status")));
+        LinearLayout r1 = Ui.row(this);
+        dealNo = Ui.field(r1, "Deal #", Fmt.empty(d.dealNo) ? db.nextDealNo() : d.dealNo, Ui.PLAIN);
+        firstNo = isNew ? Ui.str(dealNo) : "";
+        salesperson = extra.field(r1, "salesperson", "Salesperson", Ui.TEXT);
+        md.addView(r1);
+        taxStatus = extra.choice(md, "tax_status", "Sales tax is", Ui.TAX_STATUS, Ui.TAX_STATUS_L);
+        taxBefore = taxStatus.getSelectedItemPosition();
+        LinearLayout x1 = Ui.row(this);
+        invTax = extra.field(x1, "inv_tax_rate", "Inventory tax %", More.AMOUNT);
+        backGross = extra.field(x1, "back_gross", "Back-end gross", More.AMOUNT);
+        md.addView(x1);
+        vitType = extra.choice(md, "vit_type", "Inventory tax type", Ui.VIT_TYPE, Ui.VIT_TYPE_L);
+        page.addView(end);
 
         LinearLayout actions = Ui.row(this);
         actions.addView(Ui.primary(this, "Save deal", new View.OnClickListener() {
@@ -646,8 +642,9 @@ public class DealActivity extends Activity {
         }
         Finance.Input in = input();
         financeBox.setVisibility(in.financed ? View.VISIBLE : View.GONE);
+        scheduleBtn.setVisibility(in.financed ? View.VISIBLE : View.GONE);
         int byLender = "finance".equals(Ui.DEAL_TYPE[type.getSelectedItemPosition()]) ? View.VISIBLE : View.GONE;
-        lender.setVisibility(byLender);
+        ((View) lender.getParent()).setVisibility(byLender);
         ((View) lenderAddress.getParent()).setVisibility(byLender);
         Finance.Result r = Finance.desk(in);
         last = r;
@@ -714,28 +711,51 @@ public class DealActivity extends Activity {
         return x;
     }
 
+    /** Another pack for this deal, or a new one of their own. */
     private void choosePack() {
-        final String[] names = new String[Docs.PACKS.length];
-        for (int i = 0; i < names.length; i++) names[i] = Docs.packName(Docs.PACKS[i]);
-        new AlertDialog.Builder(this).setTitle("Print a pack").setItems(names, new DialogInterface.OnClickListener() {
+        final List<Packs.Pack> l = Packs.all(prefs);
+        boolean own = false;
+        final String[] names = new String[l.size()];
+        for (int i = 0; i < names.length; i++) {
+            names[i] = l.get(i).name() + (l.get(i).mine() ? "  \u00B7  yours" : "");
+            own |= l.get(i).mine();
+        }
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Print a pack").setItems(names, new DialogInterface.OnClickListener() {
             @Override
             public void onClick(DialogInterface dialog, int which) {
-                openDoc(Docs.PACKS[which]);
+                openDoc(l.get(which).key());
             }
-        }).setNegativeButton("Cancel", null).show();
+        }).setNegativeButton("Cancel", null).setPositiveButton("Make my own pack", new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface dialog, int which) {
+                PackActivity.open(DealActivity.this, null);
+            }
+        });
+        if (own) b.setNeutralButton("Change mine", new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface dialog, int which) {
+                PackActivity.choose(DealActivity.this, prefs);
+            }
+        });
+        b.show();
     }
 
     private void renderDocs(String t) {
         final List<String[]> forms = Docs.forDeal(onScreen(t));
         StringBuilder which = new StringBuilder(t);
         for (String[] f : forms) which.append(' ').append(f[0]);
-        String pack = Docs.packFor(t, vehicle);
-        which.append(' ').append(pack);
+        Docs.Data x = onScreen(t);
+        Packs.Pack pack = Packs.fits(Packs.all(prefs), t, vehicle);
+        List<String> items = Docs.packItems(pack.items(), pack.mine(), x);
+        which.append(' ').append(pack.o).append(items);
         if (which.toString().equals(docsShown)) return;
         docsShown = which.toString();
         docsType = t;
-        packBtn.setText("Print " + (pack.startsWith("pack_cash") ? "c" + Docs.packName(pack).substring(1) : Docs.packName(pack)));
-        packNote.setText(Docs.packNote(pack) + " One PDF with a checklist on top. Papers this deal needs are added, and ones it doesn't are left out.");
+        StringBuilder in = new StringBuilder(pack.name());
+        for (int i = 0; i < items.size(); i++) in.append('\n').append(i + 1).append(".  ").append(Docs.docName(items.get(i)));
+        android.text.SpannableString bold = new android.text.SpannableString(in);
+        bold.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, pack.name().length(), 0);
+        packNote.setText(bold);
         docsList.removeAllViews();
         boolean first = true;
         for (final String[] doc : forms) {
@@ -812,19 +832,20 @@ public class DealActivity extends Activity {
             Db.Vehicle v = db.vehicle(vehicle.id);
             Db.Customer c = db.customer(customer.id);
             File f = Docs.make(this, key, d, v, c, prefs);
-            if (Docs.isPack(key)) keepInJacket(key, v, c);
-            DocViewActivity.open(this, f, Docs.fileTitle(key) + " \u00B7 Deal #" + d.dealNo);
+            Packs.Pack pack = Docs.isPack(key) ? Docs.pack(key, d, v, prefs) : null;
+            if (pack != null) keepInJacket(pack, v, c);
+            DocViewActivity.open(this, f, (pack != null ? pack.name() : Docs.fileTitle(key)) + " \u00B7 Deal #" + d.dealNo);
         } catch (Exception e) {
             Toast.makeText(this, "Couldn't make the document: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
     /** A printed pack stays with its deal. Printing still works when that can't be saved. */
-    private void keepInJacket(String pack, Db.Vehicle v, Db.Customer c) {
+    private void keepInJacket(Packs.Pack pack, Db.Vehicle v, Db.Customer c) {
         try {
             Docs.Data x = new Docs.Data(d, v, c, prefs);
             x.co = d.cobuyerId > 0 ? db.customer(d.cobuyerId) : null;
-            Toast.makeText(this, Jacket.add(db, d, prefs, pack, Docs.packItems(pack, x)), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, Jacket.add(db, d, prefs, pack.name(), Docs.packItems(pack.items(), pack.mine(), x)), Toast.LENGTH_LONG).show();
         } catch (Exception e) {
             Toast.makeText(this, "Not saved in the deal jacket: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
@@ -1058,6 +1079,11 @@ public class DealActivity extends Activity {
             Db.Customer fresh = db.customer(customer.id);
             if (fresh != null) customer = fresh;
             showPicks();
+            return;
+        }
+        if (req == Ui.REQ_PACK) {
+            docsShown = "";
+            recalc();
             return;
         }
         if (res != RESULT_OK || data == null) return;

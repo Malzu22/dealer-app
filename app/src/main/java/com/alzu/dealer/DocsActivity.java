@@ -14,6 +14,7 @@ import java.io.File;
 public class DocsActivity extends Activity {
 
     private Prefs prefs;
+    private LinearLayout packs;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -23,45 +24,23 @@ public class DocsActivity extends Activity {
         setTitle("Documents");
         LinearLayout page = Ui.page(this);
         page.addView(Ui.largeTitle(this, "Documents"));
-        TextView intro = Ui.muted(this, "Open a deal and tap Print to fill a pack with the buyer and car. Here you can see what each pack holds and print blank copies.");
+        TextView intro = Ui.muted(this, "Open a deal and tap Print the paperwork to fill a pack with the buyer and car. Here you can make your own packs, see what each one holds and print blank copies.");
         intro.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), Ui.dp(this, 12));
         page.addView(intro);
 
         page.addView(Ui.header(this, "Deal packs"));
-        for (final String pack : Docs.PACKS) {
-            LinearLayout c = Ui.card(this);
-            LinearLayout head = Ui.row(this);
-            head.addView(Ui.iconCircle(this, R.drawable.ic_deal, Ui.accent(this), 38));
-            LinearLayout tx = new LinearLayout(this);
-            tx.setOrientation(LinearLayout.VERTICAL);
-            tx.setPadding(Ui.dp(this, 12), 0, 0, 0);
-            tx.addView(Ui.text(this, Docs.packName(pack), 17, true));
-            TextView note = Ui.muted(this, Docs.packNote(pack));
-            note.setTextSize(12.5f);
-            tx.addView(note);
-            head.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            c.addView(head);
-            java.util.List<String> items = Docs.packList(pack);
-            StringBuilder list = new StringBuilder();
-            for (int i = 0; i < items.size(); i++) {
-                if (i > 0) list.append('\n');
-                list.append(i + 1).append(".  ").append(Docs.docName(items.get(i)));
-                if (Docs.isOfficial(items.get(i))) list.append("  (official)");
+        page.addView(Ui.primary(this, "Make my own pack", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                PackActivity.open(DocsActivity.this, null);
             }
-            list.append("\nPlus what the deal calls for, such as trade-in or co-buyer papers.");
-            TextView l = Ui.text(this, list.toString(), 14, false);
-            l.setLineSpacing(Ui.dp(this, 3), 1f);
-            l.setPadding(Ui.dp(this, 4), Ui.dp(this, 10), 0, Ui.dp(this, 10));
-            c.addView(l);
-            View btn = Ui.button(this, "Print blank " + Docs.packName(pack).toLowerCase(java.util.Locale.US), new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    openBlank(pack);
-                }
-            });
-            c.addView(btn);
-            page.addView(c);
-        }
+        }), Ui.wide());
+        packs = new LinearLayout(this);
+        packs.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams pl = Ui.wide();
+        pl.topMargin = Ui.dp(this, 12);
+        page.addView(packs, pl);
+        showPacks();
 
         page.addView(Ui.header(this, "Blank forms"));
         LinearLayout bl = Ui.card(this);
@@ -89,10 +68,68 @@ public class DocsActivity extends Activity {
         more.addView(link("All Comptroller property tax forms", Docs.URL_TAX_FORMS));
         page.addView(more);
 
-        TextView foot = Ui.muted(this, "Have your attorney or lender check the wording of the dealer forms before customers sign. KBB and Black Book value pages print from those services.");
+        TextView foot = Ui.muted(this, "KBB and Black Book value pages print from those services.");
         foot.setPadding(Ui.dp(this, 4), Ui.dp(this, 10), Ui.dp(this, 4), Ui.dp(this, 20));
         page.addView(foot);
         setContentView(Ui.scroll(this, page));
+    }
+
+    /** Their own packs first, newest on top, then the starting ones. */
+    private void showPacks() {
+        packs.removeAllViews();
+        java.util.List<Packs.Pack> l = new java.util.ArrayList<>();
+        for (Packs.Pack p : Packs.all(prefs)) if (p.mine()) l.add(0, p);
+        for (Packs.Pack p : Packs.all(prefs)) if (!p.mine()) l.add(p);
+        for (final Packs.Pack pack : l) {
+            LinearLayout c = Ui.card(this);
+            LinearLayout head = Ui.row(this);
+            head.addView(Ui.iconCircle(this, R.drawable.ic_deal, pack.mine() ? Ui.GREEN : Ui.accent(this), 38));
+            LinearLayout tx = new LinearLayout(this);
+            tx.setOrientation(LinearLayout.VERTICAL);
+            tx.setPadding(Ui.dp(this, 12), 0, 0, 0);
+            tx.addView(Ui.text(this, pack.name(), 17, true));
+            String t = pack.type().isEmpty() ? "" : "Picked for you on " + Ui.label(Ui.DEAL_TYPE, Ui.DEAL_TYPE_L, pack.type()) + " deals";
+            TextView note = Ui.muted(this, (pack.mine() ? "Your own pack" : "") + (pack.mine() && !t.isEmpty() ? "  \u00B7  " : "") + t);
+            note.setTextSize(12.5f);
+            tx.addView(note);
+            head.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            c.addView(head);
+            java.util.List<String> items = pack.items();
+            StringBuilder list = new StringBuilder();
+            for (int i = 0; i < items.size(); i++) {
+                if (i > 0) list.append('\n');
+                list.append(i + 1).append(".  ").append(Docs.docName(items.get(i)));
+                if (Docs.isOfficial(items.get(i))) list.append("  (official)");
+            }
+            if (!pack.mine()) list.append("\nPlus what the deal calls for, such as trade-in papers.");
+            TextView body = Ui.text(this, list.toString(), 14, false);
+            body.setLineSpacing(Ui.dp(this, 3), 1f);
+            body.setPadding(Ui.dp(this, 4), Ui.dp(this, 10), 0, Ui.dp(this, 10));
+            c.addView(body);
+            c.addView(Ui.button(this, "Print blank " + (pack.mine() ? pack.name() : pack.name().toLowerCase(java.util.Locale.US)), new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    openBlank(pack.key());
+                }
+            }));
+            if (pack.mine()) {
+                View ch = Ui.button(this, "Change this pack", new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        PackActivity.open(DocsActivity.this, pack);
+                    }
+                });
+                ch.setContentDescription("Change " + pack.name());
+                c.addView(ch);
+            }
+            packs.addView(c);
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, android.content.Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == Ui.REQ_PACK && result == RESULT_OK) showPacks();
     }
 
     /** The official forms, section by section. The power of attorney and the transfer notice are listed once: blank, they're the same page. */
@@ -140,7 +177,7 @@ public class DocsActivity extends Activity {
     private void openBlank(String key) {
         try {
             File f = Docs.blank(this, key, prefs);
-            DocViewActivity.open(this, f, Docs.docName(key) + " · blank");
+            DocViewActivity.open(this, f, (Docs.isPack(key) ? Docs.pack(key, null, null, prefs).name() : Docs.docName(key)) + " · blank");
         } catch (Exception e) {
             Toast.makeText(this, "Couldn't make the form: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
