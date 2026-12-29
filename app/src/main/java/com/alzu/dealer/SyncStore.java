@@ -323,6 +323,12 @@ final class SyncStore {
             } else if (same(l, b)) {
                 out.put(k, w == null ? "" : w);
                 m.tookAny = true;
+            } else if ("jacket".equals(k)) {
+                // Papers put in the deal jacket on both sides all stay.
+                Object both = Jacket.join(b, l, w);
+                out.put(k, both);
+                if (!same(both, w)) m.keptAny = true;
+                m.tookAny = true;
             } else {
                 boolean theirs = remoteUpdated > r.updated;
                 out.put(k, theirs ? (w == null ? "" : w) : l);
@@ -358,7 +364,7 @@ final class SyncStore {
     }
 
     /** Website values → columns, the rest → more. */
-    private static ContentValues columns(SQLiteDatabase db, String table, JSONObject o, JSONArray photos) throws JSONException {
+    static ContentValues columns(SQLiteDatabase db, String table, JSONObject o, JSONArray photos) throws JSONException {
         ContentValues c = new ContentValues();
         JSONObject more = new JSONObject();
         Set<String> done = new HashSet<>(Arrays.asList("photos", "deleted"));

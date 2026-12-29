@@ -9,7 +9,7 @@
 official.json for the apps says where on the page each filled-in box goes, in points from the top left of a letter page.
 Needs pypdf, Pillow and poppler's pdftoppm.
 """
-import json, logging, os, subprocess, sys, tempfile
+import json, logging, os, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 import pypdf
 from pypdf.generic import ArrayObject, DecodedStreamObject, NameObject, RectangleObject
@@ -148,7 +148,7 @@ def main():
     with ThreadPoolExecutor(os.cpu_count() or 2) as pool:
         imgs = dict(zip(files, pool.map(lambda f: render(f, files[f]), files)))
     pics = {n: Image.open(os.path.join(OUT, n)).convert('L') for m in imgs.values() for n in m.values()}
-    for old in set(os.listdir(OUT)) - {n for m in imgs.values() for n in m.values()} - {'official.json'}:
+    for old in set(os.listdir(OUT)) - {n for m in imgs.values() for n in m.values()} - {'official.json', 'agreement.json'}:
         if old.endswith('.png'):
             os.remove(os.path.join(OUT, old))
     out, bad = {}, 0
@@ -173,15 +173,22 @@ def main():
         # Forms that come with no boxes of their own have them listed in the config.
         fields += [{'p': p, 'r': above_line(pics[imgs[f][p]], r), 't': t} for p, r, t in c.get('boxes', [])]
         checks += [{'p': p, 'r': r, 'c': cond} for p, r, cond in c.get('marks', [])]
+        # Small print added only to a sale's own copy, where the form's rules allow it, and the room that leaves for a detail beside it.
+        for f2 in fields:
+            if f2['t'] in c.get('narrow', {}):
+                f2['ws'] = c['narrow'][f2['t']]
         if missing:
             bad += 1
             print(key, 'missing boxes:', missing, file=sys.stderr)
         out[key] = {k: c[k] for k in ('title', 'short', 'cat', 'src', 'pages', 'pages_implied', 'needs', 'report') if k in c}
+        if 'sale_notes' in c:
+            out[key]['notes'] = [{'p': p, 'x': x, 'y': y, 's': size, 't': t} for p, x, y, size, t in c['sale_notes']]
         out[key].update(pdf=f, sheet={str(p): i for i, p in enumerate(files[f])}, img={str(p): 'forms/' + imgs[f][p] for p in sorted(printed)}, fields=fields, checks=checks)
     text = json.dumps(out, separators=(',', ':'), ensure_ascii=False)
     for d in (OUT, PDFS):
         with open(os.path.join(d, 'official.json'), 'w', encoding='utf-8') as fh:
             fh.write(text)
+        shutil.copy(os.path.join(HERE, 'agreement.json'), d)  # the words of the purchase agreement, for the website and the app
     print('wrote', len(out), 'forms,', sum(len(v) for v in imgs.values()), 'pages')
     return bad
 

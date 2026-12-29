@@ -63,6 +63,11 @@ function expected(deal) {
     purchase_order: { boxes: [...vehicle], says: [v.seller_name, v.seller_phone, v.seller_address, money(v.cost), nice(v.acquired), v.pay_method] },
     receipt: { boxes: [['RECEIVED FROM', who(b)], ['PHONE', b.phone], ['AMOUNT RECEIVED', money(d.cash_down)], ...vehicle], says: head },
   };
+  if (!fin) {
+    const id = [['DRIVER LICENSE # / STATE', `${b.dl_number} / ${b.dl_state}`]], buyer = [['BUYER NAME', who(b)], ['PHONE', b.phone], ['EMAIL', b.email], ['ADDRESS', addr(b)], ...id], paid = [money(d.price), money(d.doc_fee), money(tax), plain(d.cash_down), ...Object.values(fees).map(money)];
+    E.cash_bos = { boxes: [['SELLER NAME', DEALER.name], ['SELLER ADDRESS', dealer], ['DEALER LICENSE (GDN)', DEALER.license], ...buyer, ...vehicle], says: [...head, ...paid] };
+    E.purchase_agreement = { boxes: [...buyer, ...vehicle], says: [...head, ...paid, 'Page 1 of 3', 'Page 2 of 3', 'Page 3 of 3'] };
+  }
   E.buyers_guide_dd = { boxes: [['VEHICLE MAKE', v.make], ['MODEL', `${v.model} ${v.trim}`], ['YEAR', v.year], ['VEHICLE IDENTIFICATION NUMBER (VIN)', v.vin], ['TELEPHONE', DEALER.phone], ['EMAIL', DEALER.email], ['FOR COMPLAINTS AFTER SALE, CONTACT:', DEALER.complaints]], says: [DEALER.name, dealer] };
   if (c) E.tx_poa_co = { says: [v.vin, who(c), c.street, cityLine(c), DEALER.name, us(d.date)] };
   if (v.brand) { E.brand_ack = { boxes: vehicle, says: [who(b)] }; E.tx_rebuilt = { says: [v.vin, v.year, v.make, v.model, v.body, DEALER.name] }; E.brand_sign = { says: [v.vin, v.make] }; }

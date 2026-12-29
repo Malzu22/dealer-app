@@ -38,6 +38,8 @@ public class WebRulesTest {
     @Before
     public void setUp() throws Exception {
         dealer = lot();
+        OfficialForms.app = c;
+        OfficialForms.folder = new File(System.getProperty("repo", ".."), "app/src/main/assets");
         prefs = new Prefs(c);
         prefs.fromDealer(dealer);
     }
@@ -55,6 +57,7 @@ public class WebRulesTest {
         new File(dir, "js").mkdir();
         new File(dir, "forms").mkdir();
         for (File f : js.listFiles()) if (f.getName().endsWith(".js")) Files.copy(f.toPath(), new File(dir, "js/" + f.getName()).toPath());
+        Files.copy(new File(web, "forms/agreement.json").toPath(), new File(dir, "forms/agreement.json").toPath());
         Files.copy(new File(web, "forms/official.json").toPath(), new File(dir, "forms/official.json").toPath());
         write(new File(dir, "package.json"), "{\"type\":\"module\"}");
         write(new File(dir, "in.json"), in.toString());
@@ -80,6 +83,11 @@ public class WebRulesTest {
 
     private static <T> T any(Random r, T... of) {
         return of[r.nextInt(of.length)];
+    }
+
+    @org.junit.After
+    public void tearDown() {
+        OfficialForms.folder = null;
     }
 
     @Test
@@ -167,9 +175,9 @@ public class WebRulesTest {
             in.put(new JSONObject().put("d", d).put("v", new JSONObject().put("year", any(r, 0, 2006, 2010, 2011, 2019)).put("brand", any(r, "", "", "rebuilt", "flood", "salvage")).put("source", any(r, "", "auction", "repo")))
                     .put("co", r.nextInt(3) == 0).put("pack", new JSONArray(Arrays.asList(Docs.packContents(pack)))).put("name", pack));
         }
-        String[] each = {Docs.CONTRACT, Docs.SCHEDULE, Docs.TRADE_EQUITY, Docs.ODOMETER, Docs.ODOMETER_TRADE, Docs.TX_130U, Docs.TX_POA_CO, Docs.TX_POA_TRADE, Docs.TX_REBUILT, Docs.TX_VTN_TRADE, Docs.TX_14312, Docs.TX_14313, Docs.TX_SALVAGE_ACK, Docs.BRAND_ACK, Docs.PAYOFF};
+        String[] each = {Docs.CONTRACT, Docs.SCHEDULE, Docs.TRADE_EQUITY, Docs.ODOMETER, Docs.ODOMETER_TRADE, Docs.TX_130U, Docs.TX_POA_CO, Docs.TX_POA_TRADE, Docs.TX_REBUILT, Docs.TX_VTN_TRADE, Docs.TX_14312, Docs.TX_14313, Docs.TX_SALVAGE_ACK, Docs.BRAND_ACK, Docs.PAYOFF, Docs.CASH_BOS, Docs.PURCHASE_AGREEMENT};
         JSONArray web = new JSONArray(node("console.log(JSON.stringify(IN.map(o=>{if(o.co)o.d.cobuyer_id='x';const x=FM.context({deal:o.d,vehicle:o.v,cobuyer:o.co?{}:null});"
-                + "return {trade:FM.hasTrade(o.d),pack:FM.packItems(o.pack,x),one:FM.dealForms(o.d,o.v)}})))", in));
+                + "return {best:FM.packFor({},o.d,o.v).id,trade:FM.hasTrade(o.d),pack:FM.packItems(o.pack,x),one:FM.dealForms(o.d,o.v)}})))", in));
         for (int i = 0; i < in.length(); i++) {
             JSONObject o = in.getJSONObject(i), w = web.getJSONObject(i);
             Db.Vehicle v = new Db.Vehicle();
@@ -179,6 +187,7 @@ public class WebRulesTest {
             Docs.Data x = new Docs.Data(deal(o.getJSONObject("d")), v, null, prefs);
             if (o.getBoolean("co")) x.co = new Db.Customer();
             assertEquals(o.toString(), w.getBoolean("trade"), x.trade());
+            assertEquals(o.toString(), "pack_" + w.getString("best"), Docs.packFor(x.d.type, v));
             assertEquals(o.toString(), w.getJSONArray("pack").toString(), new JSONArray(Docs.packItems(o.getString("name"), x)).toString());
             List<String> offered = new ArrayList<>();
             for (String[] f : Docs.forDeal(x)) offered.add(f[0]);
@@ -261,15 +270,16 @@ public class WebRulesTest {
         in.put(new JSONObject().put("d", sale("bhph").put("title_fee", 0).put("reg_fee", 0).put("plate_fee", 0).put("insp_fee", 0).put("emissions_fee", 0).put("title_fees", 140).put("frequency", "monthly").put("term", 24).put("other_fees", 45).put("lender_fee", 20)));
         in.put(new JSONObject().put("d", trade(sale("finance")).put("trade_allowance", 3000).put("trade_payoff", 1000).put("lender", "Example Credit Union").put("vit_type", "FL")));
         in.put(new JSONObject().put("d", sale("cash").put("tax_status", "out_of_state").put("title_fee", 0).put("reg_fee", 0).put("insp_fee", 0).put("emissions_fee", 0)).put("brand", "rebuilt"));
+        in.put(new JSONObject().put("d", trade(sale("cash")).put("trade_allowance", 1000).put("trade_payoff", 1800).put("service_contract", 900)));
         in.put(new JSONObject().put("d", sale("wholesale").put("tax_status", "resale").put("doc_fee", 0)));
-        String[] forms = {Docs.BILL_OF_SALE, Docs.CONTRACT, Docs.ODOMETER, Docs.ODOMETER_TRADE, Docs.BRAND_ACK, Docs.RECEIPT, Docs.PAYOFF, Docs.CREDIT_DENIAL, Docs.COSIGNER_NOTICE};
+        String[] forms = {Docs.BILL_OF_SALE, Docs.CASH_BOS, Docs.PURCHASE_AGREEMENT, Docs.CONTRACT, Docs.ODOMETER, Docs.ODOMETER_TRADE, Docs.BRAND_ACK, Docs.RECEIPT, Docs.PAYOFF, Docs.CREDIT_DENIAL, Docs.COSIGNER_NOTICE};
         JSONObject ana = new JSONObject().put("first", "Casey").put("last", "Sample").put("phone", "(210) 555-0101").put("email", "casey@example.test").put("street", "200 Test St").put("city", "San Antonio").put("state", "TX").put("zip", "78298").put("dl_number", "00000000").put("dl_state", "TX");
         JSONObject ben = new JSONObject().put("first", "Riley").put("last", "Cosample").put("street", "201 Test St").put("city", "San Antonio").put("state", "TX").put("zip", "78298");
         JSONObject car = new JSONObject().put("stock", "T4").put("vin", "1FTFW1ET9DFC10312").put("year", 2016).put("make", "Honda").put("model", "Civic").put("trim", "LX").put("body", "Sedan").put("color", "Blue").put("miles", 61234);
         JSONArray web = new JSONArray(node("const text=h=>h.replace(/<[^>]*>/g,' ').replace(/&#39;/g,\"'\").replace(/&quot;/g,'\"').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&').replace(/\\s+/g,' ').trim();\n"
                 + "const D=" + dealer + ",A=" + ana + ",B=" + ben + ",V=" + car + ";\n"
                 // One entry per paragraph, notice, tick box, amount line, labeled box and black bar.
-                + "const parts=h=>[...h.matchAll(/<(p|div) class=\"(pf-p|pf-notice|pf-check|pf-money b|pf-money |pf-cell|pf-bar)\"[^>]*>(.*?)<\\/\\1>(?=<\\/div>|\\s*<|\\s*$)/gs)].map(m=>{let s=m[0];"
+                + "const parts=h=>[...h.matchAll(/<(p|div) class=\"(pf-p|pf-init|pf-notice|pf-check|pf-money b|pf-money |pf-cell|pf-bar)\"[^>]*>(.*?)<\\/\\1>(?=<\\/div>|\\s*<|\\s*$)/gs)].map(m=>{let s=m[0];"
                 + "if(/pf-money|pf-check/.test(m[2]))s=s.replace(/✕/g,'');if(m[2]==='pf-cell'){const i=h.indexOf(m[0]);s=h.slice(i,h.indexOf('</div></div>',i)+12);}return text(s);}).filter(Boolean);\n"
                 + "console.log(JSON.stringify(IN.map(o=>{const x=FM.context({deal:o.d,vehicle:{...V,brand:o.brand||''},customer:A,cobuyer:B,dealer:D});"
                 + "return Object.fromEntries(" + new JSONArray(Arrays.asList(forms)) + ".filter(k=>FM.dealForms({...o.d,cobuyer_id:'b'},{...V,brand:o.brand||''}).includes(k)).map(k=>[k,parts(FM.build(k,x))]))})))", in));
@@ -304,6 +314,100 @@ public class WebRulesTest {
         }
         assertEquals("", missing.toString());
         assertTrue("enough compared: " + checked, checked > 400);
+    }
+
+    /** The two cash deal papers stay on their sheets even with long names, a trade and a second buyer. */
+    @Test
+    public void cashPapersFitTheirPages() throws Exception {
+        JSONObject ana = new JSONObject().put("first", "Maximiliano-Alejandro").put("middle", "Christopher").put("last", "Fernandez de la Santisima Trinidad").put("phone", "(210) 555-0101").put("email", "maximiliano.fernandezdelasantisima@example-mail.test")
+                .put("street", "98765 West Loop 1604 North Access Road, Apartment 1204").put("city", "San Antonio Heights").put("state", "TX").put("zip", "78298").put("dl_number", "00000000").put("dl_state", "TX");
+        Db.Vehicle v = new Db.Vehicle();
+        v.vin = "1FTFW1ET9DFC10312";
+        v.year = 2016;
+        v.make = "Mercedes-Benz";
+        v.model = "Sprinter 2500 Crew";
+        v.trim = "LX";
+        v.body = "Extended Cargo Van";
+        v.brand = "rebuilt";
+        Docs.Data x = new Docs.Data(deal(trade(sale("cash")).put("trade_allowance", 1000).put("trade_payoff", 1800).put("service_contract", 900).put("other_fees", 25)), v, person(ana), prefs);
+        x.co = person(ana);
+        final int[] pages = {0};
+        for (String k : new String[]{Docs.CASH_BOS, Docs.PURCHASE_AGREEMENT}) {
+            pages[0] = 0;
+            Docs.P p = new Docs.P() {
+                @Override
+                void newPage() {
+                    cv = new Canvas(Bitmap.createBitmap(612, 792, Bitmap.Config.ARGB_8888));
+                    pages[0]++;
+                    y = 42;
+                }
+
+                @Override
+                boolean need(float h) {
+                    if (y + h <= BOTTOM) return false;
+                    newPage();
+                    return true;
+                }
+            };
+            Docs.draw(p, x, k);
+            assertEquals(k + " ended at " + p.y, Docs.CASH_BOS.equals(k) ? 1 : 3, pages[0]);
+        }
+    }
+
+    /** A pack printed on the phone is kept the way the website keeps one, and either side can open the other's. */
+    @Test
+    public void jacketWorksOnBothSides() throws Exception {
+        Db db = new Db(c, null);
+        Db.Vehicle v = new Db.Vehicle();
+        v.stock = "J1";
+        v.vin = "1FTFW1ET9DFC10312";
+        v.year = 2019;
+        v.make = "Honda";
+        v.model = "Civic";
+        v.miles = 61234;
+        v.cost = 8000;
+        v.brand = "rebuilt";
+        v.photos = "a.jpg";
+        db.save(v);
+        Db.Customer cu = person(new JSONObject().put("first", "Casey").put("last", "Sample").put("street", "200 Test St").put("city", "San Antonio").put("state", "TX").put("zip", "78298"));
+        cu.notes = "private";
+        cu.set("employer", "Secret Inc");
+        db.save(cu);
+        Db.Deal d = deal(sale("cash"));
+        d.customerId = cu.id;
+        d.vehicleId = v.id;
+        db.save(d);
+        String pack = Docs.packFor(d.type, v);
+        assertEquals(Docs.PACK_CASH_REBUILT, pack);
+        List<String> items = Docs.packItems(pack, new Docs.Data(d, v, cu, prefs));
+        assertEquals("Saved in the deal jacket", Jacket.add(db, d, prefs, pack, items));
+        Jacket.add(db, d, prefs, pack, items);
+        d = db.deal(d.id);
+        assertEquals("the same papers are kept once", 1, Jacket.of(d).size());
+        Jacket.Entry e = Jacket.of(d).get(0);
+        String kept = e.all.toString();
+        for (String s : new String[]{"8000", "private", "Secret Inc", "a.jpg", "\"id\""}) assertTrue(s, !kept.contains(s));
+        // The website prints from the phone's entry.
+        String web = node("const e=FM.jacketOf({jacket:IN})[0];console.log(FM.buildMany(e.items,FM.jacketContext(e),e.name).replace(/<[^>]*>/g,' ').replace(/\\s+/g,' '))", new JSONObject().put(e.id, e.all));
+        for (String s : new String[]{"Casey Sample", "200 Test St, San Antonio, TX 78298", "Example Test Motors LLC", "$9,900.00", "61,234", "Rebuilt"}) assertTrue(s, web.contains(s));
+        // Changing the car and the price later doesn't change what the jacket opens.
+        v.model = "Changed";
+        db.save(v);
+        d.price = 1;
+        db.save(d);
+        Docs.Data then = Jacket.data(c, Jacket.of(db.deal(d.id)).get(0));
+        assertEquals("Civic", then.v.model);
+        assertEquals("rebuilt", then.v.brand);
+        assertEquals(9900, then.d.price, 0.001);
+        assertEquals("Casey", then.c.first);
+        assertEquals("Example Test Motors LLC", then.p.dealerName());
+        assertEquals("Example Test Motors LLC", new Prefs(c).dealerName());
+        // Papers put in on both sides all stay.
+        JSONObject base = new JSONObject().put("a", new JSONObject().put("n", 1)), mine = new JSONObject(base.toString()).put("b", new JSONObject().put("n", 2)), theirs = new JSONObject(base.toString()).put("c", new JSONObject().put("n", 3));
+        assertEquals(3, ((JSONObject) Jacket.join(base, mine, theirs)).length());
+        Jacket.remove(db, d, e.id);
+        assertEquals(0, Jacket.of(db.deal(d.id)).size());
+        db.close();
     }
 
     @Test

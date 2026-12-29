@@ -88,6 +88,12 @@ export function createStore({ S, me, dref, dcol, toast, ask, onVehicle, logActiv
   async function afterDeal(before, after) {
     for (const e of R.dealEffects(before, after, S.all)) await save(e.col, e.id, e.changes, { base: byId(e.col, e.id), quiet: true, deletedOk: true });
   }
+  /** Puts a printed pack in a deal's jacket, or takes one out (null). Only that one entry is touched. */
+  async function jacket(dealId, id, entry) {
+    const r = await settle(F.updateDoc(dref('deals', dealId), stamp({ ['jacket.' + id]: entry || null })), late('The deal jacket'));
+    logActivity(entry ? 'saved in deal jacket' : 'removed from deal jacket', entry ? `${entry.name}, deal ${entry.deal.deal_no || ''}` : dealId);
+    return r;
+  }
   async function addNote(data) {
     return settle(F.setDoc(F.doc(dcol('notes')), stamp({ by: me(), date: L.today(), at: Date.now(), ...data })), late('The note'));
   }
@@ -106,7 +112,7 @@ export function createStore({ S, me, dref, dcol, toast, ask, onVehicle, logActiv
       progress(i, writes.length);
     }
   }
-  return { save, remove, restore, afterDeal, addNote, bulk, byId, refresh, stamp };
+  return { save, jacket, remove, restore, afterDeal, addNote, bulk, byId, refresh, stamp };
 }
 
 /** Signs out and clears this device's copy of the data, without losing changes that haven't been sent. */

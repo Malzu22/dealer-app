@@ -44,14 +44,18 @@ final class Docs {
     static final String TRADE_EQUITY = "trade_equity";
     static final String CREDIT_DENIAL = "credit_denial";
     static final String COSIGNER_NOTICE = "cosigner_notice";
+    static final String CASH_BOS = "cash_bos";
+    static final String PURCHASE_AGREEMENT = "purchase_agreement";
 
     // Deal packs, modeled on the dealership's DealerCenter print packs.
+    static final String PACK_CASH_CLEAN = "pack_cash_clean";
+    static final String PACK_CASH_REBUILT = "pack_cash_rebuilt";
     static final String PACK_CASH = "pack_cash";
     static final String PACK_FINANCE = "pack_finance";
     static final String PACK_BHPH = "pack_bhph";
     static final String PACK_TRADE = "pack_trade";
     static final String PACK_WHOLESALE = "pack_wholesale";
-    static final String[] PACKS = {PACK_CASH, PACK_FINANCE, PACK_BHPH, PACK_TRADE, PACK_WHOLESALE};
+    static final String[] PACKS = {PACK_CASH_CLEAN, PACK_CASH_REBUILT, PACK_CASH, PACK_FINANCE, PACK_BHPH, PACK_TRADE, PACK_WHOLESALE};
 
     // Official forms the app treats by name. The rest of them, with their titles, come from assets/forms/official.json.
     static final String TX_130U = "tx_130u";
@@ -78,16 +82,18 @@ final class Docs {
         return key.startsWith("tx_") || key.startsWith("irs_") || key.startsWith("ssa_") || key.startsWith("hc_") || key.startsWith("hd_") || key.startsWith("occc_") || key.startsWith("pwd_") || BUYERS_GUIDE_ES.equals(key);
     }
 
-    /** The pack that fits the deal type. */
-    static String packFor(String dealType) {
+    /** The pack that fits the deal type, and on a cash deal the car's title. */
+    static String packFor(String dealType, Db.Vehicle v) {
         if ("bhph".equals(dealType)) return PACK_BHPH;
         if ("finance".equals(dealType)) return PACK_FINANCE;
         if ("wholesale".equals(dealType)) return PACK_WHOLESALE;
-        return PACK_CASH;
+        return v != null && v.branded() ? PACK_CASH_REBUILT : PACK_CASH_CLEAN;
     }
 
     static String packName(String pack) {
         switch (pack) {
+            case PACK_CASH_CLEAN: return "Cash deal, clean title";
+            case PACK_CASH_REBUILT: return "Cash deal, rebuilt title";
             case PACK_FINANCE: return "Finance deal pack";
             case PACK_BHPH: return "BHPH deal pack";
             case PACK_TRADE: return "Trade-in pack";
@@ -98,17 +104,23 @@ final class Docs {
 
     static String packNote(String pack) {
         switch (pack) {
+            case PACK_CASH_CLEAN: return "Title application, bill of sale, odometer statement, purchase agreement, Buyers Guide and power of attorney.";
+            case PACK_CASH_REBUILT: return "The clean title pack plus the rebuilt disclosure.";
             case PACK_FINANCE: return "Title application, Buyers Guide, power of attorney, credit application and privacy notice. The lender's contract comes from the lender.";
             case PACK_BHPH: return "Everything in the cash pack plus the installment contract and payment schedule.";
             case PACK_WHOLESALE: return "For a sale to another dealer: bill of sale, odometer statement, resale certificate, power of attorney and transfer notice.";
             case PACK_TRADE: return "For a deal with a trade-in: as-is page and odometer statements for both cars.";
-            default: return "Bill of sale, title papers, insurance, disclosures, Buyers Guide and We Owe.";
+            default: return "The longer cash pack: bill of sale, title papers, insurance, disclosures, Buyers Guide and We Owe.";
         }
     }
 
     /** What goes in each pack, in print order: the same as the website's starting packs. */
     static String[] packContents(String pack) {
         switch (pack) {
+            case PACK_CASH_CLEAN:
+                return new String[]{TX_130U, CASH_BOS, ODOMETER, PURCHASE_AGREEMENT, BUYERS_GUIDE, TX_POA, TX_POA_CO};
+            case PACK_CASH_REBUILT:
+                return new String[]{TX_130U, CASH_BOS, ODOMETER, PURCHASE_AGREEMENT, BUYERS_GUIDE, TX_POA, TX_POA_CO, BRAND_ACK};
             case PACK_FINANCE:
                 return new String[]{TX_130U, BUYERS_GUIDE, TX_POA, TX_POA_CO, ODOMETER, INSURANCE, CONTACT, WE_OWE};
             case PACK_BHPH:
@@ -132,13 +144,15 @@ final class Docs {
     private static final List<String> SOME_DEALS = java.util.Arrays.asList(TRADE_EQUITY, TX_POA_CO, TX_POA_TRADE, TX_VTN_TRADE, TX_REPO);
 
     /** The dealership's own forms, for the blank forms list. The official ones are in OfficialForms.keys(). */
-    static final String[] BLANK_FORMS = {BILL_OF_SALE, ODOMETER, ODOMETER_TRADE, AS_IS, INSURANCE, AIRBAG, CONTACT, PRODUCTS, WE_OWE,
+    static final String[] BLANK_FORMS = {BILL_OF_SALE, CASH_BOS, PURCHASE_AGREEMENT, ODOMETER, ODOMETER_TRADE, AS_IS, INSURANCE, AIRBAG, CONTACT, PRODUCTS, WE_OWE,
             PURCHASE_ORDER, BRAND_ACK, BRAND_SIGN, RECEIPT, PAYOFF, CREDIT_APP, CREDIT_DENIAL, COSIGNER_NOTICE, PRIVACY};
 
     static String docName(String key) {
         switch (key) {
             case BUYERS_GUIDE: return "Buyers Guide";
             case BILL_OF_SALE: return "Buyer's order and bill of sale";
+            case CASH_BOS: return "Bill of sale (cash deal)";
+            case PURCHASE_AGREEMENT: return "Purchase agreement (cash deal)";
             case ODOMETER: return "Odometer disclosure";
             case ODOMETER_TRADE: return "Trade-in odometer disclosure";
             case CONTRACT: return "Retail installment contract";
@@ -177,6 +191,8 @@ final class Docs {
 
     static String docDesc(String key) {
         switch (key) {
+            case CASH_BOS: return "One page: what was sold, for how much, and who signs";
+            case PURCHASE_AGREEMENT: return "Three pages: price, terms and what the buyer initials";
             case WE_OWE: return "What the dealer still owes the buyer after the sale";
             case INSURANCE: return "Buyer agrees to keep the car insured";
             case AIRBAG: return "What the dealer knows about the airbags and recalls";
@@ -219,6 +235,8 @@ final class Docs {
         l.add(new String[]{TX_SALVAGE_ACK, docName(TX_SALVAGE_ACK), "Buyer signs that the car has a salvage title"});
         l.add(new String[]{BUYERS_GUIDE_ES, docName(BUYERS_GUIDE_ES), "For a sale made in Spanish"});
         l.add(new String[]{BILL_OF_SALE, "Buyer's order and bill of sale", "Price, fees, tax, trade and what's due"});
+        l.add(new String[]{CASH_BOS, docName(CASH_BOS), docDesc(CASH_BOS)});
+        l.add(new String[]{PURCHASE_AGREEMENT, docName(PURCHASE_AGREEMENT), docDesc(PURCHASE_AGREEMENT)});
         l.add(new String[]{ODOMETER, "Odometer disclosure", "Federal mileage statement, boxes left for the seller"});
         l.add(new String[]{TRADE_EQUITY, docName(TRADE_EQUITY), docDesc(TRADE_EQUITY)});
         if ("bhph".equals(d.type)) {
@@ -282,7 +300,7 @@ final class Docs {
         List<String> items = new ArrayList<>();
         String pack = null;
         if (isPack(key)) {
-            pack = PACKET.equals(key) ? packFor(d == null ? "cash" : d.type) : key;
+            pack = PACKET.equals(key) ? packFor(d == null ? "cash" : d.type, v) : key;
             items = packItems(pack, x);
             key = pack;
         } else {
@@ -291,6 +309,18 @@ final class Docs {
         String tag = d != null && !Fmt.empty(d.dealNo) ? "deal-" + safe(d.dealNo) : d == null ? "stock-" + safe(v == null ? "" : v.stock) : "blank";
         File f = new File(dir(c), key.replace('_', '-') + "-" + tag + ".pdf");
         appContext = c.getApplicationContext();
+        return write(c, f, key, pack, items, x, blank);
+    }
+
+    /** The papers kept in a deal's jacket, made again. */
+    static File jacketFile(Context c, String name, List<String> items, Data x, String tag) throws Exception {
+        File f = new File(dir(c), "jacket-" + tag.replaceAll("[^A-Za-z0-9-]", "") + ".pdf");
+        appContext = c.getApplicationContext();
+        return write(c, f, "", name, items, x, false);
+    }
+
+    /** pack is the pack's key, or the name to print on top when it comes from a deal's jacket. */
+    private static File write(Context c, File f, String key, String pack, List<String> items, Data x, boolean blank) throws Exception {
         P.fonts(appContext);
         boolean anyOfficial = false;
         for (String k : items) if (official(k)) anyOfficial = true;
@@ -394,7 +424,7 @@ final class Docs {
         else if (PACK_WHOLESALE.equals(key)) d.type = "wholesale";
         Db.Vehicle v = new Db.Vehicle();
         v.warranty = "as_is";
-        if (BRAND_ACK.equals(key) || BRAND_SIGN.equals(key)) v.brand = "rebuilt";
+        if (BRAND_ACK.equals(key) || BRAND_SIGN.equals(key) || PACK_CASH_REBUILT.equals(key)) v.brand = "rebuilt";
         return make(c, key, d, v, new Db.Customer(), prefs, true);
     }
 
@@ -405,6 +435,7 @@ final class Docs {
         int sale = year(d == null || Fmt.empty(d.date) ? Fmt.today() : d.date);
         switch (k) {
             case CONTRACT: case SCHEDULE: return d != null && "bhph".equals(d.type);
+            case CASH_BOS: case PURCHASE_AGREEMENT: return d != null && "cash".equals(d.type);
             case TX_REPO: return "repo".equals(x.v.get("source"));
             case BRAND_SIGN: return x.v.rebuilt();
             case BRAND_ACK: case TX_REBUILT: return x.v.branded();
@@ -453,7 +484,7 @@ final class Docs {
         if (d != null) {
             // Papers this deal can't go without, added at the end when the pack doesn't have them.
             boolean fin = d.financed(), ws = "wholesale".equals(d.type);
-            if (!l.contains(BILL_OF_SALE)) l.add(0, BILL_OF_SALE);
+            if (!l.contains(BILL_OF_SALE) && !l.contains(CASH_BOS) && !l.contains(PURCHASE_AGREEMENT)) l.add(0, BILL_OF_SALE);
             must(l, !ws, BUYERS_GUIDE);
             must(l, !ws, ODOMETER);
             must(l, !ws, TX_130U);
@@ -487,6 +518,8 @@ final class Docs {
         switch (key) {
             case BUYERS_GUIDE: buyersGuide(p, x); break;
             case BILL_OF_SALE: billOfSale(p, x); break;
+            case CASH_BOS: cashBillOfSale(p, x); break;
+            case PURCHASE_AGREEMENT: purchaseAgreement(p, x); break;
             case ODOMETER: odometer(p, x, false); break;
             case ODOMETER_TRADE: odometer(p, x, true); break;
             case CONTRACT: contract(p, x); break;
@@ -747,7 +780,7 @@ final class Docs {
         p.flow(P.L, P.CW, 11, "**Here is a list of some major defects that may occur in used vehicles.**");
         p.gap(6);
         String[][] left = {
-                {"Frame & Body", "Frame-cracks, corrective welds, or rusted through", "Dogtracks—bent or twisted frame"},
+                {"Frame & Body", "Frame-cracks, corrective welds, or rusted through", "Dog tracks—bent or twisted frame"},
                 {"Engine", "Oil leakage, excluding normal seepage", "Cracked block or head", "Belts missing or inoperable",
                         "Knocks or misses related to camshaft lifters and push rods", "Abnormal exhaust discharge"},
                 {"Transmission & Drive Shaft", "Improper fluid level or leakage, excluding normal seepage",
@@ -764,6 +797,7 @@ final class Docs {
                         "Not enough pedal reserve (DOT spec.)", "Does not stop vehicle in straight line (DOT spec.)", "Hoses damaged",
                         "Drum or rotor too thin (Mfgr. Specs)", "Lining or pad thickness less than 1/32 inch",
                         "Power unit not operating or leaking", "Structural or mechanical parts damaged"},
+                {"Air Bags"},
                 {"Steering System", "Too much free play at steering wheel (DOT specs.)", "Free play in linkage more than 1/4 inch",
                         "Steering gear binds or jams", "Front wheels aligned incorrectly (DOT specs.)", "Power unit belts cracked or slipping",
                         "Power unit fluid level improper"},
@@ -772,7 +806,7 @@ final class Docs {
                         "Shock absorber leaking or functioning improperly"},
                 {"Tires", "Tread depth less than 2/32 inch", "Sizes mismatched", "Visible damage"},
                 {"Wheels", "Visible cracks, damage or repairs", "Mounting bolts loose or missing"},
-                {"Exhaust System", "Leakage"}};
+                {"Exhaust System", "Leakage", "Catalytic Converter"}};
         float top = p.y;
         float colW = (P.CW - 20) / 2f;
         defectColumn(p, left, P.L, colW);
@@ -783,7 +817,9 @@ final class Docs {
         p.boxes(new String[]{"DEALER NAME", "ADDRESS"}, new String[]{x.p.dealerName(), x.dealerAddress()}, new float[]{0.4f, 0.6f});
         p.boxes(new String[]{"TELEPHONE", "EMAIL"}, new String[]{x.p.phone(), x.p.email()}, new float[]{0.4f, 0.6f});
         String complaints = Fmt.empty(x.p.complaints()) ? "" : x.p.complaints();
-        p.boxes(new String[]{"FOR COMPLAINTS AFTER SALE, CONTACT:"}, new String[]{complaints}, new float[]{1f});
+        // The buyer's copy may have a signature line here, with exactly these words (16 CFR 455.2(f)).
+        if (buyerCopy(x)) p.boxes(new String[]{"FOR COMPLAINTS AFTER SALE, CONTACT:", "I hereby acknowledge receipt of the Buyers Guide at the closing of this sale."}, new String[]{complaints, ""}, new float[]{0.44f, 0.56f});
+        else p.boxes(new String[]{"FOR COMPLAINTS AFTER SALE, CONTACT:"}, new String[]{complaints}, new float[]{1f});
         p.gap(8);
         p.flow(P.L, P.CW, 9.5f, "**IMPORTANT:** The information on this form is part of any contract to buy this vehicle. Removal of this label before consumer purchase (except for purpose of test-driving) violates federal law (16 C.F.R. 455).");
     }
@@ -803,15 +839,42 @@ final class Docs {
         p.newPage();
         dealerHeader(p, x, "BUYER'S ORDER AND BILL OF SALE");
         p.bar("BUYER");
+        buyerBoxes(p, x);
+        p.gap(6);
+        p.bar("VEHICLE");
+        vehicleBoxes(p, x);
+        if (x.v.branded()) p.boxes(new String[]{"TITLE BRAND"}, new String[]{brandName(x.v.brand)}, new float[]{1f});
+        tradeBoxes(p, x);
+        p.gap(6);
+        p.bar("PRICE AND PAYMENT");
+        priceRows(p, x);
+        p.gap(8);
+        if (x.d.docFee > 0) {
+            p.flow(P.L, P.CW, 9, "**" + Legal.DOC_FEE + "**");
+            p.gap(5);
+        }
+        p.flow(P.L, P.CW, 9, warrantyLine(x));
+        p.gap(5);
+        // A dealer buying at wholesale gets no Buyers Guide.
+        if (!"wholesale".equals(x.d.type)) {
+            p.flow(P.L, P.CW, 9, "**" + Legal.BUYERS_GUIDE + "**");
+            p.gap(5);
+            p.flow(P.L, P.CW, 9, "I hereby acknowledge receipt of the Buyers Guide at the closing of this sale.");
+        }
+        p.gap(4);
+        p.signatures("Buyer", "Date", "Co-buyer", "Date");
+        p.signatures("Dealer representative", "Date", "Printed name and title", "");
+    }
+
+    private static void buyerBoxes(P p, Data x) {
         p.boxes(new String[]{"BUYER NAME", "PHONE", "EMAIL"}, new String[]{x.buyerName(), x.c.phone, x.c.email}, new float[]{0.45f, 0.22f, 0.33f});
         p.boxes(new String[]{"ADDRESS", "DRIVER LICENSE # / STATE"},
                 new String[]{x.buyerAddress(), (Fmt.nz(x.c.dlNumber) + (Fmt.empty(x.c.dlState) ? "" : " / " + x.c.dlState)).trim()},
                 new float[]{0.65f, 0.35f});
         p.boxes(new String[]{"CO-BUYER NAME", "CO-BUYER ADDRESS"}, new String[]{x.cobuyerName(), x.cobuyerAddress()}, new float[]{0.45f, 0.55f});
-        p.gap(6);
-        p.bar("VEHICLE");
-        vehicleBoxes(p, x);
-        if (x.v.branded()) p.boxes(new String[]{"TITLE BRAND"}, new String[]{brandName(x.v.brand)}, new float[]{1f});
+    }
+
+    private static void tradeBoxes(P p, Data x) {
         if (x.trade()) {
             p.gap(6);
             p.bar("TRADE-IN");
@@ -819,8 +882,11 @@ final class Docs {
                     new String[]{x.tradeName(), Fmt.money(x.d.tradeAllowance), Fmt.money(x.d.tradePayoff)}, new float[]{0.56f, 0.22f, 0.22f});
             if (!Fmt.empty(x.d.get("trade_vin"))) p.boxes(new String[]{"TRADE-IN VIN", "TRADE-IN MILES"}, new String[]{x.d.get("trade_vin"), x.tradeMiles()}, new float[]{0.7f, 0.3f});
         }
-        p.gap(6);
-        p.bar("PRICE AND PAYMENT");
+    }
+
+    /** The price, line by line, down to what is due. */
+    private static void priceRows(P p, Data x) {
+        if (p.snug > 1) p.columns();
         Finance.Result r = x.r;
         p.money("Cash price of vehicle", x.d.price);
         if (x.d.docFee > 0) p.money("Documentary fee", x.d.docFee);
@@ -845,22 +911,158 @@ final class Docs {
             if (x.r != null && x.r.amountFinanced < -0.004) p.moneyBold("Due from the dealer to the buyer", -x.r.amountFinanced);
             else p.moneyBold("Balance due at signing", balance);
         }
-        p.gap(8);
-        if (x.d.docFee > 0) {
-            p.flow(P.L, P.CW, 9, "**" + Legal.DOC_FEE + "**");
-            p.gap(5);
+        p.columnsEnd();
+    }
+
+    /** The buyer's own copy of the Buyers Guide, not the one for the window. */
+    static boolean buyerCopy(Data x) {
+        return !x.blank && x.d != null && !"wholesale".equals(x.d.type);
+    }
+
+    // ---------- Cash deal: bill of sale and purchase agreement ----------
+    // Dealer Desk's own papers. The sources are named beside F.cash_bos in web/js/forms.js, and the agreement's words are in
+    // assets/forms/agreement.json, the same file the website prints from.
+
+    /** How tight a page has to be drawn to stay one page: long names, a trade and every fee together need more room. */
+    private static int snugFor(Data x, boolean billOfSale) {
+        for (int snug = 0; snug < 2; snug++) {
+            final int[] pages = {0};
+            P m = new P() {
+                @Override
+                void newPage() {
+                    if (cv == null) cv = new Canvas(android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ALPHA_8));
+                    pages[0]++;
+                    y = 42;
+                }
+
+                @Override
+                boolean need(float h) {
+                    if (cv != null && y + h <= BOTTOM) return false;
+                    newPage();
+                    return true;
+                }
+            };
+            m.blank = x.blank;
+            m.snug = snug;
+            m.newPage();
+            if (billOfSale) billOfSaleBody(m, x);
+            else agreementFront(m, x);
+            m.doc.close();
+            if (pages[0] == 1) return snug;
         }
-        p.flow(P.L, P.CW, 9, warrantyLine(x));
-        p.gap(5);
-        // A dealer buying at wholesale gets no Buyers Guide.
-        if (!"wholesale".equals(x.d.type)) {
-            p.flow(P.L, P.CW, 9, "**" + Legal.BUYERS_GUIDE + "**");
-            p.gap(5);
-            p.flow(P.L, P.CW, 9, "I hereby acknowledge receipt of the Buyers Guide at the closing of this sale.");
-        }
+        return 2;
+    }
+
+    static void cashBillOfSale(P p, Data x) {
+        p.footer = x.footer("Bill of sale");
+        p.newPage();
+        p.snug = snugFor(x, true);
+        billOfSaleBody(p, x);
+        p.snug = 0;
+    }
+
+    private static void billOfSaleBody(P p, Data x) {
+        dealerHeader(p, x, "BILL OF SALE");
+        p.flow(P.L, P.CW, 10, "For the price below, the seller sells the vehicle described here to the buyer and transfers its title to the buyer on the date above.");
         p.gap(4);
+        p.bar("SELLER (DEALER)");
+        p.boxes(new String[]{"SELLER NAME", "SELLER ADDRESS", "DEALER LICENSE (GDN)"}, new String[]{x.p.dealerName(), x.dealerAddress(), x.p.license()}, new float[]{0.34f, 0.46f, 0.2f});
+        p.gap(6);
+        p.bar("BUYER");
+        buyerBoxes(p, x);
+        p.gap(6);
+        p.bar("VEHICLE SOLD");
+        vehicleBoxes(p, x);
+        if (x.v.branded()) p.boxes(new String[]{"TITLE BRAND"}, new String[]{brandName(x.v.brand)}, new float[]{1f});
+        tradeBoxes(p, x);
+        p.gap(6);
+        p.bar("PRICE AND PAYMENT");
+        priceRows(p, x);
+        p.gap(5);
+        if (x.d.docFee > 0) {
+            p.flow(P.L, P.CW, 8, "**" + Legal.DOC_FEE + "**");
+            p.gap(3);
+        }
+        p.flow(P.L, P.CW, 9, "**Title:** The seller states that it has the right to sell this vehicle and that it is free of liens.");
+        p.gap(3);
+        p.flow(P.L, P.CW, 9, warrantyLine(x));
         p.signatures("Buyer", "Date", "Co-buyer", "Date");
-        p.signatures("Dealer representative", "Date", "Printed name and title", "");
+        p.signatures("For the seller", "Date", "Printed name and title", "");
+    }
+
+    /** Whether this deal needs a part of the agreement. */
+    private static boolean agreeWhen(String w, Data x) {
+        boolean away = "out_of_state".equals(x.d.get("tax_status"));
+        switch (w) {
+            case "as_is": return !"implied".equals(x.v.warranty);
+            case "implied": return "implied".equals(x.v.warranty);
+            case "trade": return x.trade();
+            case "brand": return x.v.branded();
+            case "texas": return !away;
+            case "out_of_state": return away;
+            default: return true;
+        }
+    }
+
+    static void purchaseAgreement(P p, Data x) {
+        org.json.JSONObject words = OfficialForms.agreement();
+        boolean co = x.co != null || x.blank;
+        p.footer = x.footer("Purchase agreement  \u00B7  Page 1 of 3");
+        p.newPage();
+        p.snug = snugFor(x, false);
+        agreementFront(p, x);
+        p.snug = 0;
+        p.pageInitials(co);
+        int n = 0;
+        for (int page = 2; page <= 3; page++) {
+            p.footer = x.footer("Purchase agreement  \u00B7  Page " + page + " of 3");
+            p.newPage();
+            p.text("PURCHASE AGREEMENT", 10, true);
+            p.flow(P.L, P.CW, 10, OfficialForms.join("  \u00B7  ", Fmt.empty(x.dealNo()) ? "" : "Deal #" + x.dealNo(), OfficialForms.join(" ", x.yearStr(), x.v.make, x.v.model), x.v.vin));
+            p.gap(4);
+            p.bar(page == 2 ? "TERMS" : "TERMS, CONTINUED");
+            p.gap(2);
+            org.json.JSONArray terms = words.optJSONArray("page" + page);
+            for (int i = 0; i < terms.length(); i++) {
+                org.json.JSONObject t = terms.optJSONObject(i);
+                if (!agreeWhen(t.optString("when"), x)) continue;
+                String s = "**" + ++n + ". " + t.optString("h") + ".** " + t.optString("t").replace("{brand}", brandName(x.v.brand));
+                if (t.optBoolean("box")) p.box(10, s);
+                else p.flow(P.L, P.CW, 10, s);
+                p.gap(6);
+            }
+            if (page == 2) p.pageInitials(co);
+        }
+        p.bar("THE BUYER INITIALS EACH LINE");
+        org.json.JSONArray lines = words.optJSONArray("initials");
+        for (int i = 0; i < lines.length(); i++) if (agreeWhen(lines.optJSONObject(i).optString("when"), x)) p.initials(lines.optJSONObject(i).optString("t"), co);
+        p.gap(6);
+        p.bar("SIGNATURES");
+        p.flow(P.L, P.CW, 10, "**" + words.optString("sign") + "**");
+        p.signatures("Buyer", "Date", "Co-buyer", "Date");
+        p.signatures("For the Dealer", "Date", "Printed name and title", "");
+    }
+
+    private static void agreementFront(P p, Data x) {
+        dealerHeader(p, x, "PURCHASE AGREEMENT");
+        p.flow(P.L, P.CW, 9, OfficialForms.agreement().optString("intro"));
+        p.gap(4);
+        p.bar("BUYER");
+        buyerBoxes(p, x);
+        p.gap(5);
+        p.bar("VEHICLE");
+        vehicleBoxes(p, x);
+        if (x.v.branded()) p.boxes(new String[]{"TITLE BRAND"}, new String[]{brandName(x.v.brand)}, new float[]{1f});
+        tradeBoxes(p, x);
+        p.gap(5);
+        p.bar("PRICE AND PAYMENT");
+        priceRows(p, x);
+        p.gap(5);
+        if (x.d.docFee > 0) {
+            p.flow(P.L, P.CW, 8, "**" + Legal.DOC_FEE + "**");
+            p.gap(3);
+        }
+        p.flow(P.L, P.CW, 8.5f, "**" + Legal.BUYERS_GUIDE + "**");
     }
 
     static String salesTaxLine(Data x) {
@@ -930,7 +1132,7 @@ final class Docs {
                 + " (no tenths) miles and to the best of my knowledge that it reflects the actual mileage of the vehicle described below, unless one of the following statements is checked.");
         p.gap(6);
         p.check(false, 10, "(1) I hereby certify that to the best of my knowledge the odometer reading reflects the amount of mileage in excess of its mechanical limits.");
-        p.check(false, 10, "(2) I hereby certify that the odometer reading is NOT the actual mileage. **WARNING – ODOMETER DISCREPANCY.**");
+        p.check(false, 10, "(2) I hereby certify that the odometer reading is NOT the actual mileage and should not be relied upon. **WARNING – ODOMETER DISCREPANCY.**");
         p.gap(8);
         p.bar(trade ? "VEHICLE TRADED IN" : "VEHICLE");
         if (trade) {
@@ -957,9 +1159,10 @@ final class Docs {
     // ---------- Pack cover: what's in the pack, in order ----------
 
     static void cover(P p, Data x, String pack, List<String> items) {
-        p.footer = x.footer(packName(pack) + " checklist");
+        String name = isPack(pack) ? packName(pack) : pack;
+        p.footer = x.footer(name + " checklist");
         p.newPage();
-        dealerHeader(p, x, packName(pack).toUpperCase(Locale.US));
+        dealerHeader(p, x, name.toUpperCase(Locale.US));
         p.boxes(new String[]{"BUYER", "VEHICLE", "STOCK #"},
                 new String[]{x.buyers(), (x.yearStr() + " " + Fmt.nz(x.v.make) + " " + Fmt.nz(x.v.model)).trim(), x.v.stock}, new float[]{0.4f, 0.4f, 0.2f});
         p.boxes(new String[]{"VIN", "DEAL TYPE"}, new String[]{x.v.vin, x.d == null ? "" : Ui.label(Ui.DEAL_TYPE, Ui.DEAL_TYPE_L, x.d.type)}, new float[]{0.6f, 0.4f});
@@ -1800,7 +2003,7 @@ final class Docs {
         }
 
         void gap(float h) {
-            y += h;
+            y += snug > 0 ? h * 0.6f : h;
         }
 
         void text(String s, float size, boolean bold) {
@@ -1888,12 +2091,13 @@ final class Docs {
         void bar(String s) {
             need(26);
             fill.setColor(0xFF1A1A1A);
-            cv.drawRect(L, y, R, y + 17, fill);
+            float h = snug > 0 ? 14 : 17;
+            cv.drawRect(L, y, R, y + h, fill);
             Paint t = font(9.5f, true);
             t.setColor(0xFFFFFFFF);
             squeeze(t, s, CW - 12);
-            cv.drawText(s, L + 6, y + 12.5f, t);
-            y += 21;
+            cv.drawText(s, L + 6, y + h - 4 - (snug > 0 ? 0 : 0.5f), t);
+            y += h + (snug > 0 ? 2 : 4);
         }
 
         private void box(float x, float top, float size) {
@@ -1940,7 +2144,7 @@ final class Docs {
             }
             boolean named = false; // rows under a heading row have no labels and need no room for them
             for (String l : labels) named |= !l.isEmpty();
-            float base = named ? 19.5f : 12.5f, h = base + 5 + 11.5f * (most - 1), x = L;
+            float base = named ? 19.5f : 12.5f, h = base + (snug > 0 ? 3 : 5) + 11.5f * (most - 1), x = L;
             need(h + 2);
             for (int i = 0; i < labels.length; i++) {
                 float w = fractions[i] * CW;
@@ -2001,20 +2205,87 @@ final class Docs {
             line(label, amount == 0 ? blank ? "" : "$0.00" : amount < 0 ? "(" + Fmt.money(-amount) + ")" : Fmt.money(amount), bold);
         }
 
-        /** A label on the left and a value on the right, over a dotted line. */
-        void line(String label, String value, boolean bold) {
-            Paint l = font(9.5f, bold);
-            List<String> lines = wrap(label, l, CW - 120);
-            float h = 15 + 11.5f * (lines.size() - 1);
-            need(h);
-            Paint a = font(VALUE, false);
+        /** 0 is the usual spacing, 1 is tighter, 2 also puts lines of money in two columns. Type sizes stay the same. */
+        int snug;
+        private List<Object[]> cols;
+
+        /** Lines of money from here to columnsEnd() go in two columns, down the left and then the right. */
+        void columns() {
+            cols = new ArrayList<>();
+        }
+
+        void columnsEnd() {
+            if (cols == null) return;
+            List<Object[]> l = cols;
+            cols = null;
+            int left = (l.size() + 1) / 2;
+            float half = (CW - 14) / 2f, start, end = 0;
+            float[] tall = new float[2];
+            for (int i = 0; i < l.size(); i++) tall[i < left ? 0 : 1] += lineHeight(l.get(i), half);
+            need(Math.max(tall[0], tall[1]));
+            start = y;
+            for (int i = 0; i < l.size(); i++) {
+                if (i == left) y = start;
+                Object[] o = l.get(i);
+                put(o, i < left ? L : L + half + 14, half);
+                end = Math.max(end, y);
+            }
+            y = end;
+        }
+
+        private float lineHeight(Object[] o, float w) {
+            return (snug > 0 ? 13 : 15) + 11.5f * (wrap((String) o[0], font(9.5f, (Boolean) o[2]), w - (w < CW ? 72 : 120)).size() - 1);
+        }
+
+        private void put(Object[] o, float left, float w) {
+            Paint l = font(9.5f, (Boolean) o[2]), a = font(VALUE, false);
+            List<String> lines = wrap((String) o[0], l, w - (w < CW ? 72 : 120));
+            float h = lineHeight(o, w), base = snug > 0 ? 10 : 11;
             a.setTextAlign(Paint.Align.RIGHT);
-            for (int k = 0; k < lines.size(); k++) cv.drawText(lines.get(k), L + 4, y + 11 + 11.5f * k, l);
-            cv.drawText(value, R - 4, y + 11, a);
+            for (int k = 0; k < lines.size(); k++) cv.drawText(lines.get(k), left + 4, y + base + 11.5f * k, l);
+            cv.drawText((String) o[1], left + w - 4, y + base, a);
             Paint dots = new Paint(stroke);
             dots.setColor(0xFFBBBBBB);
-            cv.drawLine(L, y + h - 0.5f, R, y + h - 0.5f, dots);
+            cv.drawLine(left, y + h - 0.5f, left + w, y + h - 0.5f, dots);
             y += h;
+        }
+
+        /** A statement with a short line beside it for each buyer's initials. */
+        void initials(String s, boolean two) {
+            float each = 58, gap = 10, room = (each + gap) * (two ? 2 : 1), h = Math.max(24, height(CW - room - 6, 10, s) + 6);
+            need(h);
+            float top = y;
+            flow(L, CW - room - 6, 10, s);
+            Paint lab = font(7.5f, false);
+            for (int i = 0; i < (two ? 2 : 1); i++) {
+                float x = R - room + gap + i * (each + gap);
+                cv.drawLine(x, top + h - 9, x + each, top + h - 9, stroke);
+                cv.drawText(i == 0 ? "Buyer" : "Co-buyer", x, top + h - 1, lab);
+            }
+            y = top + h;
+        }
+
+        /** The initials at the foot of a page, below everything else on it. */
+        void pageInitials(boolean two) {
+            float each = 58, gap = 10, from = R - (each + gap) * (two ? 2 : 1) + gap;
+            Paint lab = font(7.5f, false), say = font(8.5f, false);
+            cv.drawText("Initials for this page", from - 8 - say.measureText("Initials for this page"), H - 40, say);
+            for (int i = 0; i < (two ? 2 : 1); i++) {
+                float x = from + i * (each + gap);
+                cv.drawLine(x, H - 40, x + each, H - 40, stroke);
+                cv.drawText(i == 0 ? "Buyer" : "Co-buyer", x, H - 32, lab);
+            }
+        }
+
+        /** A label on the left and a value on the right, over a dotted line. */
+        void line(String label, String value, boolean bold) {
+            Object[] o = {label, value, bold};
+            if (cols != null) {
+                cols.add(o);
+                return;
+            }
+            need(lineHeight(o, CW));
+            put(o, L, CW);
         }
 
         void kv(String label, String value) {
@@ -2043,7 +2314,7 @@ final class Docs {
         /** Two blank signature lines side by side, each with a date line. Labels only, never filled in. */
         void signatures(String a, String aDate, String b, String bDate) {
             need(38);
-            y += 26;
+            y += snug > 0 ? 22 : 26;
             float half = (CW - 20) / 2f;
             Paint lab = font(Math.max(7.5f, label), false);
             sig(L, half, a, aDate, lab);

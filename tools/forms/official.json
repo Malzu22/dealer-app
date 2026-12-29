@@ -1,5 +1,5 @@
 {
- "_about": "Official state and federal forms the website fills in. build.py turns each PDF page into a picture in web/forms/ and writes web/forms/official.json with where each box is. {name} is filled from the deal; a check is ticked when its condition is true. pages = which PDF pages print (0 = first).",
+ "_about": "Official state and federal forms the website fills in. build.py turns each PDF page into a picture in web/forms/ and writes web/forms/official.json with where each box is. {name} is filled from the deal; a check is ticked when its condition is true. pages = which PDF pages print (0 = first). sale_notes print only on a sale's own copy: 16 CFR 455.2(f) lets the Buyers Guide carry this signature line, in the space for the complaint contact, and nothing else may be added to the guide.",
  "_squares": [
   "PWD-143.pdf",
   "PWD-144.pdf",
@@ -290,6 +290,14 @@
   "short": "Buyers Guide (official FTC form)",
   "cat": "Buyers Guide",
   "file": "FTC-Buyers-Guide.pdf",
+  "narrow": {
+   "{complaints}": 165
+  },
+  "sale_notes": [
+   [2, 262, 657, 7, "I hereby acknowledge receipt of the Buyers Guide at the closing of this sale."],
+   [2, 262, 680, 6.5, "Buyer's signature"],
+   [2, 470, 680, 6.5, "Date"]
+  ],
   "pages": [
    0,
    2

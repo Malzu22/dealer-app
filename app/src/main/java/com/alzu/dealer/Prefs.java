@@ -28,6 +28,28 @@ final class Prefs {
         e.commit();
     }
 
+    private Prefs(SharedPreferences p) {
+        this.p = p;
+    }
+
+    /** What the papers in a deal's jacket keep of the dealership, by the website's names. */
+    org.json.JSONObject forJacket() throws org.json.JSONException {
+        org.json.JSONObject o = new org.json.JSONObject();
+        Object[][] all = {{"name", dealerName()}, {"street", street()}, {"city", city()}, {"county", county()}, {"state", state()}, {"zip", zip()}, {"phone", phone()}, {"email", email()}, {"license", license()},
+                {"complaints", complaints()}, {"serviceContracts", serviceContracts()}, {"docFee", docFee()}, {"lateFee", lateFee()}, {"lateDays", lateDays()}, {"sfPermit", sfPermit()}};
+        for (Object[] a : all) if (!SyncStore.blank(a[1])) o.put((String) a[0], a[1]);
+        return o;
+    }
+
+    /** The dealership as it was when a jacket's papers were printed. Kept apart from the real settings. */
+    static Prefs fromJacket(Context c, org.json.JSONObject dealer) {
+        SharedPreferences s = c.getSharedPreferences("jacket_dealer", Context.MODE_PRIVATE);
+        s.edit().clear().commit();
+        Prefs p = new Prefs(s);
+        if (dealer != null) p.fromDealer(dealer);
+        return p;
+    }
+
     /** "" until someone types it in Settings or the phone connects to a dealership. */
     String dealerName() { return p.getString("dealer_name", ""); }
     double taxRate() { return p.getFloat("tax_rate", 6.25f); }

@@ -1,0 +1,33 @@
+{
+  "_about": "The words of Dealer Desk's own purchase agreement for a cash sale, used by the website and the phone app. Written fresh for Dealer Desk; not copied from any other form. Have an attorney check it before customers sign. when: as_is, implied, trade, brand, texas or out_of_state; no when means always. {brand} and {dealer} are filled in.",
+  "intro": "This agreement is between the Dealer named at the top (the \"Dealer\") and the person or people named below (the \"Buyer\"). The Dealer agrees to sell, and the Buyer agrees to buy, the vehicle described here for the total price shown here.",
+  "page2": [
+    {"h": "Who is bound", "t": "If two people sign as Buyer, each of them is responsible for the whole price and for every promise in this agreement."},
+    {"h": "Payment", "t": "The Buyer will pay the balance due at signing in full, in a form of payment the Dealer accepts. A check or electronic payment counts as payment once the Dealer's bank has collected it. This is a cash sale: the Dealer is not lending the Buyer any part of the price, and no installments are owed under this agreement."},
+    {"h": "Taxes and government fees", "t": "The taxes and government fees on page 1 are figured on the date of this agreement. If the state or the county charges a different amount, the Buyer pays any difference that is still owed and the Dealer returns any amount that was collected and not needed."},
+    {"h": "Title and registration", "when": "texas", "t": "The Dealer states that it has the right to sell the vehicle and that the title will pass to the Buyer free of liens. The Dealer will file the application for title and registration for the Buyer within the time Texas law allows. The Buyer will give the Dealer the identification, proof of insurance and signatures the application needs."},
+    {"h": "Title", "when": "out_of_state", "t": "The Dealer states that it has the right to sell the vehicle and that the title will pass to the Buyer free of liens. The Buyer is taking the vehicle out of Texas and will apply for title and registration in the other state."},
+    {"h": "Delivery", "t": "The Dealer will hand over the vehicle when this agreement is signed and the balance is paid. From then on the Buyer is responsible for the vehicle, for any loss or damage to it, and for keeping the insurance the law requires."},
+    {"h": "Trade-in", "when": "trade", "t": "The Buyer states that the Buyer owns the trade-in on page 1 and has the right to transfer it, that nothing is owed on it except the payoff shown, and that the Buyer has told the Dealer about any salvage, rebuilt or flood title and any odometer problem the Buyer knows of. If the real payoff is more than the amount shown, the Buyer pays the difference. If it is less, the Dealer returns the difference."},
+    {"h": "Condition of the vehicle", "t": "This is a used vehicle. The Buyer has had the chance to look it over, to drive it, and to have a mechanic of the Buyer's choice inspect it before signing."},
+    {"h": "As is, no dealer warranty", "when": "as_is", "box": true, "t": "**THE VEHICLE IS SOLD AS IS AND WITH ALL FAULTS. THE DEALER GIVES NO WARRANTY, EXPRESS OR IMPLIED, AND DISCLAIMS ANY IMPLIED WARRANTY OF MERCHANTABILITY AND ANY IMPLIED WARRANTY OF FITNESS FOR A PARTICULAR PURPOSE. THE BUYER WILL PAY FOR ALL REPAIRS AFTER THE SALE.** If the Buyers Guide for this vehicle shows a warranty, the Buyers Guide controls."},
+    {"h": "Warranty", "when": "implied", "box": true, "t": "The Dealer gives no written warranty on this vehicle. Implied warranties under Texas law apply, as shown on the Buyers Guide."},
+    {"h": "Manufacturer's warranty", "t": "If any part of the manufacturer's warranty is still in effect, it is the manufacturer's promise and not the Dealer's."}
+  ],
+  "page3": [
+    {"h": "Mileage and title history", "t": "The mileage is stated on the separate odometer disclosure when the law requires one. The Dealer has told the Buyer about any salvage, rebuilt or flood title that the Dealer knows of."},
+    {"h": "Rebuilt or branded title", "when": "brand", "box": true, "t": "**This vehicle's title brand is: {brand}.** The Buyer has read and separately signed the title brand disclosure that goes with this agreement."},
+    {"h": "No cooling-off period", "t": "There is no cooling-off period for this sale. Once the Buyer and the Dealer have signed, neither can cancel because of a change of mind, unless a law gives that right."},
+    {"h": "If the sale is not completed", "t": "If the Buyer does not pay what is due, the Dealer may cancel this agreement by written notice and use any remedy Texas law allows. If the Dealer cannot deliver the vehicle or a transferable title, the Buyer may cancel by written notice, and the Dealer will return the trade-in and everything the Buyer paid."},
+    {"h": "Everything in writing", "t": "The whole agreement is in this document, the Buyers Guide and the other papers both sides signed for this sale. Spoken promises are not part of it. If the Dealer has promised a repair or an item, it is written on a We Owe form. A change counts only when the Buyer and the Dealer have both signed it."},
+    {"h": "Law", "t": "Texas law and federal law apply. Nothing in this agreement takes away a right that the law does not let the Buyer give up. If a court finds that one part cannot be enforced, the rest still applies."}
+  ],
+  "initials": [
+    {"t": "I received a copy of the Buyers Guide, both pages, before I signed this agreement."},
+    {"when": "as_is", "t": "I understand that the vehicle is sold as is and that I pay for repairs after the sale."},
+    {"when": "implied", "t": "I understand that the Dealer gives no written warranty and that implied warranties apply."},
+    {"t": "I had the chance to inspect and drive the vehicle and to have my own mechanic check it."},
+    {"t": "No one made me a promise about this vehicle that is not written in these papers."}
+  ],
+  "sign": "Read all three pages before you sign. Do not sign if there are blank spaces that should be filled in. You are entitled to a completed copy of this agreement."
+}

@@ -59,6 +59,18 @@ final class OfficialForms {
         return all;
     }
 
+    private static JSONObject agreement;
+
+    /** The words of the purchase agreement, the same file the website prints from. */
+    static synchronized JSONObject agreement() {
+        try {
+            if (agreement == null) agreement = new JSONObject(new String(read(app, "forms/agreement.json"), "UTF-8"));
+            return agreement;
+        } catch (Exception e) {
+            throw new IllegalStateException("The purchase agreement's wording is missing from the app", e);
+        }
+    }
+
     private static JSONObject form(String key) {
         try {
             return app == null ? null : all(app).optJSONObject(key);
@@ -148,7 +160,7 @@ final class OfficialForms {
                 String s = known(font, expand(f.getString("t"), v));
                 if (s.isEmpty()) continue;
                 JSONArray r = f.getJSONArray("r");
-                float x = (float) r.getDouble(0), y = (float) r.getDouble(1), w = (float) r.getDouble(2), h = (float) r.getDouble(3);
+                float x = (float) r.getDouble(0), y = (float) r.getDouble(1), w = (float) (f.has("ws") && when.get("buyer_copy") ? f.getDouble("ws") : r.getDouble(2)), h = (float) r.getDouble(3);
                 float base = top - (y + h - (h < 14 ? 0.8f : Math.min(4, h * 0.14f)) - 1.5f);
                 int comb = f.optInt("c");
                 if (comb > 0) { // one letter to a box
@@ -167,6 +179,12 @@ final class OfficialForms {
                     k = TIGHT;
                 }
                 text(out, font, s, size, k, left + x + 2, base);
+            }
+            // Small print the form's rules allow on the buyer's own copy.
+            JSONArray notes = when.get("buyer_copy") ? spec.optJSONArray("notes") : null;
+            for (int i = 0; notes != null && i < notes.length(); i++) {
+                JSONObject n = notes.getJSONObject(i);
+                if (n.getInt("p") == pg) text(out, font, n.getString("t"), (float) n.getDouble("s"), 1, left + (float) n.getDouble("x"), top - (float) n.getDouble("y"));
             }
             out.setStrokingColor(0, 0, 0);
             JSONArray checks = spec.getJSONArray("checks");
@@ -425,6 +443,7 @@ final class OfficialForms {
         w.put("passport", !blank && !x.c.business() && "passport".equals(id));
         w.put("military", !blank && !x.c.business() && "military".equals(id));
         w.put("sale", !blank && x.d != null && x.d.price > 0 && !"wholesale".equals(x.d.type));
+        w.put("buyer_copy", !blank && Docs.buyerCopy(x));
         w.put("trade", !blank && x.trade());
         w.put("financed", !blank && x.d != null && x.d.financed());
         w.put("equity_pos", !blank && x.trade() && x.d.tradeAllowance >= x.d.tradePayoff);

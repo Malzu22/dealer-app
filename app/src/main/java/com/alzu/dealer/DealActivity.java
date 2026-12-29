@@ -300,7 +300,7 @@ public class DealActivity extends Activity {
         packBtn = Ui.primary(this, "Print the deal pack", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                openDoc(Docs.packFor(docsType));
+                openDoc(Docs.packFor(docsType, vehicle));
             }
         });
         LinearLayout.LayoutParams pbl = Ui.wide();
@@ -315,6 +315,13 @@ public class DealActivity extends Activity {
             @Override
             public void onClick(View v) {
                 choosePack();
+            }
+        }));
+        pills.addView(Ui.gap(this, 0), new LinearLayout.LayoutParams(Ui.dp(this, 8), 1));
+        pills.addView(pill("Deal jacket", R.drawable.ic_doc, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showJacket();
             }
         }));
         pills.addView(Ui.gap(this, 0), new LinearLayout.LayoutParams(Ui.dp(this, 8), 1));
@@ -722,11 +729,12 @@ public class DealActivity extends Activity {
         final List<String[]> forms = Docs.forDeal(onScreen(t));
         StringBuilder which = new StringBuilder(t);
         for (String[] f : forms) which.append(' ').append(f[0]);
+        String pack = Docs.packFor(t, vehicle);
+        which.append(' ').append(pack);
         if (which.toString().equals(docsShown)) return;
         docsShown = which.toString();
         docsType = t;
-        String pack = Docs.packFor(t);
-        packBtn.setText("Print " + Docs.packName(pack));
+        packBtn.setText("Print " + (pack.startsWith("pack_cash") ? "c" + Docs.packName(pack).substring(1) : Docs.packName(pack)));
         packNote.setText(Docs.packNote(pack) + " One PDF with a checklist on top. Papers this deal needs are added, and ones it doesn't are left out.");
         docsList.removeAllViews();
         boolean first = true;
@@ -804,10 +812,73 @@ public class DealActivity extends Activity {
             Db.Vehicle v = db.vehicle(vehicle.id);
             Db.Customer c = db.customer(customer.id);
             File f = Docs.make(this, key, d, v, c, prefs);
+            if (Docs.isPack(key)) keepInJacket(key, v, c);
             DocViewActivity.open(this, f, Docs.fileTitle(key) + " \u00B7 Deal #" + d.dealNo);
         } catch (Exception e) {
             Toast.makeText(this, "Couldn't make the document: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    /** A printed pack stays with its deal. Printing still works when that can't be saved. */
+    private void keepInJacket(String pack, Db.Vehicle v, Db.Customer c) {
+        try {
+            Docs.Data x = new Docs.Data(d, v, c, prefs);
+            x.co = d.cobuyerId > 0 ? db.customer(d.cobuyerId) : null;
+            Toast.makeText(this, Jacket.add(db, d, prefs, pack, Docs.packItems(pack, x)), Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Not saved in the deal jacket: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showJacket() {
+        final List<Jacket.Entry> l = Jacket.of(d);
+        if (l.isEmpty()) {
+            new AlertDialog.Builder(this).setTitle("Deal jacket").setMessage("Nothing here yet. Print a pack and it is saved here.").setPositiveButton("Close", null).show();
+            return;
+        }
+        String[] names = new String[l.size()];
+        for (int i = 0; i < names.length; i++) {
+            Jacket.Entry e = l.get(i);
+            names[i] = e.name + "\n" + android.text.format.DateFormat.format("MMM d, yyyy h:mm a", e.at) + (e.by.isEmpty() ? "" : "  \u00B7  " + e.by) + (e.edition == Jacket.EDITION ? "" : "  \u00B7  wording has changed since");
+        }
+        new AlertDialog.Builder(this).setTitle("Deal jacket").setItems(names, new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface dialog, int which) {
+                openJacket(l.get(which));
+            }
+        }).setNegativeButton("Close", null).show();
+    }
+
+    private void openJacket(final Jacket.Entry e) {
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(e.name).setMessage("Printed " + android.text.format.DateFormat.format("MMM d, yyyy h:mm a", e.at) + ", " + e.items.size() + " forms. It opens with the details it was printed with.")
+                .setPositiveButton("Open", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        try {
+                            DocViewActivity.open(DealActivity.this, Jacket.open(DealActivity.this, e, d.dealNo), e.name + " \u00B7 Deal #" + d.dealNo);
+                        } catch (Exception x) {
+                            Toast.makeText(DealActivity.this, "Couldn't make the document: " + x.getMessage(), Toast.LENGTH_LONG).show();
+                        }
+                    }
+                }).setNegativeButton("Close", null);
+        if (Sync.manager()) b.setNeutralButton("Remove", new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface dialog, int which) {
+                new AlertDialog.Builder(DealActivity.this).setMessage("Remove \"" + e.name + "\" from this deal's jacket? This can't be undone. The deal itself stays.")
+                        .setPositiveButton("Remove", new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d2, int w2) {
+                                try {
+                                    Jacket.remove(db, d, e.id);
+                                    Toast.makeText(DealActivity.this, "Removed from the deal jacket", Toast.LENGTH_SHORT).show();
+                                } catch (Exception x) {
+                                    Toast.makeText(DealActivity.this, "It wasn't removed: " + x.getMessage(), Toast.LENGTH_LONG).show();
+                                }
+                            }
+                        }).setNegativeButton("Keep it", null).show();
+            }
+        });
+        b.show();
     }
 
     private void showSchedule() {

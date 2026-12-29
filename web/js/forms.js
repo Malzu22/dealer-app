@@ -40,6 +40,8 @@ export function dueDate(first, freq, i) {
 export const FORMS = {
   buyers_guide_dd: ['Buyers Guide (Dealer Desk layout)', 'Same wording as the FTC form, in large type'],
   bill_of_sale: ["Buyer's order and bill of sale", 'Price, fees, tax, trade and what\'s due'],
+  cash_bos: ['Bill of sale (cash deal)', 'One page: what was sold, for how much, and who signs'],
+  purchase_agreement: ['Purchase agreement (cash deal)', 'Three pages: price, terms and what the buyer initials'],
   brand_ack: ['Rebuilt or branded title disclosure', 'Buyer signs that the car has a rebuilt, salvage or flood title'],
   odometer: ['Odometer disclosure', 'Federal mileage statement'],
   odometer_trade: ['Trade-in odometer disclosure', 'Mileage statement for the car traded in'],
@@ -74,13 +76,17 @@ export const LINKS = {
 // tools/forms/build.py: a picture of each page and where each box is. Filled in on top of the picture.
 export const OFFICIAL = await fetch(new URL('../forms/official.json', import.meta.url)).then(r => r.ok ? r.json() : {}).catch(() => ({}));
 const isOfficial = k => k in OFFICIAL;
+// The words of the purchase agreement, shared with the phone app (tools/forms/agreement.json).
+const AGREEMENT = await fetch(new URL('../forms/agreement.json', import.meta.url)).then(r => r.ok ? r.json() : null).catch(() => null);
+/** Goes up when the wording of Dealer Desk's own forms changes, so an old copy in a deal jacket says so. */
+export const EDITION = 1;
 
 // The forms library, by category, in the order they show.
 export const CATS = ['Title and registration', 'Buyers Guide', 'Sale', 'Disclosures', 'Trade-in', 'Financing', 'For the car', 'Internal', 'Plates and permits', 'Taxes and IRS', 'Salvage and export', 'County tax offices', 'Boats'];
 const CAT_OF = {
   tx_130u: 0, tx_poa: 0, tx_poa_co: 0, tx_vtn: 0, tx_repo: 0, tx_rebuilt: 0, title_worksheet: 7,
   buyers_guide: 1, buyers_guide_dd: 1,
-  bill_of_sale: 2, receipt: 2, we_owe: 2, as_is: 2, insurance: 2,
+  bill_of_sale: 2, cash_bos: 2, purchase_agreement: 2, receipt: 2, we_owe: 2, as_is: 2, insurance: 2,
   odometer: 3, airbag: 3, contact_consent: 3, optional_products: 3, brand_ack: 3,
   trade_equity: 4, odometer_trade: 4, trade_payoff: 4, tx_poa_trade: 4, tx_vtn_trade: 4,
   credit_app: 5, credit_denial: 5, cosigner_notice: 5, contract: 5, schedule: 5, privacy: 5,
@@ -93,14 +99,14 @@ export const formName = k => OFFICIAL[k]?.short || FORMS[k]?.[0] || LINKS[k]?.[0
 export const formNote = k => OFFICIAL[k] ? 'Official form, filled in' : FORMS[k]?.[1] || '';
 /** Forms that need a co-buyer, a trade-in or a saved deal print only when the deal has one. */
 const NEEDS = { odometer: 'miles', odometer_trade: 'tradeMiles', trade_equity: 'tradeFin', tx_poa_co: 'cobuyer', tx_survivor: 'cobuyer', cosigner_notice: 'cobuyer', tx_salvage_ack: 'salvage', tx_14312: 'out_of_state', tx_14313: 'wholesale', tx_poa_trade: 'tradeOld', tx_repo: 'repo', tx_130u: 'texas', brand_sign: 'rebuilt', optional_products: 'any', tx_vtn_trade: 'trade', trade_payoff: 'payoff',
-  contract: 'bhph', schedule: 'bhph', brand_ack: 'brand', tx_rebuilt: 'brand' };
+  cash_bos: 'cash', purchase_agreement: 'cash', contract: 'bhph', schedule: 'bhph', brand_ack: 'brand', tx_rebuilt: 'brand' };
 export const tradeName = d => [+d.trade_year || '', d.trade_make, d.trade_model].filter(Boolean).join(' ') || d.trade_desc || 'Trade-in';
 export const hasTrade = d => !!d && ((!empty(d.trade_desc) && String(d.trade_desc) !== '0') || !empty(d.trade_vin) || +d.trade_allowance > 0 || +d.trade_year > 0 || !empty(d.trade_make));
 function applies(k, x) {
   const n = NEEDS[k];
   if (!n || x.blank) return !['deal', 'bhph'].includes(n) || !x.blank;
   if (n === 'any') return true;
-  if (n === 'bhph') return x.d?.type === 'bhph';
+  if (n === 'bhph' || n === 'cash') return x.d?.type === n;
   if (n === 'repo') return x.v.source === 'repo';
   if (n === 'rebuilt') return x.v.brand === 'rebuilt';
   if (n === 'salvage') return x.v.brand === 'salvage';
@@ -126,21 +132,28 @@ function applies(k, x) {
 // ---------- Print packs ----------
 // A pack is a named, ordered list of forms, like DealerCenter's print packs. Each dealership can change
 // them in Settings; these are the starting packs.
+const CASH_ITEMS = ['tx_130u', 'cash_bos', 'odometer', 'purchase_agreement', 'buyers_guide', 'tx_poa', 'tx_poa_co'];
 export const DEFAULT_PACKS = [
-  { id: 'cash', name: 'Cash deal pack', for: 'cash', items: ['bill_of_sale', 'receipt', 'tx_poa_co', 'tx_poa', 'tx_130u', 'insurance', 'odometer', 'airbag', 'optional_products', 'contact_consent', 'buyers_guide', 'we_owe'] },
+  { id: 'cash_clean', name: 'Cash deal, clean title', for: 'cash', items: CASH_ITEMS },
+  { id: 'cash_rebuilt', name: 'Cash deal, rebuilt title', for: 'cash', brand: true, items: [...CASH_ITEMS, 'brand_ack'] },
+  { id: 'cash', name: 'Cash deal pack', items: ['bill_of_sale', 'receipt', 'tx_poa_co', 'tx_poa', 'tx_130u', 'insurance', 'odometer', 'airbag', 'optional_products', 'contact_consent', 'buyers_guide', 'we_owe'] },
   { id: 'trade', name: 'Pack with trade-in', items: ['tx_130u', 'bill_of_sale', 'as_is', 'odometer', 'odometer_trade', 'trade_payoff', 'tx_poa_trade', 'tx_vtn_trade', 'buyers_guide', 'tx_poa', 'tx_repo'] },
   { id: 'finance', name: 'Finance pack', for: 'finance', items: ['tx_130u', 'buyers_guide', 'tx_poa', 'tx_poa_co', 'odometer', 'insurance', 'contact_consent', 'we_owe'] },
   { id: 'bhph', name: 'BHPH deal pack', for: 'bhph', items: ['credit_app', 'bill_of_sale', 'trade_equity', 'contract', 'schedule', 'privacy', 'receipt', 'tx_130u', 'tx_poa', 'tx_poa_co', 'insurance', 'odometer', 'airbag', 'contact_consent', 'optional_products', 'buyers_guide', 'we_owe'] },
   { id: 'basic', name: 'Basic pack', items: ['tx_130u', 'bill_of_sale', 'odometer', 'buyers_guide', 'tx_poa'] },
   { id: 'wholesale', name: 'Wholesale pack', for: 'wholesale', items: ['bill_of_sale', 'odometer', 'tx_14313', 'tx_poa', 'tx_vtn'] },
 ];
-export const packsOf = dealer => (Array.isArray(dealer?.packs) && dealer.packs.length ? dealer.packs : DEFAULT_PACKS)
-  .map(p => ({ ...p, items: (p.items || []).filter(k => FORMS[k] || OFFICIAL[k]) }));
-/** The pack that fits a deal: one marked for its type, a trade pack when there's a trade, else the first. */
-export function packFor(dealer, d) {
-  const ps = packsOf(dealer);
-  if (hasTrade(d) && d.type === 'cash') { const t = ps.find(p => p.id === 'trade'); if (t) return t; }
-  return ps.find(p => p.for === d?.type) || ps[0];
+/** Goes up when starting packs are added, so a dealership that changed its packs still gets the new ones, once. */
+export const PACKS_V = 2;
+export const packsOf = dealer => {
+  const own = Array.isArray(dealer?.packs) && dealer.packs.length ? dealer.packs : null;
+  const list = !own ? DEFAULT_PACKS : dealer.packsV >= PACKS_V ? own : [...DEFAULT_PACKS.filter(p => p.id.startsWith('cash_') && !own.some(o => o.id === p.id)), ...own];
+  return list.map(p => ({ ...p, items: (p.items || []).filter(k => FORMS[k] || OFFICIAL[k]) }));
+};
+/** The pack that fits a deal: one marked for its type, and on a cash deal the one for a clean or a branded title. */
+export function packFor(dealer, d, v) {
+  const fits = packsOf(dealer).filter(p => p.for === d?.type), branded = !!v?.brand;
+  return fits.find(p => !!p.brand === branded) || fits[0] || packsOf(dealer)[0];
 }
 
 /** The forms in a pack for this deal, in order: skips forms the deal doesn't need, adds the trade-in
@@ -153,14 +166,15 @@ export function packItems(items, x) {
   // Papers this deal can't go without, added at the end when the pack doesn't have them.
   if (d && !x.blank) {
     const fin = L.isFinanced(d.type), ws = d.type === 'wholesale';
-    const must = [!ws && !l.includes('buyers_guide_dd') && 'buyers_guide', 'bill_of_sale', !ws && 'odometer', !ws && 'tx_130u', fin && 'credit_app', d.type === 'bhph' && 'contract', fin && 'privacy', (+d.gap > 0 || +d.service_contract > 0) && 'optional_products', hasTrade(d) && 'odometer_trade', +d.trade_payoff > 0 && 'trade_payoff', x.v.source === 'repo' && 'tx_repo',
+    const must = [!ws && !l.includes('buyers_guide_dd') && 'buyers_guide', !l.includes('cash_bos') && !l.includes('purchase_agreement') && 'bill_of_sale', !ws && 'odometer', !ws && 'tx_130u', fin && 'credit_app', d.type === 'bhph' && 'contract', fin && 'privacy', (+d.gap > 0 || +d.service_contract > 0) && 'optional_products', hasTrade(d) && 'odometer_trade', +d.trade_payoff > 0 && 'trade_payoff', x.v.source === 'repo' && 'tx_repo',
       ws && 'tx_14313', !ws && d.tax_status === 'out_of_state' && 'tx_14312', x.v.brand === 'salvage' && 'tx_salvage_ack'];
     for (const k of must) if (k && !l.includes(k)) k === 'bill_of_sale' ? l.unshift(k) : l.push(k);
   }
   if (hasTrade(d) && L.isFinanced(d.type) && !l.includes('trade_equity')) { const at = l.indexOf('contract'); l.splice(at < 0 ? l.length : at, 0, 'trade_equity'); }
-  if (!x.blank && d && !l.includes('receipt') && receivedAtSale(x) > 0) l.push('receipt');
+  if (!x.blank && d && !l.includes('receipt') && !l.includes('cash_bos') && receivedAtSale(x) > 0) l.push('receipt');
   if (!x.blank && d && l.includes('receipt') && receiptAmount(x) <= 0) l.splice(l.indexOf('receipt'), 1);
-  return l.filter(k => applies(k, x));
+  // A second power of attorney is the same empty page.
+  return l.filter(k => applies(k, x) && !(x.blank && ['tx_poa_co', 'tx_poa_trade'].includes(k) && l.includes('tx_poa')));
 }
 
 /** Forms to offer on a deal, one at a time. */
@@ -259,20 +273,23 @@ export const LEGAL = {
 };
 
 const F = {};
+/** The buyer's own copy of the Buyers Guide has a signature line. The words and the place are set by 16 CFR 455.2(f); nothing else may be added. */
+const saleCopy = x => !!x.d && !x.blank && x.d.type !== 'wholesale';
+const BG_ACK = 'I hereby acknowledge receipt of the Buyers Guide at the closing of this sale.';
 
 F.buyers_guide_dd = x => {
   const implied = x.v.warranty === 'implied';
-  const left = [['Frame & Body', 'Frame-cracks, corrective welds, or rusted through', 'Dogtracks—bent or twisted frame'],
+  const left = [['Frame & Body', 'Frame-cracks, corrective welds, or rusted through', 'Dog tracks—bent or twisted frame'],
     ['Engine', 'Oil leakage, excluding normal seepage', 'Cracked block or head', 'Belts missing or inoperable', 'Knocks or misses related to camshaft lifters and push rods', 'Abnormal exhaust discharge'],
     ['Transmission & Drive Shaft', 'Improper fluid level or leakage, excluding normal seepage', 'Cracked or damaged case which is visible', 'Abnormal noise or vibration caused by faulty transmission or drive shaft', 'Improper shifting or functioning in any gear', 'Manual clutch slips or chatters'],
     ['Differential', 'Improper fluid level or leakage, excluding normal seepage', 'Cracked or damaged housing which is visible', 'Abnormal noise or vibration caused by faulty differential'],
     ['Cooling System', 'Leakage including radiator', 'Improperly functioning water pump'],
     ['Electrical System', 'Battery leakage', 'Improperly functioning alternator, generator, battery, or starter'],
     ['Fuel System', 'Visible leakage'], ['Inoperable Accessories', 'Gauges or warning devices', 'Air conditioner', 'Heater & Defroster']];
-  const right = [['Brake System', 'Failure warning light broken', 'Pedal not firm under pressure (DOT spec.)', 'Not enough pedal reserve (DOT spec.)', 'Does not stop vehicle in straight line (DOT spec.)', 'Hoses damaged', 'Drum or rotor too thin (Mfgr. Specs)', 'Lining or pad thickness less than 1/32 inch', 'Power unit not operating or leaking', 'Structural or mechanical parts damaged'],
+  const right = [['Brake System', 'Failure warning light broken', 'Pedal not firm under pressure (DOT spec.)', 'Not enough pedal reserve (DOT spec.)', 'Does not stop vehicle in straight line (DOT spec.)', 'Hoses damaged', 'Drum or rotor too thin (Mfgr. Specs)', 'Lining or pad thickness less than 1/32 inch', 'Power unit not operating or leaking', 'Structural or mechanical parts damaged'], ['Air Bags'],
     ['Steering System', 'Too much free play at steering wheel (DOT specs.)', 'Free play in linkage more than 1/4 inch', 'Steering gear binds or jams', 'Front wheels aligned incorrectly (DOT specs.)', 'Power unit belts cracked or slipping', 'Power unit fluid level improper'],
     ['Suspension System', 'Ball joint seals damaged', 'Structural parts bent or damaged', 'Stabilizer bar disconnected', 'Spring broken', 'Shock absorber mounting loose', 'Rubber bushings damaged or missing', 'Radius rod damaged or missing', 'Shock absorber leaking or functioning improperly'],
-    ['Tires', 'Tread depth less than 2/32 inch', 'Sizes mismatched', 'Visible damage'], ['Wheels', 'Visible cracks, damage or repairs', 'Mounting bolts loose or missing'], ['Exhaust System', 'Leakage']];
+    ['Tires', 'Tread depth less than 2/32 inch', 'Sizes mismatched', 'Visible damage'], ['Wheels', 'Visible cracks, damage or repairs', 'Mounting bolts loose or missing'], ['Exhaust System', 'Leakage', 'Catalytic Converter']];
   const col = g => g.map(([h, ...items]) => `<div class="pf-defect"><b>${esc(h)}</b>${items.map(i => `<div>${esc(i)}</div>`).join('')}</div>`).join('');
   return form(`<div class="pf-bg">BUYERS GUIDE</div>
     ${p('**IMPORTANT:** Spoken promises are difficult to enforce. Ask the dealer to put all promises in writing. Keep this form.')}
@@ -298,11 +315,13 @@ F.buyers_guide_dd = x => {
     <div class="pf-cols"><div>${col(left)}</div><div>${col(right)}</div></div>
     ${boxes(['DEALER NAME', 'ADDRESS'], [D.name(x), D.address(x)], [40, 60])}
     ${boxes(['TELEPHONE', 'EMAIL'], [x.p.phone, x.p.email], [40, 60])}
-    ${boxes(['FOR COMPLAINTS AFTER SALE, CONTACT:'], [x.p.complaints], [1])}
+    ${saleCopy(x) ? `<div class="pf-row"><div class="pf-cell" style="flex:44"><div class="pf-l">FOR COMPLAINTS AFTER SALE, CONTACT:</div><div class="pf-v">${esc(x.p.complaints ?? '')}</div></div><div class="pf-cell" style="flex:56">
+      <div class="pf-ack">${BG_ACK}</div><div class="pf-ackline"><span>Buyer's signature</span><span>Date</span></div></div></div>` : boxes(['FOR COMPLAINTS AFTER SALE, CONTACT:'], [x.p.complaints], [1])}
     ${gap()}${p('**IMPORTANT:** The information on this form is part of any contract to buy this vehicle. Removal of this label before consumer purchase (except for purpose of test-driving) violates federal law (16 C.F.R. 455).')}`);
 };
 
-F.bill_of_sale = x => {
+/** The price, line by line, down to what is due. */
+function priceRows(x) {
   const d = x.d || {}, r = x.r || L.desk({}), fin = L.isFinanced(d.type);
   const trade = +d.trade_allowance || 0, payoff = +d.trade_payoff || 0;
   let rows = line('Cash price of vehicle', m(x, d.price));
@@ -323,20 +342,69 @@ F.bill_of_sale = x => {
   const bal = Math.max(0, r.amountFinanced);
   rows += fin ? line('Unpaid balance to be financed', m(x, bal), true) + p(d.type === 'bhph' ? 'Financed by the dealer under a separate retail installment contract.'
     : 'Financed through ' + (d.lender || 'a lender') + ' under a separate contract.', 9) : r.owedToBuyer > 0 ? line('Due from the dealer to the buyer', money(r.owedToBuyer), true) : line('Balance due at signing', m(x, bal), true);
+  return rows;
+}
+const tradeBoxes = x => { const d = x.d || {}; return hasTrade(d) ? gap() + bar('TRADE-IN') + boxes(['TRADE-IN (YEAR, MAKE, MODEL)', 'ALLOWANCE', 'PAYOFF'], [D.trade(x), money(+d.trade_allowance || 0), money(+d.trade_payoff || 0)], [56, 22, 22]) + (d.trade_vin ? boxes(['TRADE-IN VIN', 'TRADE-IN MILES'], [d.trade_vin, +d.trade_miles > 0 ? Number(d.trade_miles).toLocaleString('en-US') : ''], [70, 30]) : '') : ''; };
+const buyerBoxes = x => boxes(['BUYER NAME', 'PHONE', 'EMAIL'], [D.buyer(x), x.c.phone, x.c.email], [45, 22, 33])
+  + boxes(['ADDRESS', 'DRIVER LICENSE # / STATE'], [D.buyerAddress(x), D.dl(x)], [65, 35])
+  + boxes(['CO-BUYER NAME', 'CO-BUYER ADDRESS'], [D.cobuyer(x), D.cobuyerAddress(x)], [45, 55]);
+
+F.bill_of_sale = x => {
+  const d = x.d || {}, rows = priceRows(x);
   return form(`${header(x, "BUYER'S ORDER AND BILL OF SALE")}${bar('BUYER')}
-    ${boxes(['BUYER NAME', 'PHONE', 'EMAIL'], [D.buyer(x), x.c.phone, x.c.email], [45, 22, 33])}
-    ${boxes(['ADDRESS', 'DRIVER LICENSE # / STATE'], [D.buyerAddress(x), D.dl(x)], [65, 35])}
-    ${boxes(['CO-BUYER NAME', 'CO-BUYER ADDRESS'], [D.cobuyer(x), D.cobuyerAddress(x)], [45, 55])}
+    ${buyerBoxes(x)}
     ${x.c.gdn ? boxes(['BUYING DEALER LICENSE (GDN)'], [x.c.gdn], [1]) : ''}
     ${gap()}${bar('VEHICLE')}${vehicleBoxes(x)}
     ${x.v.brand ? boxes(['TITLE BRAND'], [brandName(x.v.brand)], [1]) : ''}
-    ${hasTrade(d) ? gap() + bar('TRADE-IN') + boxes(['TRADE-IN (YEAR, MAKE, MODEL)', 'ALLOWANCE', 'PAYOFF'], [D.trade(x), money(trade), money(payoff)], [56, 22, 22]) + (d.trade_vin ? boxes(['TRADE-IN VIN', 'TRADE-IN MILES'], [d.trade_vin, +d.trade_miles > 0 ? Number(d.trade_miles).toLocaleString('en-US') : ''], [70, 30]) : '') : ''}
+    ${tradeBoxes(x)}
     ${gap()}${bar('PRICE AND PAYMENT')}${rows}${gap(8)}
     ${+d.doc_fee > 0 ? p('**' + LEGAL.docFee + '**', 9) : ''}
     ${p(warrantyLine(x), 9)}
     ${x.d?.type === 'wholesale' ? '' : p('**' + LEGAL.buyersGuide + '**', 9)}
     ${x.d?.type === 'wholesale' ? '' : p('I hereby acknowledge receipt of the Buyers Guide at the closing of this sale.', 9)}
     ${sigs('Buyer', 'Date', 'Co-buyer', 'Date')}${sigs('Dealer representative', 'Date', 'Printed name and title', '')}`, footFor(x, "Buyer's order and bill of sale"), 'pf-tight');
+};
+
+// Both cash deal papers below are Dealer Desk's own, written from what Texas and federal law ask for: 43 TAC 215.144 (sales
+// records), Finance Code 348.006 (doc fee notice), 16 CFR 455.3 (window form), Business and Commerce Code 2.312 to 2.316 (title and warranties).
+F.cash_bos = x => {
+  const d = x.d || {};
+  return form(`${header(x, 'BILL OF SALE')}
+    ${p('For the price below, the seller sells the vehicle described here to the buyer and transfers its title to the buyer on the date above.', 10)}
+    ${bar('SELLER (DEALER)')}${boxes(['SELLER NAME', 'SELLER ADDRESS', 'DEALER LICENSE (GDN)'], [x.p.name || '', D.address(x), x.p.license], [34, 46, 20])}
+    ${gap()}${bar('BUYER')}${buyerBoxes(x)}
+    ${gap()}${bar('VEHICLE SOLD')}${vehicleBoxes(x)}${x.v.brand ? boxes(['TITLE BRAND'], [brandName(x.v.brand)], [1]) : ''}
+    ${tradeBoxes(x)}
+    ${gap()}${bar('PRICE AND PAYMENT')}${priceRows(x)}${gap(8)}
+    ${+d.doc_fee > 0 ? p('**' + LEGAL.docFee + '**', 8.5) : ''}
+    ${p('**Title:** The seller states that it has the right to sell this vehicle and that it is free of liens.', 9.5)}
+    ${p(warrantyLine(x), 9.5)}
+    ${sigs('Buyer', 'Date', 'Co-buyer', 'Date')}${sigs('For the seller', 'Date', 'Printed name and title', '')}`, footFor(x, 'Bill of sale'), 'pf-snug');
+};
+
+/** Which parts of the agreement this deal needs. */
+const agreeWhen = (w, x) => !w || { as_is: x.v.warranty !== 'implied', implied: x.v.warranty === 'implied', trade: hasTrade(x.d), brand: !!x.v.brand, texas: x.d?.tax_status !== 'out_of_state', out_of_state: x.d?.tax_status === 'out_of_state' }[w];
+const initials = (t, co) => `<div class="pf-init"><div>${md(t)}</div><span>Buyer</span>${co ? '<span>Co-buyer</span>' : ''}</div>`;
+F.purchase_agreement = x => {
+  const d = x.d || {}, A = AGREEMENT;
+  if (!A) return form(p('The purchase agreement did not load. Check the internet connection and load the page again.'));
+  const co = !!x.co || x.blank, foot = n => [footFor(x, 'Purchase agreement'), `Page ${n} of 3`].join('  ·  ');
+  const top = n => `<div class="pf-cont"><b>PURCHASE AGREEMENT</b><span>${esc([D.dealNo(x) ? 'Deal #' + D.dealNo(x) : '', D.car(x), x.v.vin].filter(Boolean).join('  ·  '))}</span></div>`;
+  let n = 0;
+  const terms = list => list.filter(t => agreeWhen(t.when, x)).map(t => { const s = `**${++n}. ${t.h}.** ${t.t.replace('{brand}', brandName(x.v.brand))}`; return t.box ? notice(s, 10) : p(s, 10); }).join('');
+  const last = co => `<div class="pf-inits">${initials('Initials for this page', co)}</div>`;
+  return form(`${header(x, 'PURCHASE AGREEMENT')}${p(A.intro, 9.5)}
+    ${bar('BUYER')}${buyerBoxes(x)}
+    ${gap()}${bar('VEHICLE')}${vehicleBoxes(x)}${x.v.brand ? boxes(['TITLE BRAND'], [brandName(x.v.brand)], [1]) : ''}
+    ${tradeBoxes(x)}
+    ${gap()}${bar('PRICE AND PAYMENT')}${priceRows(x)}${gap(8)}
+    ${+d.doc_fee > 0 ? p('**' + LEGAL.docFee + '**', 8.5) : ''}
+    ${p('**' + LEGAL.buyersGuide + '**', 9)}${last(co)}`, foot(1), 'pf-snug')
+  + form(`${top(2)}${bar('TERMS')}${terms(A.page2)}${last(co)}`, foot(2), 'pf-terms')
+  + form(`${top(3)}${bar('TERMS, CONTINUED')}${terms(A.page3)}
+    ${gap()}${bar('THE BUYER INITIALS EACH LINE')}${A.initials.filter(t => agreeWhen(t.when, x)).map(t => initials(t.t, co)).join('')}
+    ${gap()}${bar('SIGNATURES')}${p(`**${A.sign}**`, 10)}
+    ${sigs('Buyer', 'Date', 'Co-buyer', 'Date')}${sigs('For the Dealer', 'Date', 'Printed name and title', '')}`, foot(3), 'pf-terms');
 };
 
 F.odometer = (x, trade = false) => {
@@ -346,7 +414,7 @@ F.odometer = (x, trade = false) => {
     ${p('Federal law (and State law, if applicable) requires that you state the mileage upon transfer of ownership. Failure to complete or providing a false statement may result in fines and/or imprisonment.', 10)}
     ${p(`I, ${(trade ? D.buyer(x) : D.name(x)) || '______________________________'} (transferor's name, print), state that the odometer now reads ${miles || '________'} (no tenths) miles and to the best of my knowledge that it reflects the actual mileage of the vehicle described below, unless one of the following statements is checked.`, 10)}
     ${check(false, '(1) I hereby certify that to the best of my knowledge the odometer reading reflects the amount of mileage in excess of its mechanical limits.', 10)}
-    ${check(false, '(2) I hereby certify that the odometer reading is NOT the actual mileage. **WARNING – ODOMETER DISCREPANCY.**', 10)}
+    ${check(false, '(2) I hereby certify that the odometer reading is NOT the actual mileage and should not be relied upon. **WARNING – ODOMETER DISCREPANCY.**', 10)}
     ${gap()}${bar(trade ? 'VEHICLE TRADED IN' : 'VEHICLE')}
     ${trade ? boxes(['YEAR, MAKE, MODEL', 'BODY', 'COLOR'], [D.trade(x), x.d?.trade_body, x.d?.trade_color], [60, 20, 20]) + boxes(['VEHICLE IDENTIFICATION NUMBER (VIN)', 'TITLE #', 'PLATE'], [x.d?.trade_vin, x.d?.trade_title, x.d?.trade_plate], [50, 25, 25]) : vehicleBoxes(x)}
     ${gap()}${bar('TRANSFEROR (SELLER)')}${boxes(['NAME', 'ADDRESS'], trade ? buyer : dealer, [40, 60])}
@@ -805,8 +873,10 @@ function official(key, x, extra) {
   const vals = { ...values(x), ...extra };
   const fill = t => t.replace(/\{(\w+)\}/g, (_, k) => vals[k] ?? '').replace(/^[\s,]+|[\s,]+$/g, '');
   const pages = extra?.only || (x.v.warranty === 'implied' && o.pages_implied ? o.pages_implied : o.pages);
+  const sale = o.notes && saleCopy(x);
   return pages.map(pg => `<section class="pf-form pf-off"><img src="${esc(o.img[pg])}" alt="${esc(o.title)}">
-    ${o.fields.filter(f => f.p === pg).map(f => { const t = fill(f.t); return t ? overlay(f, t) : ''; }).join('')}
+    ${o.fields.filter(f => f.p === pg).map(f => { const t = fill(f.t); return t ? overlay(sale && f.ws ? { ...f, r: [f.r[0], f.r[1], f.ws, f.r[3]] } : f, t) : ''; }).join('')}
+    ${sale ? o.notes.filter(n => n.p === pg).map(n => `<div class="pf-note" style="left:${n.x}pt;top:${n.y - n.s}pt;font-size:${n.s}pt">${esc(n.t)}</div>`).join('') : ''}
     ${o.checks.filter(c => c.p === pg && condition(c.c, x)).map(c => `<div class="pf-ov pf-x" style="left:${c.r[0]}pt;top:${c.r[1]}pt;width:${c.r[2]}pt;height:${c.r[3]}pt;font-size:${(c.r[3] * 0.9).toFixed(1)}pt">X</div>`).join('')}
   </section>`).join('');
 }
@@ -864,10 +934,33 @@ export function buildMany(keys, x, title = 'Forms') {
 }
 
 /** A blank context: nothing filled in but the dealership. */
-export function blankContext(dealer, type = '') {
+export function blankContext(dealer, type = '', brand = '') {
   const d = { deal_no: '', date: '', type, frequency: 'monthly', term: 1 };
-  return context({ deal: d, vehicle: { warranty: 'as_is', brand: '' }, customer: {}, dealer, blank: true });
+  return context({ deal: d, vehicle: { warranty: 'as_is', brand }, customer: {}, dealer, blank: true });
 }
+
+// ---------- The deal jacket ----------
+// A printed pack is kept on its deal as the details it was filled with, so it opens and prints again the same way even
+// after the car, the buyer or the deal has changed. The signed paper is still the record.
+export const JACKET_MAX = 20;
+const JACKET_DEALER = ['name', 'street', 'city', 'county', 'state', 'zip', 'phone', 'email', 'license', 'complaints', 'serviceContracts', 'docFee', 'lateFee', 'lateDays', 'sfPermit'];
+/** What the jacket keeps: never costs, notes or pictures, and job and income only with a credit application. */
+export function jacketEntry(x, items, name, by, at = Date.now()) {
+  const pick = (o, skip) => o ? Object.fromEntries(Object.entries(o).filter(([k, v]) => !empty(v) && !skip.includes(k))) : null;
+  const own = ['id', 'rev', 'updated', 'updated_by', 'deleted', 'deleted_by', 'photos', 'notes', 'phone_updated', 'phone_key'];
+  const cost = items.includes('recap') || items.includes('purchase_order') ? [] : L.COST_FIELDS, person = [...own, 'follow_up', 'follow_up_note', ...(items.includes('credit_app') ? [] : L.CREDIT_FIELDS)];
+  const e = { name, items, at, by, ed: EDITION, deal: pick(x.d, [...own, 'jacket', 'back_gross']), vehicle: pick(x.v, [...own, ...cost, 'key_code']), customer: pick(x.c, person),
+    dealer: Object.fromEntries(JACKET_DEALER.filter(k => !empty(x.p[k])).map(k => [k, x.p[k]])) };
+  if (x.co) e.cobuyer = pick(x.co, person);
+  if (x.pays?.length) e.pays = x.pays.map(y => pick(y, own));
+  return JSON.parse(JSON.stringify(e));
+}
+/** The papers in a jacket, newest first. */
+export const jacketOf = deal => Object.entries(deal?.jacket || {}).filter(([, e]) => e && Array.isArray(e.items) && e.deal).map(([id, e]) => ({ ...e, id })).sort((a, b) => (b.at || 0) - (a.at || 0));
+export const jacketContext = e => context({ deal: e.deal, vehicle: e.vehicle || {}, customer: e.customer || {}, cobuyer: e.cobuyer || null, dealer: e.dealer || {}, payments: e.pays || [] });
+const steady = o => Array.isArray(o) ? o.map(steady) : o && typeof o === 'object' ? Object.fromEntries(Object.keys(o).sort().map(k => [k, steady(o[k])])) : o;
+/** Printing the same papers with the same details again doesn't put a second copy in. */
+export const jacketSame = (a, b) => { const f = ({ id, at, by, ...r }) => JSON.stringify(steady(r)); return f(a) === f(b); };
 
 // ---------- Print view ----------
 
@@ -912,6 +1005,14 @@ const CSS = `
 /* Everything filled in: one font, one size, never bold (FILL). */
 .pf-v,.pf-tv,.pf-head>div:first-child,.pf-title span,.pf-kv span:last-child,.pf-money span:last-child,.pf-table td{font:400 10pt/1.2 'Dealer Form',Arial,Helvetica,sans-serif}
 .pf-form.pf-off{padding:0;height:11in;overflow:hidden}
+.pf-note{position:absolute;white-space:nowrap;line-height:1.1;color:#000}
+.pf-snug .pf-sigs{margin-top:11pt}.pf-snug .pf-bar{margin:5pt 0 2pt}
+.pf-terms p.pf-p{margin:0 0 6.5pt}.pf-terms .pf-notice{margin:2pt 0 8pt}
+.pf-cont{display:flex;justify-content:space-between;gap:12pt;border-bottom:1px solid #000;padding-bottom:3pt;font-size:10pt}
+.pf-init{display:flex;gap:10pt;align-items:flex-end;padding:3pt 0;font-size:10pt;break-inside:avoid}.pf-init>div{flex:1}
+.pf-init span{flex:none;width:58pt;border-top:1px solid #000;font-size:7.5pt;color:#333;margin-top:15pt}
+.pf-inits{position:absolute;left:.5in;right:.5in;bottom:.36in}.pf-inits .pf-init>div{text-align:right;font-size:8.5pt}
+.pf-ack{font-size:7pt}.pf-ackline{display:flex;justify-content:space-between;font-size:6.5pt;color:#333;border-top:1px solid #000;margin-top:15pt}.pf-ackline span:last-child{width:30%}
 .pf-off img{position:absolute;left:0;top:0;width:8.5in;height:11in}
 .pf-ov{position:absolute;display:flex;align-items:flex-end;padding:0 2pt 1.5pt;box-sizing:border-box;white-space:nowrap;overflow:hidden;font:400 10pt/1 'Dealer Form',Arial,Helvetica,sans-serif;color:#000}
 .pf-ov span{transform-origin:0 100%;flex:none}
