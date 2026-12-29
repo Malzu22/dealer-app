@@ -368,7 +368,7 @@ F.bill_of_sale = x => {
 // Both cash deal papers below are Dealer Desk's own, written from what Texas and federal law ask for: 43 TAC 215.144 (sales
 // records), Finance Code 348.006 (doc fee notice), 16 CFR 455.3 (window form), Business and Commerce Code 2.312 to 2.316 (title and warranties).
 /** One page each: a trade, a title brand or long names leave less room, so the lines of money go in two columns. Type sizes stay the same. */
-const snug = x => 'pf-snug' + (hasTrade(x.d) || x.v.brand || Math.max(D.buyer(x).length, D.cobuyer(x).length) > 40 || D.buyerAddress(x).length > 55 ? ' pf-packed' : '');
+const snug = x => 'pf-snug' + (hasTrade(x.d) || x.v.brand || ['service_contract', 'gap', 'other_fees', 'lender_fee'].some(k => +x.d?.[k] > 0) || Math.max(D.buyer(x).length, D.cobuyer(x).length) > 40 || D.buyerAddress(x).length > 55 ? ' pf-packed' : '');
 F.cash_bos = x => {
   const d = x.d || {};
   return form(`${header(x, 'BILL OF SALE')}
