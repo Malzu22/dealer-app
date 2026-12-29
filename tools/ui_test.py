@@ -710,7 +710,7 @@ def packs():
     time.sleep(1)
     # A new deal the way a first-time user meets it, top to bottom
     home()
-    tap("New deal")
+    tap("+ Deal", exact=True)
     time.sleep(1)
     for i in range(6):
         shot("new-deal-%d" % (i + 1))
