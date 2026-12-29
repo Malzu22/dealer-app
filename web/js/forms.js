@@ -367,6 +367,8 @@ F.bill_of_sale = x => {
 
 // Both cash deal papers below are Dealer Desk's own, written from what Texas and federal law ask for: 43 TAC 215.144 (sales
 // records), Finance Code 348.006 (doc fee notice), 16 CFR 455.3 (window form), Business and Commerce Code 2.312 to 2.316 (title and warranties).
+/** One page each: a trade, a title brand or long names leave less room, so the lines of money go in two columns. Type sizes stay the same. */
+const snug = x => 'pf-snug' + (hasTrade(x.d) || x.v.brand || Math.max(D.buyer(x).length, D.cobuyer(x).length) > 40 || D.buyerAddress(x).length > 55 ? ' pf-packed' : '');
 F.cash_bos = x => {
   const d = x.d || {};
   return form(`${header(x, 'BILL OF SALE')}
@@ -375,11 +377,11 @@ F.cash_bos = x => {
     ${gap()}${bar('BUYER')}${buyerBoxes(x)}
     ${gap()}${bar('VEHICLE SOLD')}${vehicleBoxes(x)}${x.v.brand ? boxes(['TITLE BRAND'], [brandName(x.v.brand)], [1]) : ''}
     ${tradeBoxes(x)}
-    ${gap()}${bar('PRICE AND PAYMENT')}${priceRows(x)}${gap(8)}
+    ${gap()}${bar('PRICE AND PAYMENT')}<div class="pf-rows">${priceRows(x)}</div>${gap(8)}
     ${+d.doc_fee > 0 ? p('**' + LEGAL.docFee + '**', 8.5) : ''}
     ${p('**Title:** The seller states that it has the right to sell this vehicle and that it is free of liens.', 9.5)}
     ${p(warrantyLine(x), 9.5)}
-    ${sigs('Buyer', 'Date', 'Co-buyer', 'Date')}${sigs('For the seller', 'Date', 'Printed name and title', '')}`, footFor(x, 'Bill of sale'), 'pf-snug');
+    ${sigs('Buyer', 'Date', 'Co-buyer', 'Date')}${sigs('For the seller', 'Date', 'Printed name and title', '')}`, footFor(x, 'Bill of sale'), snug(x));
 };
 
 /** Which parts of the agreement this deal needs. */
@@ -397,9 +399,9 @@ F.purchase_agreement = x => {
     ${bar('BUYER')}${buyerBoxes(x)}
     ${gap()}${bar('VEHICLE')}${vehicleBoxes(x)}${x.v.brand ? boxes(['TITLE BRAND'], [brandName(x.v.brand)], [1]) : ''}
     ${tradeBoxes(x)}
-    ${gap()}${bar('PRICE AND PAYMENT')}${priceRows(x)}${gap(8)}
+    ${gap()}${bar('PRICE AND PAYMENT')}<div class="pf-rows">${priceRows(x)}</div>${gap(8)}
     ${+d.doc_fee > 0 ? p('**' + LEGAL.docFee + '**', 8.5) : ''}
-    ${p('**' + LEGAL.buyersGuide + '**', 9)}${last(co)}`, foot(1), 'pf-snug')
+    ${p('**' + LEGAL.buyersGuide + '**', 9)}${last(co)}`, foot(1), snug(x))
   + form(`${top(2)}${bar('TERMS')}${terms(A.page2)}${last(co)}`, foot(2), 'pf-terms')
   + form(`${top(3)}${bar('TERMS, CONTINUED')}${terms(A.page3)}
     ${gap()}${bar('THE BUYER INITIALS EACH LINE')}${A.initials.filter(t => agreeWhen(t.when, x)).map(t => initials(t.t, co)).join('')}
@@ -1007,6 +1009,7 @@ const CSS = `
 .pf-form.pf-off{padding:0;height:11in;overflow:hidden}
 .pf-note{position:absolute;white-space:nowrap;line-height:1.1;color:#000}
 .pf-snug .pf-sigs{margin-top:11pt}.pf-snug .pf-bar{margin:5pt 0 2pt}
+.pf-packed{padding:.36in .5in .3in}.pf-packed .pf-rows{columns:2;column-gap:14pt;line-height:1.2}.pf-packed .pf-money{padding:.7pt 0;break-inside:avoid;gap:8pt}.pf-packed .pf-l{line-height:1.12}.pf-packed .pf-bar{margin:3pt 0 2pt;padding:1.5pt 5pt}.pf-packed .pf-sigs{margin-top:7pt}.pf-packed p.pf-p{margin:2pt 0;line-height:1.25}
 .pf-terms p.pf-p{margin:0 0 6.5pt}.pf-terms .pf-notice{margin:2pt 0 8pt}
 .pf-cont{display:flex;justify-content:space-between;gap:12pt;border-bottom:1px solid #000;padding-bottom:3pt;font-size:10pt}
 .pf-init{display:flex;gap:10pt;align-items:flex-end;padding:3pt 0;font-size:10pt;break-inside:avoid}.pf-init>div{flex:1}
