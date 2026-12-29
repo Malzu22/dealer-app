@@ -294,7 +294,7 @@ function repoDialog(ctx, deal, payments) {
   const { S, modal, field, readForm, toast, ask, busy, store, nextStock, redraw } = ctx, car = store.byId('vehicles', deal.vehicle_id) || {}, r = L.desk(deal);
   modal(`<h2>Car repossessed · Deal ${esc(deal.deal_no || '')}</h2><p class="muted">${esc(L.vehicleName(car))}. The account closes on that day, no more sales tax comes due on it, and the car goes back into inventory.</p>
     <form class="form" id="rf">${field('date', 'Day you got the car back', L.today(), { type: 'date' })}${field('value', 'What the car is worth now (wholesale)', '', { type: 'number' })}${field('miles', 'Miles now', '', { type: 'number' })}${field('stock', 'New stock #', nextStock())}</form>
-    <p class="muted">Before you sell it, Texas law has you mail the buyer and any co-buyer a notice of the sale, and return their belongings. Your attorney has the wording.</p>
+    <p class="muted">Before you sell it, Texas law has you mail the buyer and any co-buyer a notice of the sale, and return their belongings.</p>
     <div class="actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="rs">Record it</button></div>`, (el, close) => {
     busy(el.querySelector('#rs'), async () => {
       const v = readForm(el.querySelector('#rf')), value = L.r2(+v.value || 0), miles = +v.miles || 0;

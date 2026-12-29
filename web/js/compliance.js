@@ -1,5 +1,5 @@
 // Paperwork check for a deal: what a Texas dealer needs on file for this kind of sale, what Dealer Desk prints,
-// and what is done somewhere else (webDEALER, ePLATE, your lender, your attorney).
+// and what is done somewhere else (webDEALER, ePLATE, your lender).
 // Read at the sources on Dec 27, 2026; each item names its rule. This is a checklist, not legal advice.
 import * as L from './logic.js';
 
@@ -65,7 +65,7 @@ export function check({ deal: d, vehicle: v = {}, customer: c = {}, cobuyer: co 
   if (v.acquired && v.acquired > sale) add(F, 'fix', 'acquired', 'The car was bought after it was sold', `Bought ${nice(v.acquired)}, sold ${nice(sale)}. Fix one of the dates.`);
   if (!ws && !biz && c.dob && +sale.slice(0, 4) - +c.dob.slice(0, 4) - (sale.slice(5) < c.dob.slice(5) ? 1 : 0) < 18) add(F, 'fix', 'minor', 'Buyer is under 18', 'Check the date of birth. A contract with a minor may not hold.');
   if (!ws && !oos && c.state && String(c.state).toUpperCase() !== 'TX' && !d.tax_status) add(F, 'fix', 'oosask', `Buyer lives in ${c.state}`, 'If the car is leaving Texas right away, change "Sales tax is" on the deal to the out-of-state exemption and get Form 14-312 signed.', '34 TAC 3.90');
-  if (n(d.service_contract) > 0 && v.warranty !== 'implied') add(F, 'fix', 'asissc', 'Sold as is with a service contract', "If the dealership itself is a party to the service contract, federal law doesn't let it disclaim implied warranties. Ask your attorney which Buyers Guide box to use.", '15 USC 2308');
+  if (n(d.service_contract) > 0 && v.warranty !== 'implied') add(F, 'fix', 'asissc', 'Sold as is with a service contract', "If the dealership itself is a party to the service contract, federal law doesn't let it disclaim implied warranties. Change the warranty on the car to implied warranties only.", '15 USC 2308');
   if (L.desk(d).owedToBuyer > 0) add(F, 'fix', 'owed', 'The buyer paid more than the price', `Down payment and trade-in are ${L.desk(d).owedToBuyer.toFixed(2)} over the total. You would owe that back.`);
   if (type === 'finance' && d.lender && !d.lender_address) add(F, 'fix', 'lenderaddr', "Lender's address is blank", 'Form 130-U asks for the first lienholder\'s mailing address.', 'Form 130-U');
   if (type === 'finance' && !d.lender) add(F, 'fix', 'lender', 'No lender entered', 'The title application prints the lender as lienholder.');
@@ -79,7 +79,7 @@ export function check({ deal: d, vehicle: v = {}, customer: c = {}, cobuyer: co 
     if (top && n(d.apr) > top) add(F, 'fix', 'apr', `${n(d.apr)}% may be over the Texas limit`, `For a ${v.year} model and this length, the most is about ${top}%. Check OCCC's current rate chart.`, 'Finance Code 348.104');
     if (n(p.lateFee) > 0 && n(d.payment) > 0 && n(p.lateFee) > n(d.payment) * 0.05 + 0.004) add(F, 'fix', 'latefee', 'Late charge is too high for this payment', `The most is 5% of the payment, which is ${(n(d.payment) * 0.05).toFixed(2)} here.`, 'Finance Code 348.107');
     if (n(p.lateFee) > 0 && n(p.lateDays) < 15) add(F, 'fix', 'latedays', 'Late charge starts too soon', 'It can only be charged after the 15th day. Change it in Settings.', 'Finance Code 348.107');
-    if (!p.contractOk) add(F, 'fix', 'contract', 'Contract wording is not cleared for use', "Dealer Desk's contract is its own wording. Use OCCC's model contract or one your attorney submitted to OCCC, then turn this off in Settings.", 'Finance Code 341.502');
+    if (!p.contractOk) add(F, 'fix', 'contract', 'Contract wording is not on file with OCCC', "Dealer Desk's in-house contract is its own wording, and Texas asks for OCCC's model contract or wording that was sent to OCCC. Turn this off in Settings once that's done.", 'Finance Code 341.502');
   }
   if (type === 'cash' && d.stage !== 'pending' && /payment plan|owes|balance later|promissory/i.test(d.notes || '')) add(F, 'fix', 'split', 'Paying in parts?', 'More than one payment, even with no interest, needs an installment contract and an OCCC license.', 'TxDMV Dealer Manual 5.2');
   if (oos && EMISSIONS.includes(county(c.county)) && String(c.state || '').toUpperCase() === 'TX') add(F, 'fix', 'oos', 'Buyer has a Texas address', 'The out-of-state exemption is only for a car leaving Texas right away.', '34 TAC 3.90');

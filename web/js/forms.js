@@ -85,7 +85,7 @@ export const EDITION = 1;
 export const CATS = ['Title and registration', 'Buyers Guide', 'Sale', 'Disclosures', 'Trade-in', 'Financing', 'For the car', 'Internal', 'Plates and permits', 'Taxes and IRS', 'Salvage and export', 'County tax offices', 'Boats'];
 const CAT_OF = {
   tx_130u: 0, tx_poa: 0, tx_poa_co: 0, tx_vtn: 0, tx_repo: 0, tx_rebuilt: 0, title_worksheet: 7,
-  buyers_guide: 1, buyers_guide_dd: 1,
+  buyers_guide: 1,
   bill_of_sale: 2, cash_bos: 2, purchase_agreement: 2, receipt: 2, we_owe: 2, as_is: 2, insurance: 2,
   odometer: 3, airbag: 3, contact_consent: 3, optional_products: 3, brand_ack: 3,
   trade_equity: 4, odometer_trade: 4, trade_payoff: 4, tx_poa_trade: 4, tx_vtn_trade: 4,
@@ -96,6 +96,8 @@ const CAT_OF = {
 export const LIBRARY = [...Object.keys(CAT_OF).filter(k => FORMS[k] || OFFICIAL[k]), ...Object.keys(OFFICIAL).filter(k => !(k in CAT_OF) && !OFFICIAL[k].report)];
 export const catOf = k => CATS[CAT_OF[k]] || OFFICIAL[k]?.cat || 'Other';
 export const formName = k => OFFICIAL[k]?.short || FORMS[k]?.[0] || LINKS[k]?.[0] || 'Form';
+/** Whether a search finds a form: every word typed starts a word in its name, note or category ("we owe" isn't "power"). */
+export const finds = (k, q) => { const plain = s => ' ' + s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(), t = plain(formName(k) + ' ' + formNote(k) + ' ' + catOf(k)); return plain(q).trim().split(' ').every(w => !w || t.includes(' ' + w)); };
 export const formNote = k => OFFICIAL[k] ? 'Official form, filled in' : FORMS[k]?.[1] || '';
 /** Forms that need a co-buyer, a trade-in or a saved deal print only when the deal has one. */
 const NEEDS = { odometer: 'miles', odometer_trade: 'tradeMiles', trade_equity: 'tradeFin', tx_poa_co: 'cobuyer', tx_survivor: 'cobuyer', cosigner_notice: 'cobuyer', tx_salvage_ack: 'salvage', tx_14312: 'out_of_state', tx_14313: 'wholesale', tx_poa_trade: 'tradeOld', tx_repo: 'repo', tx_130u: 'texas', brand_sign: 'rebuilt', optional_products: 'any', tx_vtn_trade: 'trade', trade_payoff: 'payoff',
@@ -130,57 +132,64 @@ function applies(k, x) {
 }
 
 // ---------- Print packs ----------
-// A pack is a named, ordered list of forms, like DealerCenter's print packs. Each dealership can change
-// them in Settings; these are the starting packs.
+// A pack is a named, ordered list of forms. These are the starting packs; each dealership can change them and
+// make its own (mine: true), which print exactly the forms that were picked.
 const CASH_ITEMS = ['tx_130u', 'cash_bos', 'odometer', 'purchase_agreement', 'buyers_guide', 'tx_poa', 'tx_poa_co'];
 export const DEFAULT_PACKS = [
   { id: 'cash_clean', name: 'Cash deal, clean title', for: 'cash', items: CASH_ITEMS },
   { id: 'cash_rebuilt', name: 'Cash deal, rebuilt title', for: 'cash', brand: true, items: [...CASH_ITEMS, 'brand_ack'] },
-  { id: 'cash', name: 'Cash deal pack', items: ['bill_of_sale', 'receipt', 'tx_poa_co', 'tx_poa', 'tx_130u', 'insurance', 'odometer', 'airbag', 'optional_products', 'contact_consent', 'buyers_guide', 'we_owe'] },
-  { id: 'trade', name: 'Pack with trade-in', items: ['tx_130u', 'bill_of_sale', 'as_is', 'odometer', 'odometer_trade', 'trade_payoff', 'tx_poa_trade', 'tx_vtn_trade', 'buyers_guide', 'tx_poa', 'tx_repo'] },
   { id: 'finance', name: 'Finance pack', for: 'finance', items: ['tx_130u', 'buyers_guide', 'tx_poa', 'tx_poa_co', 'odometer', 'insurance', 'contact_consent', 'we_owe'] },
   { id: 'bhph', name: 'BHPH deal pack', for: 'bhph', items: ['credit_app', 'bill_of_sale', 'trade_equity', 'contract', 'schedule', 'privacy', 'receipt', 'tx_130u', 'tx_poa', 'tx_poa_co', 'insurance', 'odometer', 'airbag', 'contact_consent', 'optional_products', 'buyers_guide', 'we_owe'] },
-  { id: 'basic', name: 'Basic pack', items: ['tx_130u', 'bill_of_sale', 'odometer', 'buyers_guide', 'tx_poa'] },
   { id: 'wholesale', name: 'Wholesale pack', for: 'wholesale', items: ['bill_of_sale', 'odometer', 'tx_14313', 'tx_poa', 'tx_vtn'] },
 ];
-/** Goes up when starting packs are added, so a dealership that changed its packs still gets the new ones, once. */
-export const PACKS_V = 2;
-export const packsOf = dealer => {
-  const own = Array.isArray(dealer?.packs) && dealer.packs.length ? dealer.packs : null;
-  const list = !own ? DEFAULT_PACKS : dealer.packsV >= PACKS_V ? own : [...DEFAULT_PACKS.filter(p => p.id.startsWith('cash_') && !own.some(o => o.id === p.id)), ...own];
-  return list.map(p => ({ ...p, items: (p.items || []).filter(k => FORMS[k] || OFFICIAL[k]) }));
+/** Goes up when the starting packs change, so a dealership that saved its packs before gets the new ones, once. */
+export const PACKS_V = 3;
+// Starting packs that were replaced. One that was never changed goes away; one that was changed stays.
+const OLD_PACKS = {
+  cash: 'bill_of_sale receipt tx_poa_co tx_poa tx_130u insurance odometer airbag optional_products contact_consent buyers_guide we_owe',
+  trade: 'tx_130u bill_of_sale as_is odometer odometer_trade trade_payoff tx_poa_trade tx_vtn_trade buyers_guide tx_poa tx_repo',
+  basic: 'tx_130u bill_of_sale odometer buyers_guide tx_poa',
 };
-/** The pack that fits a deal: one marked for its type, and on a cash deal the one for a clean or a branded title. */
+export const packsOf = dealer => {
+  let list = Array.isArray(dealer?.packs) && dealer.packs.length ? dealer.packs : DEFAULT_PACKS;
+  if (list !== DEFAULT_PACKS && !(dealer.packsV >= PACKS_V)) list = [...DEFAULT_PACKS.filter(p => p.id.startsWith('cash_') && !list.some(o => o.id === p.id)), ...list.filter(p => OLD_PACKS[p.id] !== (p.items || []).join(' '))];
+  return list.map(p => ({ ...p, items: [...new Set((p.items || []).map(k => k === 'buyers_guide_dd' ? 'buyers_guide' : k))].filter(k => FORMS[k] || OFFICIAL[k]) }));
+};
+/** The pack that fits a deal: the newest one the dealership made for its type, else the starting one, and on a cash deal
+ *  the one for a clean or a branded title. */
 export function packFor(dealer, d, v) {
   const fits = packsOf(dealer).filter(p => p.for === d?.type), branded = !!v?.brand;
-  return fits.find(p => !!p.brand === branded) || fits[0] || packsOf(dealer)[0];
+  return fits.filter(p => p.mine).at(-1) || fits.find(p => !!p.brand === branded) || fits[0] || packsOf(dealer)[0];
 }
 
 /** The forms in a pack for this deal, in order: skips forms the deal doesn't need, adds the trade-in
  *  odometer statement and the title brand disclosure when they're missing. */
-export function packItems(items, x) {
-  const l = [...items];
-  const d = x.d;
+export function packItems(items, x, mine = false) {
+  // A second power of attorney is the same empty page.
+  const fit = l => l.filter(k => applies(k, x) && !(x.blank && ['tx_poa_co', 'tx_poa_trade'].includes(k) && l.includes('tx_poa')));
+  if (mine) return fit(items); // a pack someone made prints what they picked, nothing added
+  const d = x.d, cash = d?.type === 'cash' && !x.blank;
+  // A cash deal has its own bill of sale and purchase agreement, also in a pack from before they were made.
+  const l = [...new Set(items.flatMap(k => k === 'bill_of_sale' && cash ? ['cash_bos', 'purchase_agreement'] : [k]))];
   if (hasTrade(d) && l.includes('odometer') && !l.includes('odometer_trade')) l.splice(l.indexOf('odometer') + 1, 0, 'odometer_trade');
-  if (!x.blank && x.v.brand && !l.includes('brand_ack')) { const at = l.indexOf('bill_of_sale'); l.splice(at < 0 ? Math.min(1, l.length) : at + 1, 0, 'brand_ack'); }
+  if (!x.blank && x.v.brand && !l.includes('brand_ack')) { const at = Math.max(l.indexOf('bill_of_sale'), l.indexOf('purchase_agreement')); l.splice(at < 0 ? Math.min(1, l.length) : at + 1, 0, 'brand_ack'); }
   // Papers this deal can't go without, added at the end when the pack doesn't have them.
   if (d && !x.blank) {
     const fin = L.isFinanced(d.type), ws = d.type === 'wholesale';
-    const must = [!ws && !l.includes('buyers_guide_dd') && 'buyers_guide', !l.includes('cash_bos') && !l.includes('purchase_agreement') && 'bill_of_sale', !ws && 'odometer', !ws && 'tx_130u', fin && 'credit_app', d.type === 'bhph' && 'contract', fin && 'privacy', (+d.gap > 0 || +d.service_contract > 0) && 'optional_products', hasTrade(d) && 'odometer_trade', +d.trade_payoff > 0 && 'trade_payoff', x.v.source === 'repo' && 'tx_repo',
+    const must = [!ws && !l.includes('buyers_guide_dd') && 'buyers_guide', ...(cash ? ['cash_bos', 'purchase_agreement'] : ['bill_of_sale']), !ws && 'odometer', !ws && 'tx_130u', fin && 'credit_app', d.type === 'bhph' && 'contract', fin && 'privacy', (+d.gap > 0 || +d.service_contract > 0) && 'optional_products', hasTrade(d) && 'odometer_trade', +d.trade_payoff > 0 && 'trade_payoff', x.v.source === 'repo' && 'tx_repo',
       ws && 'tx_14313', !ws && d.tax_status === 'out_of_state' && 'tx_14312', x.v.brand === 'salvage' && 'tx_salvage_ack'];
-    for (const k of must) if (k && !l.includes(k)) k === 'bill_of_sale' ? l.unshift(k) : l.push(k);
+    for (const k of must) if (k && !l.includes(k)) k === 'bill_of_sale' || k === 'cash_bos' ? l.unshift(k) : l.push(k);
   }
   if (hasTrade(d) && L.isFinanced(d.type) && !l.includes('trade_equity')) { const at = l.indexOf('contract'); l.splice(at < 0 ? l.length : at, 0, 'trade_equity'); }
   if (!x.blank && d && !l.includes('receipt') && !l.includes('cash_bos') && receivedAtSale(x) > 0) l.push('receipt');
   if (!x.blank && d && l.includes('receipt') && receiptAmount(x) <= 0) l.splice(l.indexOf('receipt'), 1);
-  // A second power of attorney is the same empty page.
-  return l.filter(k => applies(k, x) && !(x.blank && ['tx_poa_co', 'tx_poa_trade'].includes(k) && l.includes('tx_poa')));
+  return fit(l);
 }
 
 /** Forms to offer on a deal, one at a time. */
 export function dealForms(d, v) {
   const x = { d, v: v || {}, co: d?.cobuyer_id ? {} : null, blank: false };
-  return LIBRARY.filter(k => k !== 'window_sticker' && k !== 'hang_tag' && k !== 'purchase_order' && k !== 'brand_sign' && applies(k, x));
+  return LIBRARY.filter(k => k !== 'window_sticker' && k !== 'hang_tag' && k !== 'purchase_order' && k !== 'brand_sign' && !(k === 'bill_of_sale' && d?.type === 'cash') && applies(k, x));
 }
 
 // ---------- What the forms are filled from ----------
@@ -775,7 +784,7 @@ function cover(x, title, items) {
     ${boxes(['VIN', 'DEAL TYPE'], [x.v.vin, x.d ? L.DEAL_TYPE[x.d.type] || '' : ''], [60, 40])}
     ${bar('IN THIS PACK, IN ORDER')}
     ${items.map((k, i) => check(false, `**${i + 1}. ${formName(k)}**` + (isOfficial(k) ? '  Official form' : k === 'brand_ack' ? '  Buyer signs it separately and gets the original.' : ''), 10)).join('')}
-    ${p("Tick each form once it's signed. Signature lines are left blank for the people signing. Have your attorney or lender check the wording of the dealer forms before customers sign.", 9)}`,
+    ${p("Tick each form once it's signed. Signature lines are left blank for the people signing.", 9)}`,
   footFor(x, title + ' checklist'));
 }
 

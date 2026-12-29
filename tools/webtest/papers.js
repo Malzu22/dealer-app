@@ -60,7 +60,12 @@ put('expenses', 'e1', { date: '2026-12-01', category: 'rent', amount: 2500, vend
     if (no === '904') { await page.screenshot({ path: path.join(SHOTS, '20-deal.png') }); await page.click('#money'); await page.waitForTimeout(300); await page.screenshot({ path: path.join(SHOTS, '21-money.png') }); await page.locator('.modal-back').last().locator('[data-close]').click(); }
     if (no === '911') await page.screenshot({ path: path.join(SHOTS, '23-cash-deal.png') });
     await page.click('#forms'); await page.waitForTimeout(250);
-    if (no === '911') await page.screenshot({ path: path.join(SHOTS, '24-cash-print.png') });
+    if (no === '911') {
+      await page.screenshot({ path: path.join(SHOTS, '24-cash-print.png') }); await page.click('#mkpack'); await page.fill('#pkf [name=name]', 'My cash deal');
+      for (const [q, k] of [['130-U', 'tx_130u'], ['cash deal', 'cash_bos'], ['cash deal', 'purchase_agreement'], ['we owe', 'we_owe']]) { await page.fill('#pkq', q); await page.check(`[data-pf="${k}"]`); }
+      await page.fill('#pkq', 'title'); await page.waitForTimeout(150); await page.screenshot({ path: path.join(SHOTS, '25-make-pack.png') });
+      await page.click('#pksave'); await page.waitForTimeout(400); await page.screenshot({ path: path.join(SHOTS, '26-my-pack.png') }); await page.check('[data-pk="cash_clean"]');
+    }
     if (no === '904') { await page.click('[data-t=check]'); await page.waitForTimeout(200); await page.screenshot({ path: path.join(SHOTS, '22-check.png') }); await page.click('[data-t=packs]'); }
     await page.click('#go'); await pdf('papers-' + name); await page.locator('.modal-back [data-close]').last().click().catch(() => {}); await page.waitForTimeout(150);
   }

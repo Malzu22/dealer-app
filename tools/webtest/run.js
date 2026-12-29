@@ -158,9 +158,9 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   await page.check('[name=lenders]'); await wait(400);
   check(await page.isVisible('a[href="#/website"]') && await page.isVisible('a[href="#/lenders"]'), 'turning on add-ons adds them to the menu');
   await shot('08-settings');
-  check(await page.isVisible('#packs .prow:has-text("Cash deal pack")'), 'starting print packs listed in Settings');
+  check(await page.isVisible('#packs .prow:has-text("Cash deal, clean title")'), 'starting print packs listed in Settings');
   await page.click('#newpack'); await wait();
-  await page.fill('#pkf [name=name]', 'Quick pack'); await page.selectOption('#pkadd', 'tx_130u'); await page.selectOption('#pkadd', 'bill_of_sale');
+  await page.fill('#pkf [name=name]', 'Quick pack'); await page.fill('#pkq', '130-U'); await page.check('[data-pf="tx_130u"]'); await page.fill('#pkq', 'bill of sale'); await page.check('[data-pf="bill_of_sale"]'); await shot('08b-make-pack');
   await page.click('#pksave'); await wait(500);
   check(await page.isVisible('#packs .prow:has-text("Quick pack")'), 'a new print pack saves');
   await page.click('a[href="#/forms"]'); await wait();

@@ -68,7 +68,7 @@ function expected(deal) {
     E.cash_bos = { boxes: [['SELLER NAME', DEALER.name], ['SELLER ADDRESS', dealer], ['DEALER LICENSE (GDN)', DEALER.license], ...buyer, ...vehicle], says: [...head, ...paid] };
     E.purchase_agreement = { boxes: [...buyer, ...vehicle], says: [...head, ...paid, 'Page 1 of 3', 'Page 2 of 3', 'Page 3 of 3'] };
   }
-  E.buyers_guide_dd = { boxes: [['VEHICLE MAKE', v.make], ['MODEL', `${v.model} ${v.trim}`], ['YEAR', v.year], ['VEHICLE IDENTIFICATION NUMBER (VIN)', v.vin], ['TELEPHONE', DEALER.phone], ['EMAIL', DEALER.email], ['FOR COMPLAINTS AFTER SALE, CONTACT:', DEALER.complaints]], says: [DEALER.name, dealer] };
+  if (d.type === 'cash') delete E.bill_of_sale; // a cash deal has its own bill of sale
   if (c) E.tx_poa_co = { says: [v.vin, who(c), c.street, cityLine(c), DEALER.name, us(d.date)] };
   if (v.brand) { E.brand_ack = { boxes: vehicle, says: [who(b)] }; E.tx_rebuilt = { says: [v.vin, v.year, v.make, v.model, v.body, DEALER.name] }; E.brand_sign = { says: [v.vin, v.make] }; }
   if (tr && +d.trade_year > 2010) E.odometer_trade = { boxes: [['YEAR, MAKE, MODEL', tr], ['BODY', d.trade_body], ['COLOR', d.trade_color], ['VEHICLE IDENTIFICATION NUMBER (VIN)', d.trade_vin], ['TITLE #', d.trade_title], ['PLATE', d.trade_plate]], says: [num(d.trade_miles), who(b), addr(b), DEALER.name] };
