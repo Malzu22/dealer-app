@@ -2,7 +2,9 @@ import { auth, db, F } from './fb.js';
 import * as KEYS from './keys.js';
 import { config as FBCONFIG } from './fb.js';
 // Works on Firebase Hosting and on GitHub Pages (where the site sits in a folder).
-const siteUrl = slug => new URL('site.html?s=' + encodeURIComponent(slug), location.href.split('#')[0]).href;
+// The phone app shows some of these pages on the phone's own records. It sets this before the page starts (app/src/main/assets/phone/fb.js).
+const PHONE = globalThis.DealerPhone || null;
+const siteUrl = slug => new URL('site.html?s=' + encodeURIComponent(slug), PHONE?.site || location.href.split('#')[0]).href;
 const connectorUrl = key => `https://us-central1-${FBCONFIG.projectId}.cloudfunctions.net/mcp/${key}`;
 import * as L from './logic.js';
 import * as FM from './forms.js';
@@ -134,7 +136,7 @@ const isManager = () => ['owner', 'manager'].includes(S.role);
 const me = () => S.user.displayName || S.user.email;
 const logActivity = (tool, detail) => F.addDoc(dcol('activity'), { at: Date.now(), who: me(), uid: S.user.uid, kind: 'person', tool, detail: String(detail).slice(0, 500) }).catch(() => {});
 // S.all has every record, deleted ones included; S.data has only the live ones.
-const store = createStore({ S, me, dref, dcol, toast, ask, logActivity, onVehicle: (id, v) => publishSoon(id, v) });
+const store = createStore({ S, me, dref, dcol, toast, ask, logActivity, onVehicle: (id, v) => { if (!PHONE) publishSoon(id, v); } }); // the phone sends cars to the public site itself
 const byId = store.byId;
 const care = () => ({ S, dref, dcol, store, toast, ask, modal, logActivity, uploadPhoto });
 /** A message that stays at the top of every page until it's cleared. */
@@ -537,7 +539,7 @@ VIEWS.dashboard = main => {
 
 // ----- taxes -----
 const taxCtx = () => ({ S, dref, dcol, store, toast, ask, modal, field, readForm, busy, head, me, logActivity, saveSettings, nextStock, redraw: () => { if (/^#\/(taxes|accounts|dashboard|$)/.test(location.hash || '#/')) render(); },
-  openDeal: id => { const d = byId('deals', id); if (d) dealForm(d); } });
+  openDeal: id => { if (PHONE) return PHONE.open('deal', id); const d = byId('deals', id); if (d) dealForm(d); } });
 VIEWS.taxes = (main, route) => TX.view(taxCtx(), main, route);
 VIEWS.accounts = main => TX.accounts(taxCtx(), main);
 
@@ -1014,6 +1016,9 @@ VIEWS.customers = (main, [preset]) => {
   $('#q')?.addEventListener('input', e => { UI.cQ = e.target.value; render(true); });
   $('#st')?.addEventListener('change', e => { UI.cStatus = e.target.value; render(true); });
   $$('[data-c]', main).forEach(r => r.onclick = () => customerForm(S.data.customers.find(c => c.id === r.dataset.c)));
+  bindLeads(main);
+};
+function bindLeads(main) {
   $$('[data-lead]', main).forEach(b => busy(b, async () => {
     const l = S.data.leads.find(x => x.id === b.dataset.lead);
     const [first, ...rest] = (l.name || '').split(' ');
@@ -1023,7 +1028,7 @@ VIEWS.customers = (main, [preset]) => {
     toast('Added to customers');
   }));
   $$('[data-done]', main).forEach(b => busy(b, () => F.updateDoc(F.doc(db, 'sites', S.dealer.slug, 'leads', b.dataset.done), { handled: true })));
-};
+}
 function webLeads() {
   const rows = S.data.leads;
   if (!rows.length) return '<div class="card empty">No leads from your website yet.</div>';
@@ -1450,6 +1455,7 @@ VIEWS.website = main => {
   busy($('#sync'), async () => { await syncSite(); toast('Cars republished'); }, 'republish');
 };
 async function syncSite() {
+  if (PHONE) return PHONE.syncSite();
   if (!S.dealer.slug) return;
   const existing = await F.getDocs(F.collection(db, 'sites', S.dealer.slug, 'cars'));
   const keep = new Set();
@@ -1678,11 +1684,11 @@ VIEWS.settings = main => {
     <div class="card"><h2>Print packs</h2><p class="muted">The forms that print together on a deal, in order. A pack marked for a deal type is picked for those deals.</p>
       <div class="plist" id="packs"></div>
       <div class="actions" style="justify-content:flex-start">${own ? '<button class="btn" id="newpack">New pack</button><button class="btn" id="resetpacks">Go back to the starting packs</button>' : ''}</div></div>
-    <div class="card"><h2>Bring in data from the Dealer Desk phone app</h2>
+    <div class="card" id="impcard"><h2>Bring in data from the Dealer Desk phone app</h2>
       <p class="muted">On the phone: Settings → Back up. Then pick that file here (.zip or .json). Cars, customers, deals, notes and photos come in. Running it again updates them instead of doubling them, and anything newer here is kept.</p>
       <input type="file" id="imp" accept=".zip,.json"> <span id="impmsg" class="muted" role="status"></span></div>
     ${DC.cards(care())}
-    <div class="card"><h2>Spreadsheets</h2><div class="actions" style="justify-content:flex-start">
+    <div class="card" id="csvcard"><h2>Spreadsheets</h2><div class="actions" style="justify-content:flex-start">
       ${['vehicles', 'customers', 'deals'].map(k => `<button class="btn" data-csv="${k}">${k[0].toUpperCase() + k.slice(1)} (CSV)</button>`).join('')}</div></div>`;
   $('#ao').onchange = async e => {
     await F.updateDoc(dref(), { ['addons.' + e.target.name]: e.target.checked });
@@ -1743,6 +1749,10 @@ function downloadCsv(name) {
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
   a.download = `${slugify(S.dealer.name)}-${name}-${L.today()}.csv`; a.click();
 }
+
+PHONE?.ready({ S, VIEWS, L, byId, head, esc, toast, leads: main => { main.innerHTML = head('Website leads') + webLeads(); bindLeads(main); },
+  deleted: main => { main.innerHTML = head('Recently deleted') + DC.deletedCard(care()); DC.bindCards(care(), main); },
+  check: d => printDialog(d, 'check'), car: carForms, creditApp, money: d => TX.moneyDialog(taxCtx(), d) });
 
 // redraw after a modal closes if live data changed meanwhile
 new MutationObserver(() => { if (renderQueued && !S.formDirty && !document.querySelector('.modal-back')) { renderQueued = false; render(true); } })

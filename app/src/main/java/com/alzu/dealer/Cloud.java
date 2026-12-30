@@ -201,6 +201,21 @@ class Cloud {
         }
     }
 
+    /** Records of one collection, by one field and in one order. field and order may be empty. */
+    List<Doc> find(String path, String field, String value, String order, boolean desc, int limit) throws Err {
+        int cut = path.lastIndexOf('/');
+        try {
+            JSONObject q = new JSONObject().put("from", new JSONArray().put(new JSONObject().put("collectionId", path.substring(cut + 1))));
+            if (!Fmt.empty(field)) q.put("where", new JSONObject().put("fieldFilter", new JSONObject().put("field", new JSONObject().put("fieldPath", field))
+                    .put("op", "EQUAL").put("value", new JSONObject().put("stringValue", value))));
+            if (!Fmt.empty(order)) q.put("orderBy", new JSONArray().put(new JSONObject().put("field", new JSONObject().put("fieldPath", order)).put("direction", desc ? "DESCENDING" : "ASCENDING")));
+            q.put("limit", limit > 0 ? limit : 500);
+            return query(cut < 0 ? "" : path.substring(0, cut), q, null);
+        } catch (JSONException e) {
+            throw new Err(Err.BAD, String.valueOf(e.getMessage()));
+        }
+    }
+
     private List<Doc> query(String parent, JSONObject q, String[] readTime) throws Err, JSONException {
         String r = call("POST", docs() + (parent.isEmpty() ? "" : "/" + parent) + ":runQuery", new JSONObject().put("structuredQuery", q).toString());
         List<Doc> out = new ArrayList<>();
@@ -238,6 +253,16 @@ class Cloud {
             w.merge = true;
             w.mustBeAt = at;
             w.stamp = stamp;
+            return w;
+        }
+
+        /** mode: set (all of it), merge (only these fields) or update (only these fields, and only if it's there). */
+        static Write put(String path, JSONObject set, String mode) {
+            Write w = new Write();
+            w.path = path;
+            w.set = set;
+            w.merge = !"set".equals(mode);
+            if ("update".equals(mode)) w.mustExist = true;
             return w;
         }
 

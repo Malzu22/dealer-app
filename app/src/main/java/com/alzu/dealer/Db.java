@@ -39,7 +39,7 @@ final class Db extends SQLiteOpenHelper {
 
     /** Tests open a second phone's database under another name. */
     Db(Context c, String file) {
-        super(c, file, null, 4);
+        super(c, file, null, 5);
     }
 
     // ---------- Records ----------
@@ -159,7 +159,18 @@ final class Db extends SQLiteOpenHelper {
     // ---------- Schema ----------
 
     private static final String SYNC_COLS = ", more TEXT, cloud_id TEXT, base TEXT, cloud_time TEXT, dirty INTEGER DEFAULT 0, deleted INTEGER DEFAULT 0, problem TEXT";
-    static final String[] TABLES = {"customers", "vehicles", "deals", "notes"};
+    /** In the order they are sent: a record after the ones it points at. */
+    static final String[] TABLES = {"customers", "vehicles", "deals", "notes", "payments", "expenses", "taxperiods"};
+    private static final String[] FIRST = {"customers", "vehicles", "deals", "notes"}, MONEY = {"payments", "expenses", "taxperiods"};
+
+    static boolean money(String table) {
+        return java.util.Arrays.asList(MONEY).contains(table);
+    }
+
+    /** Wages, rent and closed tax periods: owners and managers only, here and on the website. */
+    static boolean managersOnly(String table) {
+        return "expenses".equals(table) || "taxperiods".equals(table);
+    }
 
     @Override
     public void onCreate(SQLiteDatabase db) {
@@ -171,10 +182,20 @@ final class Db extends SQLiteOpenHelper {
         db.execSQL("CREATE INDEX deals_vehicle ON deals(vehicle_id)");
         db.execSQL("CREATE INDEX notes_customer ON notes(customer_id)");
         syncTables(db);
+        moneyTables(db);
+    }
+
+    /** Money received, expenses and closed tax periods. A period's name (vit-2026-11) is also its id on the website. */
+    private static void moneyTables(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE payments (id INTEGER PRIMARY KEY AUTOINCREMENT, deal_id INTEGER, customer_id INTEGER, date TEXT, kind TEXT, method TEXT, note TEXT, amount REAL, updated INTEGER" + SYNC_COLS + ")");
+        db.execSQL("CREATE TABLE expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT, category TEXT, vendor TEXT, method TEXT, note TEXT, amount REAL, updated INTEGER" + SYNC_COLS + ")");
+        db.execSQL("CREATE TABLE taxperiods (id INTEGER PRIMARY KEY AUTOINCREMENT, period TEXT, updated INTEGER" + SYNC_COLS + ")");
+        db.execSQL("CREATE INDEX payments_deal ON payments(deal_id)");
+        for (String t : MONEY) db.execSQL("CREATE UNIQUE INDEX " + t + "_cloud ON " + t + "(cloud_id)");
     }
 
     private static void syncTables(SQLiteDatabase db) {
-        for (String t : TABLES) db.execSQL("CREATE UNIQUE INDEX " + t + "_cloud ON " + t + "(cloud_id)");
+        for (String t : FIRST) db.execSQL("CREATE UNIQUE INDEX " + t + "_cloud ON " + t + "(cloud_id)");
         // Which photo file is which photo on the website. entry is the website's own line for it (id and small picture).
         db.execSQL("CREATE TABLE photo_map (name TEXT PRIMARY KEY, cloud_id TEXT, entry TEXT, sent INTEGER DEFAULT 0)");
         // Plain-words log: what was combined, what couldn't be sent.
@@ -197,9 +218,10 @@ final class Db extends SQLiteOpenHelper {
         if (oldV < 4) {
             db.execSQL("ALTER TABLE deals ADD COLUMN cobuyer_id INTEGER DEFAULT 0");
             db.execSQL("ALTER TABLE notes ADD COLUMN updated INTEGER");
-            for (String t : TABLES) for (String col : SYNC_COLS.substring(2).split(", ")) db.execSQL("ALTER TABLE " + t + " ADD COLUMN " + col);
+            for (String t : FIRST) for (String col : SYNC_COLS.substring(2).split(", ")) db.execSQL("ALTER TABLE " + t + " ADD COLUMN " + col);
             syncTables(db);
         }
+        if (oldV < 5) moneyTables(db);
     }
 
     /** Never throw away data if someone installs an older app over a newer one. */
@@ -317,19 +339,15 @@ final class Db extends SQLiteOpenHelper {
         }
     }
 
-    /** Deletes a record. One the website knows is only hidden here until the website has the delete too. */
+    /** Deletes a record. It is only marked, so Recently deleted can bring it back, here and on the website. */
     private void remove(String table, long id) {
         SQLiteDatabase db = getWritableDatabase();
         String[] a = {String.valueOf(id)};
         db.beginTransaction();
         try {
-            if (Fmt.empty(text(db, "SELECT cloud_id FROM " + table + " WHERE id=?", a))) {
-                db.delete(table, "id=?", a);
-            } else {
-                long now = System.currentTimeMillis();
-                db.execSQL("UPDATE " + table + " SET deleted=?, updated=?, problem=NULL WHERE id=?", new Object[]{now, now, id});
-                SyncStore.mark(db, table, id);
-            }
+            long now = System.currentTimeMillis();
+            db.execSQL("UPDATE " + table + " SET deleted=?, updated=?, problem=NULL WHERE id=?", new Object[]{now, now, id});
+            SyncStore.mark(db, table, id);
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
@@ -525,10 +543,7 @@ final class Db extends SQLiteOpenHelper {
     }
 
     void deleteCustomer(long id) {
-        boolean shared = !Fmt.empty(text(getReadableDatabase(), "SELECT cloud_id FROM customers WHERE id=?", String.valueOf(id)));
-        // On the website a deleted customer can be brought back, so the contact log stays with it.
-        if (!shared) getWritableDatabase().delete("notes", "customer_id=?", new String[]{String.valueOf(id)});
-        remove("customers", id);
+        remove("customers", id); // can be brought back, so the contact log stays with it
     }
 
     // ---------- Notes (contact log) ----------
@@ -839,10 +854,7 @@ final class Db extends SQLiteOpenHelper {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
-            db.delete("deals", null, null);
-            db.delete("notes", null, null);
-            db.delete("customers", null, null);
-            db.delete("vehicles", null, null);
+            for (String t : TABLES) db.delete(t, null, null);
             db.delete("photo_map", null, null);
             db.delete("sync_log", null, null);
             db.delete("sqlite_sequence", null, null);
@@ -850,6 +862,52 @@ final class Db extends SQLiteOpenHelper {
         } finally {
             db.endTransaction();
         }
+    }
+
+    /** A table's columns without the website's copy, which can be large. */
+    String[] plainCols(String table) {
+        return cols(table);
+    }
+
+    /** What was received on a deal, in the website's terms, oldest first. Voided ones are in it, marked void. */
+    List<JSONObject> payments(long dealId) {
+        List<JSONObject> out = new ArrayList<>();
+        SQLiteDatabase db = getReadableDatabase();
+        Cursor c = db.rawQuery("SELECT id FROM payments WHERE deal_id=? AND " + LIVE + " ORDER BY date, id", new String[]{String.valueOf(dealId)});
+        try {
+            while (dealId > 0 && c.moveToNext()) out.add(SyncStore.row(db, "payments", "id=?", c.getString(0)).now);
+        } finally {
+            c.close();
+        }
+        return out;
+    }
+
+    /** Has this dealership sold a car on its own contract? */
+    boolean hasAccounts() {
+        return count("SELECT COUNT(*) FROM deals WHERE " + LIVE + " AND type='bhph' AND stage IN ('sold','in_transit')", null) > 0;
+    }
+
+    /** Every live row of a money table, for the backup: its columns, with "more" and without the sharing details. */
+    List<ContentValues> moneyRows(String table) {
+        List<ContentValues> out = new ArrayList<>();
+        java.util.Set<String> numbers = new java.util.HashSet<>(java.util.Arrays.asList("id", "deal_id", "customer_id", "updated"));
+        Cursor c = getReadableDatabase().query(table, cols(table), LIVE, null, null, null, "id");
+        try {
+            while (c.moveToNext()) {
+                ContentValues v = new ContentValues();
+                for (int i = 0; i < c.getColumnCount(); i++) {
+                    String k = c.getColumnName(i);
+                    if (syncCol(k) && !"more".equals(k)) continue;
+                    if (numbers.contains(k)) v.put(k, c.getLong(i));
+                    else if ("amount".equals(k)) v.put(k, c.getDouble(i));
+                    else v.put(k, c.isNull(i) ? "" : c.getString(i));
+                }
+                out.add(v);
+            }
+        } finally {
+            c.close();
+        }
+        return out;
     }
 
     /** Insert with a fixed id (used by restore). */

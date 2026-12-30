@@ -276,6 +276,12 @@ public class DealActivity extends Activity {
             }
         }));
         docs.addView(two);
+        docs.addView(Ui.button(this, "Paperwork check", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openPage("check");
+            }
+        }));
         docs.addView(Ui.divider(this));
         LinearLayout one = More.part(this, docs, "Print a single form", "Any form this deal can use", false);
         docsList = new LinearLayout(this);
@@ -295,6 +301,12 @@ public class DealActivity extends Activity {
         end.addView(Ui.divider(this));
 
         titleWork = new More(d);
+        end.addView(Ui.button(this, "Money received", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openPage("money");
+            }
+        }));
         LinearLayout tw = More.part(this, end, "After the sale: title", "Where the title is and when it's due", !Fmt.empty(d.get("title_work")));
         titleWork.choice(tw, "title_work", "Title status", Ui.TITLE_WORK, Ui.TITLE_WORK_L);
         LinearLayout t1 = Ui.row(this);
@@ -817,6 +829,16 @@ public class DealActivity extends Activity {
         }).setNegativeButton("Cancel", null).show();
     }
 
+    /** Saves the deal, then opens one of the website's pages about it. */
+    private void openPage(final String page) {
+        checked(new Runnable() {
+            @Override
+            public void run() {
+                if (persist()) WebActivity.open(DealActivity.this, page, "deals", d.id);
+            }
+        });
+    }
+
     /** Saves the deal, then makes the PDF from the saved records and opens it. */
     private void openDoc(final String key) {
         checked(new Runnable() {
@@ -845,6 +867,7 @@ public class DealActivity extends Activity {
         try {
             Docs.Data x = new Docs.Data(d, v, c, prefs);
             x.co = d.cobuyerId > 0 ? db.customer(d.cobuyerId) : null;
+            x.pays = db.payments(d.id);
             Toast.makeText(this, Jacket.add(db, d, prefs, pack.name(), Docs.packItems(pack.items(), pack.mine(), x)), Toast.LENGTH_LONG).show();
         } catch (Exception e) {
             Toast.makeText(this, "Not saved in the deal jacket: " + e.getMessage(), Toast.LENGTH_LONG).show();

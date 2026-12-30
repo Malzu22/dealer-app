@@ -401,6 +401,9 @@ public class AccountActivity extends Activity implements Sync.Listener {
         if ("deals".equals(t)) return "Deal #" + Db.text(d, "SELECT deal_no FROM deals WHERE id=?", a);
         if ("vehicles".equals(t)) return "Car " + Db.text(d, "SELECT TRIM(IFNULL(year,'')||' '||IFNULL(make,'')||' '||IFNULL(model,'')||' #'||IFNULL(stock,'')) FROM vehicles WHERE id=?", a);
         if ("customers".equals(t)) return "Customer " + Db.text(d, "SELECT TRIM(IFNULL(first,'')||' '||IFNULL(last,'')) FROM customers WHERE id=?", a);
+        if ("payments".equals(t)) return "A payment of " + Fmt.money(Fmt.parse(Db.text(d, "SELECT amount FROM payments WHERE id=?", a)));
+        if ("expenses".equals(t)) return "An expense of " + Fmt.money(Fmt.parse(Db.text(d, "SELECT amount FROM expenses WHERE id=?", a)));
+        if ("taxperiods".equals(t)) return "Tax period " + Db.text(d, "SELECT period FROM taxperiods WHERE id=?", a);
         return "A contact log entry";
     }
 

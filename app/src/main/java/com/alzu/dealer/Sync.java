@@ -106,7 +106,7 @@ final class Sync {
             engine = new SyncEngine(db(), cloud, acc, new Photos.Files(app), new SyncEngine.SettingsSaver() {
                 @Override
                 public void save(JSONObject dealer) {
-                    new Prefs(app).fromDealer(dealer);
+                    new Prefs(app).saveDealerDoc(dealer);
                 }
             });
         }
@@ -140,6 +140,19 @@ final class Sync {
             }
         }, 1500, TimeUnit.MILLISECONDS);
         tell(false);
+    }
+
+    /** A money page opened: bring in what others recorded. */
+    static synchronized void money() {
+        if (worker == null || !linked()) return;
+        worker.execute(new Runnable() {
+            @Override
+            public void run() {
+                if (!linked()) return;
+                engine().money = true;
+                go(false, false);
+            }
+        });
     }
 
     /** Reads the whole dealership again and retries what was refused. */
@@ -205,6 +218,32 @@ final class Sync {
             now = Packs.json(Packs.with(Packs.all(prefs), p, gone));
         }
         prefs.savePacks(now, Packs.V);
+    }
+
+    /**
+     * Changes settings at the website, starting from what is there now, so nobody else's change is lost. A name with a
+     * dot changes one part of a group. Run it off the screen's thread.
+     */
+    static void saveDealer(Context c, JSONObject changes) throws Exception {
+        for (int tries = 0; ; tries++) {
+            Cloud.Doc d = cloud.get("dealers/" + acc.dealer());
+            if (d == null) throw new Cloud.Err(Cloud.Err.DENIED, "The dealership wasn't found.");
+            JSONObject set = new JSONObject();
+            for (String k : SyncStore.keys(changes)) {
+                String top = k.split("\\.")[0];
+                Site.put(d.data, k, changes.get(k));
+                set.put(top, d.data.get(top));
+            }
+            try {
+                cloud.commit(Cloud.Write.change("dealers/" + acc.dealer(), set, d.updateTime, false));
+            } catch (Cloud.Err e) {
+                if (e.kind == Cloud.Err.CHANGED && tries < 4) continue;
+                throw e;
+            }
+            acc.dealerDoc(d.data);
+            new Prefs(c).saveDealerDoc(d.data);
+            return;
+        }
     }
 
     interface Done {

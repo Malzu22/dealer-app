@@ -31,7 +31,7 @@ final class SyncStore {
     private static final String[] CUSTOMER = {"first", "middle", "last", "phone", "email", "street", "city", "state", "zip", "dob", "dl_number",
             "dl_state", "dl_expiry", "source", "status", "follow_up", "follow_up_note", "notes"};
     private static final String[] DEAL = {"deal_no", "type", "stage", "date", "lender", "trade_desc", "frequency", "first_due", "notes"};
-    private static final String[] NOTE = {"date", "text"};
+    private static final String[] NOTE = {"date", "text"}, PAYMENT = {"date", "kind", "method", "note"}, EXPENSE = {"date", "category", "vendor", "method", "note"}, AMOUNT = {"amount"};
     private static final String[] VEHICLE_WHOLE = {"year", "miles"}, VEHICLE_MONEY = {"cost", "recon", "price"};
     private static final String[] DEAL_WHOLE = {"term"};
     private static final String[] DEAL_MONEY = {"price", "doc_fee", "tax_rate", "title_fees", "service_contract", "gap", "other_fees", "trade_allowance",
@@ -39,7 +39,8 @@ final class SyncStore {
     private static final String[] NONE = {};
 
     static String[] texts(String t) {
-        return "vehicles".equals(t) ? VEHICLE : "customers".equals(t) ? CUSTOMER : "deals".equals(t) ? DEAL : NOTE;
+        return "vehicles".equals(t) ? VEHICLE : "customers".equals(t) ? CUSTOMER : "deals".equals(t) ? DEAL
+                : "payments".equals(t) ? PAYMENT : "expenses".equals(t) ? EXPENSE : "taxperiods".equals(t) ? NONE : NOTE;
     }
 
     static String[] wholes(String t) {
@@ -47,13 +48,14 @@ final class SyncStore {
     }
 
     static String[] monies(String t) {
-        return "vehicles".equals(t) ? VEHICLE_MONEY : "deals".equals(t) ? DEAL_MONEY : NONE;
+        return "vehicles".equals(t) ? VEHICLE_MONEY : "deals".equals(t) ? DEAL_MONEY : "payments".equals(t) || "expenses".equals(t) ? AMOUNT : NONE;
     }
 
     /** Fields that point at another record, with the table they point into. */
     static String[][] refs(String t) {
         if ("deals".equals(t)) return new String[][]{{"customer_id", "customers"}, {"vehicle_id", "vehicles"}, {"cobuyer_id", "customers"}};
         if ("notes".equals(t)) return new String[][]{{"customer_id", "customers"}};
+        if ("payments".equals(t)) return new String[][]{{"deal_id", "deals"}, {"customer_id", "customers"}};
         return new String[0][];
     }
 
@@ -143,7 +145,7 @@ final class SyncStore {
     /** How many records wait to be sent. */
     static int waiting(SQLiteDatabase db) {
         int n = 0;
-        for (String t : Db.TABLES) n += number(db, "SELECT COUNT(*) FROM " + t + " WHERE " + TO_SEND);
+        for (String t : Db.TABLES) if (Sync.manager() || !Db.managersOnly(t)) n += number(db, "SELECT COUNT(*) FROM " + t + " WHERE " + TO_SEND);
         return n;
     }
 
@@ -301,6 +303,7 @@ final class SyncStore {
             ContentValues c = columns(db, table, remote, remote.optJSONArray("photos") == null ? null : names(db, remote.optJSONArray("photos")));
             stamp(c, base, doc, remoteUpdated);
             c.put("cloud_id", doc.id);
+            if ("taxperiods".equals(table)) c.put("period", doc.id);
             c.put("dirty", 0);
             db.insertOrThrow(table, null, c);
             return null;
@@ -447,7 +450,7 @@ final class SyncStore {
 
     /** Deals and notes that came in before the customer or car they belong to. */
     static void joinUp(SQLiteDatabase db) {
-        for (String t : new String[]{"deals", "notes"}) {
+        for (String t : new String[]{"deals", "notes", "payments"}) {
             for (String[] ref : refs(t)) {
                 List<String[]> found = new ArrayList<>();
                 Cursor c = db.rawQuery("SELECT id, base FROM " + t + " WHERE IFNULL(" + ref[0] + ",0)=0 AND base IS NOT NULL", null);

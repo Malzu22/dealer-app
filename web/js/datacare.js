@@ -83,9 +83,16 @@ export async function runRestore(ctx, { zip, json }, plan, { settings = false, p
 }
 
 // ---------- Settings cards ----------
-export function cards(ctx) {
-  const { S } = ctx, own = S.role === 'owner', man = own || S.role === 'manager';
+export function deletedCard(ctx) {
+  if (!['owner', 'manager'].includes(ctx.S.role)) return '';
   const gone = deletedList(ctx);
+  return `<div class="card" id="deletedcard"><h2>Recently deleted</h2>
+      ${gone.length ? `<table><tbody>${gone.slice(0, 100).map(r => `<tr><td><b>${esc(r.name)}</b><div class="muted small">${esc(r.kind)}</div></td><td class="muted">Deleted ${esc(when(r.deleted))}${r.by ? ' by ' + esc(r.by) : ''}</td>
+        <td class="num"><button class="btn small" data-back="${esc(r.col)}/${esc(r.id)}">Bring back</button></td></tr>`).join('')}</tbody></table>${gone.length > 100 ? `<p class="muted">Showing the last 100 of ${gone.length}.</p>` : ''}`
+        : '<p class="muted">Nothing deleted. Cars, customers and deals you delete can be brought back from here.</p>'}</div>`;
+}
+export function cards(ctx) {
+  const { S } = ctx, own = S.role === 'owner';
   const hasPw = (auth.currentUser?.providerData || S.user.providerData || []).some(p => p.providerId === 'password');
   return `
     ${own ? `<div class="card" id="backupcard"><h2>Backup</h2>
@@ -94,10 +101,7 @@ export function cards(ctx) {
         <label class="check" style="border:0;padding:0;align-items:center"><input type="checkbox" id="bkph" checked><div><span>Include photos</span></div></label>
         <label class="btn">Restore from a backup<input type="file" id="rs" accept=".zip" hidden></label></div>
       <p class="muted" id="bkmsg" role="status"></p></div>` : ''}
-    ${man ? `<div class="card" id="deletedcard"><h2>Recently deleted</h2>
-      ${gone.length ? `<table><tbody>${gone.slice(0, 100).map(r => `<tr><td><b>${esc(r.name)}</b><div class="muted small">${esc(r.kind)}</div></td><td class="muted">Deleted ${esc(when(r.deleted))}${r.by ? ' by ' + esc(r.by) : ''}</td>
-        <td class="num"><button class="btn small" data-back="${esc(r.col)}/${esc(r.id)}">Bring back</button></td></tr>`).join('')}</tbody></table>${gone.length > 100 ? `<p class="muted">Showing the last 100 of ${gone.length}.</p>` : ''}`
-        : '<p class="muted">Nothing deleted. Cars, customers and deals you delete can be brought back from here.</p>'}</div>` : ''}
+    ${deletedCard(ctx)}
     <div class="card" id="phonepwcard"><h2>Phone app sign-in</h2>
       <p class="muted">${hasPw ? 'The phone app signs in with your email and your Dealer Desk password. You can change the password here.' : `You sign in here with Google. The phone app uses an email and password, so set a password for <b>${esc(S.user.email || '')}</b>. Google sign-in keeps working.`}</p>
       <form class="form" id="ppf" data-skipdirty><label class="f">${hasPw ? 'New password' : 'Password for the phone app'}<input name="pw" type="password" autocomplete="new-password" minlength="8"></label>

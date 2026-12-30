@@ -8,7 +8,17 @@ tasks.register("copyRobolectricAndroid", Copy) {
     into layout.buildDirectory.dir("robolectric")
 }
 
+// The website's own pages go inside the app, so both always work the same way. The parts that talk to Google's
+// database stay out: assets/phone/fb.js reads and saves the phone's records instead.
+def webPages = layout.buildDirectory.dir("webpages")
+tasks.register("copyWebPages", Sync) {
+    from(rootProject.file("web")) { exclude "vendor/firebase.js", "js/fb.js", "js/firebase-config.js", "site.html" }
+    into webPages.map { it.dir("web") }
+}
+tasks.named("preBuild") { dependsOn "copyWebPages" }
+
 android {
+    sourceSets { main { assets.srcDir webPages } }
     namespace "com.alzu.dealer"
     compileSdk 34
 
@@ -16,8 +26,8 @@ android {
         applicationId "com.alzu.dealer"
         minSdk 28 // Android 9 is the first that understands a changed signing key (tools/sign.sh)
         targetSdk 34
-        versionCode 10
-        versionName "4.0.1"
+        versionCode 11
+        versionName "4.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // Phones (arm) and the x86_64 test emulator. Keeps the scanner's on-phone models small.
         ndk { abiFilters "arm64-v8a", "armeabi-v7a", "x86_64" }

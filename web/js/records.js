@@ -121,8 +121,8 @@ const custKey = c => text(c.first, c.last, String(c.phone || '').replace(/\D/g, 
 export function planImport(json, current) {
   if (!json || json.app !== 'Dealer Desk' || !Array.isArray(json.vehicles)) throw new Error('This isn\'t a Dealer Desk phone backup.');
   const pre = 'phone-' + (json.device ? String(json.device).replace(/[^\w-]/g, '').slice(0, 24) + '-' : '');
-  const writes = [], skipped = { newer: 0, same: 0, deleted: 0 }, added = { vehicles: 0, customers: 0, deals: 0, notes: 0 };
-  const map = { v: {}, c: {} };
+  const writes = [], skipped = { newer: 0, same: 0, deleted: 0 }, added = { vehicles: 0, customers: 0, deals: 0, notes: 0, payments: 0, expenses: 0, taxperiods: 0 };
+  const map = { v: {}, c: {}, d: {} };
   const photos = [];
   const take = (col, letter, rows, fields, keyOf, matchLoose) => {
     const have = current[col] || [], byId = new Map(have.map(r => [r.id, r])), used = new Set();
@@ -140,6 +140,7 @@ export function planImport(json, current) {
       used.add(id);
       if (letter === 'v') map.v[row.id] = id;
       if (letter === 'c') map.c[row.id] = id;
+      if (letter === 'd') map.d[row.id] = id;
       const stamp = Number(row.updated) || 0;
       if (rec) {
         if (rec.deleted) { skipped.deleted++; continue; }
@@ -169,12 +170,40 @@ export function planImport(json, current) {
     haveNotes.add(key); added.notes++;
     writes.push(['notes', 'phone-n-' + hash(key) + '-' + hash(key + '#'), data]);
   }
+  // Money only ever adds: a payment or expense already here, voided ones too, is left as it is.
+  const money = (col, letter, keyOf, extra) => {
+    const left = new Map();
+    for (const r of current[col] || []) left.set(keyOf(r), (left.get(keyOf(r)) || 0) + 1);
+    const ids = new Set((current[col] || []).map(r => r.id)), count = {};
+    for (const row of json[col] || []) {
+      const more = extra(row);
+      if (!more) { skipped.same++; continue; }
+      const { id, updated, ...rest } = row, data = { ...rest, ...more, amount: Number(row.amount) || 0 };
+      const key = keyOf(data);
+      count[key] = (count[key] || 0) + 1;
+      const to = `${pre}${letter}-${row.id}-${hash(key)}`;
+      if (ids.has(to) || count[key] <= (left.get(key) || 0)) { skipped.same++; continue; }
+      added[col]++;
+      writes.push([col, to, data]);
+    }
+  };
+  const cents = r => Math.round((Number(r.amount) || 0) * 100);
+  money('payments', 'p', r => text(r.deal_id, r.date, cents(r), r.kind, r.method), row => map.d[row.deal_id] ? { deal_id: map.d[row.deal_id], customer_id: map.c[row.customer_id] || '' } : null);
+  money('expenses', 'e', r => text(r.date, cents(r), r.category, r.vendor), () => ({}));
+  // A period closed here stays as it was closed here.
+  const periods = new Set((current.taxperiods || []).map(p => p.id));
+  for (const { id, updated, period, ...p } of json.taxperiods || []) {
+    if (!/^[\w-]{3,40}$/.test(period || '') || periods.has(period)) { skipped.same++; continue; }
+    added.taxperiods++;
+    writes.push(['taxperiods', period, p]);
+  }
   return { writes, skipped, added, photos };
 }
 export function importSummary(p) {
   const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
   const changed = p.writes.length - Object.values(p.added).reduce((a, b) => a + b, 0);
   return `Added ${n(p.added.vehicles, 'car', 'cars')}, ${n(p.added.customers, 'customer', 'customers')}, ${n(p.added.deals, 'deal', 'deals')} and ${n(p.added.notes, 'note', 'notes')}`
+    + (p.added.payments || p.added.expenses ? `, with ${n(p.added.payments, 'payment', 'payments')} and ${n(p.added.expenses, 'expense', 'expenses')}` : '')
     + `${changed ? `; updated ${changed}` : ''}${p.skipped.newer ? `; kept ${p.skipped.newer} that ${p.skipped.newer === 1 ? 'is' : 'are'} newer here` : ''}${p.skipped.deleted ? `; left out ${p.skipped.deleted} you deleted here` : ''}.`;
 }
 

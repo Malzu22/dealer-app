@@ -64,6 +64,13 @@ public class SettingsActivity extends Activity implements Sync.Listener {
         }));
         page.addView(ac);
 
+        if (Sync.manager()) page.addView(Ui.button(this, "Fees, tax and add-on settings", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                WebActivity.open(SettingsActivity.this, "settings");
+            }
+        }));
+
         LinearLayout s = Ui.card(this);
         s.addView(Ui.cardHead(this, "Dealership", null, null));
         if (shared) s.addView(Ui.muted(this, "The dealership's details come from the website. A manager can change them there, under Settings."));

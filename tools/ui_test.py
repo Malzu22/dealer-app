@@ -965,6 +965,125 @@ def deal_details():
     back()
 
 
+def web_type(field_label, value, scrolls=6):
+    """Types into a field on one of the website's pages. Its label is the field's own name or the words just before it."""
+    for _ in range(scrolls + 1):
+        ns = nodes()
+        after = False
+        for n in ns:
+            names = [n.get("text") or "", n.get("content-desc") or "", n.get("hint") or ""]
+            edit = n.get("class") == "android.widget.EditText"
+            if edit and (after or any(x.startswith(field_label) for x in names)):
+                tap_node(n)
+                time.sleep(0.5)
+                adb("shell", "input", "text", value.replace(" ", "%s"))
+                time.sleep(0.6)
+                adb("shell", "input", "keyevent", "KEYCODE_BACK")
+                time.sleep(0.8)
+                return
+            if not edit and any(x.strip() == field_label for x in names):
+                after = True
+        scroll_down()
+    raise AssertionError("couldn't find the page field '%s'" % field_label)
+
+
+def page(link, words, name, scrolls=12):
+    """Opens one of the website's pages from the home screen and waits for it."""
+    home()
+    tap(link, exact=True, scrolls=scrolls)
+    ok = wait_for(words, 30)
+    time.sleep(1)
+    shot(name)
+    check(ok, "%s opens in the app" % link)
+    return ok
+
+
+def money_office():
+    """The website's money, paperwork and office pages, on the phone's own records and without the internet."""
+    adb("shell", "cmd", "connectivity", "airplane-mode", "enable", check=False)
+    home()
+    seek("Recently deleted", 10)
+    shot("home-money-office")
+    check(on("Taxes") or seek("Taxes", 10) is not None, "The home screen has Money and Office")
+    page("Taxes", "Coming up", "web-taxes")
+    tap("Year", exact=True)
+    time.sleep(2)
+    shot("web-taxes-year")
+    check(find("figures") is not None, "The year report opens")
+    page("Expenses", "Add expense", "web-expenses")
+    web_type("Amount", "1200")
+    web_type("Paid to", "Landlord")
+    shot("web-expense-typed")
+    tap("Add expense", exact=True)
+    check(wait_for("1 expense", 10), "An expense is saved")
+    seek("Landlord", 4)
+    shot("web-expense-saved")
+    home()
+    tap("Pending deals ")
+    tap("Dana Lopez")
+    time.sleep(1)
+    tap("Money received", exact=True, scrolls=14)
+    ok = wait_for("Money received \u00b7 Deal", 30)
+    time.sleep(1)
+    shot("web-money")
+    check(ok, "Money received opens from the deal")
+    web_type("Amount", "500")
+    shot("web-money-typed")
+    tap("Add", exact=True)
+    ok = wait_for("Receipt", 10)
+    scroll_top()
+    shot("web-money-saved")
+    check(ok, "A payment is saved on the deal")
+    tap("Receipt", exact=True)
+    time.sleep(1.5)
+    shot("web-receipt")
+    check(find("PAYMENT RECEIPT") is not None, "Its receipt opens")
+    tap("Print or save as PDF", exact=True)
+    ok = wait_for("Letter", 40) or wait_for("Paper size", 5)
+    time.sleep(6)
+    shot("web-print")
+    check(ok, "The receipt goes to Android's print screen")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(2)
+    for _ in range(3):
+        if find("Paperwork check", exact=True) is not None or find("Buyer and car") is not None:
+            break
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(1.5)
+    check(seek("Paperwork check", 8) is not None, "Back returns to the deal")
+    tap("Paperwork check", exact=True, scrolls=8)
+    ok = wait_for("usually needs", 30)
+    time.sleep(1)
+    shot("web-check")
+    check(ok, "The paperwork check opens from the deal")
+    home()
+    tap("Active cars ")
+    time.sleep(1)
+    tap("Tesla")
+    time.sleep(1)
+    tap("Window sticker and mirror tags", exact=True, scrolls=10)
+    ok = wait_for("Print for", 30)
+    time.sleep(1)
+    shot("web-car-forms")
+    check(ok, "Window sticker and mirror tags open from the car")
+    tap("Window sticker")
+    time.sleep(2)
+    shot("web-sticker")
+    check(find("Print or save as PDF") is not None, "The window sticker opens")
+    page("Lenders", "lender portals", "web-lenders")
+    page("In-house accounts", "Open accounts", "web-accounts")
+    page("Recently deleted", "Nothing deleted", "web-deleted") if find("Bring back") is None else None
+    home()
+    tap("Settings", exact=False)
+    time.sleep(1)
+    tap("Fees, tax and add-on settings", exact=True, scrolls=6)
+    ok = wait_for("Add-ons", 30)
+    time.sleep(1)
+    shot("web-settings")
+    check(ok, "Fees, tax and add-on settings open")
+    adb("shell", "cmd", "connectivity", "airplane-mode", "disable", check=False)
+
+
 def words_on_paper():
     """The words of the PDF the app just made. The test phone lets us copy the file off it; pdftotext reads it."""
     adb("root", check=False)
@@ -1074,7 +1193,7 @@ def dark_mode():
 
 for name, fn in [("Empty dashboard", empty_dashboard), ("Add a car by VIN", add_car), ("Add a customer", add_customer),
                  ("Desk and save a deal", add_deal), ("Update the app", update_app), ("Move deal to in transit", move_to_transit), ("Typed deal prints", typed_deal_prints), ("Lists", lists),
-                 ("Scanners", scanner_opens), ("Scanner reading", scanner_reading), ("Settings", settings), ("Sample lot", sample_lot), ("Documents", documents), ("Inventory sort and layouts", inventory_views), ("New buyer on a deal", deal_new_buyer), ("Deal packs and Documents", packs), ("New forms", new_forms), ("Website account", account), ("Deal details", deal_details), ("Credit application", credit_application), ("Leaving a form", leave_form), ("Dark mode", dark_mode)]:
+                 ("Scanners", scanner_opens), ("Scanner reading", scanner_reading), ("Settings", settings), ("Sample lot", sample_lot), ("Documents", documents), ("Inventory sort and layouts", inventory_views), ("New buyer on a deal", deal_new_buyer), ("Deal packs and Documents", packs), ("New forms", new_forms), ("Website account", account), ("Deal details", deal_details), ("Money and office", money_office), ("Credit application", credit_application), ("Leaving a form", leave_form), ("Dark mode", dark_mode)]:
     if ONLY and name not in ONLY:
         continue
     log("== " + name)

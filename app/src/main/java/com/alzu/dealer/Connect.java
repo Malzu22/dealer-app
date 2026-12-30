@@ -40,7 +40,9 @@ final class Connect {
         }
 
         boolean phoneEmpty() {
-            return phone("vehicles") + phone("customers") + phone("deals") + phone("notes") == 0;
+            int n = 0;
+            for (String t : Db.TABLES) n += phone(t);
+            return n == 0;
         }
 
         /** What will happen, in plain words. */
@@ -61,7 +63,7 @@ final class Connect {
                 b.append("\nCombined:\n");
                 int shown = 0;
                 for (String[] s : same) {
-                    if ("notes".equals(s[0])) continue;
+                    if (s[3].isEmpty()) continue;
                     if (shown++ == 12) {
                         b.append("and ").append(same("vehicles") + same("customers") + same("deals") - 12).append(" more\n");
                         break;
@@ -91,19 +93,24 @@ final class Connect {
             // Nothing on the phone: only the counts matter, and those come with the first full read anyway.
             if (!p.phoneEmpty()) {
                 String[] next = {""};
-                do {
-                    for (Cloud.Doc d : cloud.page("dealers/" + dealer + "/" + t, "vehicles".equals(t) ? 20 : 300, next)) {
-                        d.data.remove("photos"); // small pictures add up
-                        if (d.data.optLong("deleted") == 0) live.add(d);
-                    }
-                } while (!next[0].isEmpty());
+                try {
+                    do {
+                        for (Cloud.Doc d : cloud.page("dealers/" + dealer + "/" + t, "vehicles".equals(t) ? 20 : 300, next)) {
+                            d.data.remove("photos"); // small pictures add up
+                            if (d.data.optLong("deleted") == 0) live.add(d);
+                        }
+                    } while (!next[0].isEmpty());
+                } catch (Cloud.Err e) {
+                    // Sales staff can't read expenses and tax periods, so theirs stay on the phone.
+                    if (e.kind != Cloud.Err.DENIED || !Db.managersOnly(t)) throw e;
+                }
             }
             p.website.put(t, live.size());
             there.put(t, live);
         }
         if (p.phoneEmpty()) return p;
 
-        Map<Long, String> cars = new HashMap<>(), people = new HashMap<>();
+        Map<Long, String> cars = new HashMap<>(), people = new HashMap<>(), sales = new HashMap<>();
         Set<String> used = new HashSet<>();
         for (SyncStore.Row r : rows(db, "vehicles")) {
             Cloud.Doc best = null;
@@ -144,6 +151,7 @@ final class Connect {
             }
             if (hit != null) {
                 used.add(hit.id);
+                sales.put(r.id, hit.id);
                 p.same.add(new String[]{"deals", String.valueOf(r.id), hit.id, "Deal #" + r.now.optString("deal_no")});
             } else if (clash) {
                 p.numbers.add("#" + r.now.optString("deal_no"));
@@ -159,7 +167,29 @@ final class Connect {
                 break;
             }
         }
+        // Money already on both sides (an imported backup, say) is not counted twice.
+        for (SyncStore.Row r : rows(db, "payments")) {
+            String deal = value(sales, local(db, "payments", r.id, "deal_id"));
+            if (!deal.isEmpty()) match(p, used, there, r, deal, "date", "amount", "kind");
+        }
+        for (SyncStore.Row r : rows(db, "expenses")) match(p, used, there, r, null, "date", "amount", "category");
+        for (SyncStore.Row r : rows(db, "taxperiods")) {
+            String id = Db.text(db, "SELECT period FROM taxperiods WHERE id=?", String.valueOf(r.id));
+            for (Cloud.Doc d : there.get("taxperiods")) if (d.id.equals(id)) p.same.add(new String[]{"taxperiods", String.valueOf(r.id), id, ""});
+        }
         return p;
+    }
+
+    private static void match(Plan p, Set<String> used, Map<String, List<Cloud.Doc>> there, SyncStore.Row r, String deal, String... keys) {
+        for (Cloud.Doc d : there.get(r.table)) {
+            boolean same = !used.contains(d.id) && (deal == null || deal.equals(d.data.optString("deal_id")))
+                    && SyncStore.same(d.data.opt("vendor"), r.now.opt("vendor")) && SyncStore.same(d.data.opt("void"), r.now.opt("void"));
+            for (String k : keys) same = same && same(d, r, k);
+            if (!same) continue;
+            used.add(d.id);
+            p.same.add(new String[]{r.table, String.valueOf(r.id), d.id, ""});
+            return;
+        }
     }
 
     /** Same VIN, unless one side sold it before the other bought it (a car that came back). */
@@ -194,6 +224,7 @@ final class Connect {
         try {
             for (String t : Db.TABLES) db.execSQL("UPDATE " + t + " SET cloud_id=NULL, base=NULL, cloud_time=NULL, problem=NULL, dirty=1");
             for (String t : Db.TABLES) db.execSQL("DELETE FROM " + t + " WHERE IFNULL(deleted,0)>0");
+            db.execSQL("UPDATE taxperiods SET cloud_id=period"); // a period keeps its name everywhere
             db.delete("photo_map", null, null);
             for (String[] s : p.same) db.execSQL("UPDATE " + s[0] + " SET cloud_id=? WHERE id=?", new Object[]{s[2], s[1]});
             db.setTransactionSuccessful();

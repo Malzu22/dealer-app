@@ -1,0 +1,17 @@
+/* The website's pages inside the phone app: the app has its own bar and menus, so the website's are left out. */
+.in-app .side, .in-app .menu-btn, .in-app .head h1 { display: none !important; }
+.in-app .shell { display: block; }
+.in-app body, .in-app .shell { background: #EEF1F8; }
+.in-app .main { padding: 12px 12px 48px; max-width: none; }
+.in-app .head { margin: 0 0 10px; min-height: 0; }
+.in-app .btn { min-height: 44px; }
+.in-app .btn.small { min-height: 38px; }
+.in-app .filters .seg { overflow-x: auto; max-width: 100%; }
+.in-app .filters .seg button { white-space: nowrap; min-height: 40px; }
+.in-app .modal-back { padding: 0; align-items: stretch; background: #EEF1F8; }
+.in-app .modal { max-width: none; width: 100%; min-height: 100vh; border-radius: 0; box-shadow: none; padding: 16px 14px 32px; }
+.in-app .tw, .in-app .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.in-app #ptabs { display: none; } /* the deal screen already has packs, single forms and the jacket */
+/* Already in the app's own Settings, or only for a computer. AI assistants need the online connector. */
+.in-app #impcard, .in-app #csvcard, .in-app #backupcard, .in-app #phonepwcard { display: none; }
+.in-app label:has(> [name="assistants"]), .in-app label:has(> [name="idleMinutes"]), .in-app .f:has([name="idleMinutes"]) { display: none; }

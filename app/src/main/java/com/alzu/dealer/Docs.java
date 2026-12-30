@@ -261,6 +261,7 @@ final class Docs {
         Data x = new Data(d, v, cu, prefs);
         x.blank = blank;
         if (!blank && d != null && d.cobuyerId > 0) x.co = Db.get(c).customer(d.cobuyerId);
+        if (!blank && d != null) x.pays = Db.get(c).payments(d.id);
         List<String> items = new ArrayList<>();
         String pack = null;
         if (isPack(key)) {
@@ -491,6 +492,8 @@ final class Docs {
                 int at = l.indexOf(CONTRACT);
                 l.add(at < 0 ? l.size() : at, TRADE_EQUITY);
             }
+            // Money was recorded at the sale, so the buyer gets a receipt for it.
+            if (!l.contains(RECEIPT) && !l.contains(CASH_BOS) && receivedAtSale(x) > 0) l.add(RECEIPT);
             // A deal with nothing paid at signing needs no receipt.
             if (receiptAmount(x) <= 0) l.remove(RECEIPT);
         }
@@ -562,6 +565,8 @@ final class Docs {
         Db.Customer co;
         /** Printed with nothing filled in, to complete by hand. */
         boolean blank;
+        /** Money recorded on the deal, in the website's terms. */
+        List<org.json.JSONObject> pays = new ArrayList<>();
 
         Data(Db.Deal d, Db.Vehicle v, Db.Customer c, Prefs p) {
             this.d = d;
@@ -1411,24 +1416,38 @@ final class Docs {
         return x.d.cashDown + Math.max(0, x.r.amountFinanced);
     }
 
+    private static boolean counts(Data x, org.json.JSONObject y) {
+        return !y.optBoolean("void") && (!x.d.financed() || "down".equals(y.optString("kind")) || "refund".equals(y.optString("kind")));
+    }
+
+    /** Money recorded on the deal that was paid at the sale, not later contract payments. */
+    static double receivedAtSale(Data x) {
+        double sum = 0;
+        if (x.d != null) for (org.json.JSONObject y : x.pays) if (counts(x, y)) sum += ("refund".equals(y.optString("kind")) ? -1 : 1) * y.optDouble("amount", 0);
+        return Finance.r2(sum);
+    }
+
     static void receipt(P p, Data x) {
         p.footer = x.footer("Payment receipt");
         p.newPage();
         dealerHeader(p, x, "PAYMENT RECEIPT");
-        // The phone doesn't keep payments, so what was received is written in by hand next to what the deal asks for.
-        double due = p.blank ? 0 : receiptAmount(x);
+        // Same as the website: what was recorded at the sale, or a line to write it on.
+        double due = p.blank ? 0 : receiptAmount(x), got = p.blank ? 0 : receivedAtSale(x);
+        java.util.Set<String> ways = new java.util.HashSet<>();
+        for (org.json.JSONObject y : x.pays) if (counts(x, y) && !"refund".equals(y.optString("kind"))) ways.add(y.optString("method"));
+        String how = got > 0 && ways.size() == 1 ? ways.iterator().next() : "";
         boolean financed = x.d != null && x.d.financed();
         p.boxes(new String[]{"RECEIVED FROM", "PHONE"}, new String[]{x.buyerName(), x.c.phone}, new float[]{0.65f, 0.35f});
         vehicleBoxes(p, x);
         p.gap(6);
         if (p.blank) p.boxes(new String[]{"AMOUNT RECEIVED", "FOR"}, new String[]{"", ""}, new float[]{0.35f, 0.65f});
-        else p.boxes(new String[]{"DUE AT THE SALE", "AMOUNT RECEIVED", "FOR"}, new String[]{Fmt.money(due), "", financed ? "Down payment" : ""}, new float[]{0.25f, 0.3f, 0.45f});
+        else p.boxes(new String[]{"DUE AT THE SALE", "AMOUNT RECEIVED", "FOR"}, new String[]{Fmt.money(due), got > 0 ? Fmt.money(got) : "", financed ? "Down payment" : got <= 0 ? "" : got >= due - 0.005 ? "Payment in full" : "Part payment. " + Fmt.money(due - got) + " still due"}, new float[]{0.25f, 0.3f, 0.45f});
         p.gap(4);
-        p.check(false, 10, "Cash");
-        p.check(false, 10, "Cashier's check or money order #______________");
-        p.check(false, 10, "Personal check #______________");
-        p.check(false, 10, "Card (last 4 digits only) ________");
-        p.check(false, 10, "Other: ______________________________");
+        p.check("cash".equals(how), 10, "Cash");
+        p.check("cashiers".equals(how) || "money_order".equals(how), 10, "Cashier's check or money order #______________");
+        p.check("check".equals(how), 10, "Personal check #______________");
+        p.check("card".equals(how), 10, "Card (last 4 digits only) ________");
+        p.check("ach".equals(how) || "other".equals(how), 10, "Other: ______________________________");
         p.gap(8);
         p.flow(P.L, P.CW, 9, "**Cash over $10,000.** If the dealer receives more than $10,000 in cash for one sale (or related payments), the dealer must file IRS Form 8300 within 15 days. For a car sale, cash includes currency and cashier's checks, bank drafts and money orders of $10,000 or less.");
         p.gap(8);

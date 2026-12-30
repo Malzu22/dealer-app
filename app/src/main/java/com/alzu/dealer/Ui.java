@@ -480,6 +480,28 @@ final class Ui {
         return r;
     }
 
+    /** A list row that opens a page: icon, label, a short note, chevron. */
+    static View linkRow(Context c, String label, String note, int color, int iconRes, View.OnClickListener click) {
+        LinearLayout r = new LinearLayout(c);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        int ph = dp(c, 4);
+        r.setPadding(ph, dp(c, 10), ph, dp(c, 10));
+        r.setBackground(pressable(c, new ColorDrawable(0x00000000), 12));
+        r.addView(iconCircle(c, iconRes, dark(c) ? lighten(color) : color, 34));
+        LinearLayout tx = new LinearLayout(c);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.setPadding(dp(c, 14), 0, dp(c, 8), 0);
+        tx.addView(text(c, label, 16, false));
+        if (!Fmt.empty(note)) tx.addView(muted(c, note));
+        r.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        r.addView(chevron(c));
+        r.setContentDescription(label);
+        r.setOnClickListener(click);
+        r.setLayoutParams(wide());
+        return r;
+    }
+
     static ImageView chevron(Context c) {
         ImageView i = icon(c, R.drawable.ic_chevron, tint(sub(c), 0x99), 18);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(c, 18), dp(c, 18));

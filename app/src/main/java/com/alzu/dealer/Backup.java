@@ -58,6 +58,15 @@ final class Backup {
             notes.put(obj(n, cv));
         }
         root.put("notes", notes);
+        for (String t : new String[]{"payments", "expenses", "taxperiods"}) {
+            JSONArray a = new JSONArray();
+            for (ContentValues v : db.moneyRows(t)) {
+                JSONObject o = Db.json(v.getAsString("more"));
+                for (String k : v.keySet()) if (!"more".equals(k)) o.put(k, v.get(k));
+                a.put(o);
+            }
+            root.put(t, a);
+        }
         return root.toString(1);
     }
 
@@ -209,7 +218,8 @@ final class Backup {
             int v = load(db, "vehicles", root.getJSONArray("vehicles"));
             int c = load(db, "customers", root.getJSONArray("customers"));
             int d = load(db, "deals", root.getJSONArray("deals"));
-            if (root.has("notes")) load(db, "notes", root.getJSONArray("notes"));
+            for (String t : new String[]{"notes", "payments", "expenses", "taxperiods"}) if (root.has(t)) load(db, t, root.getJSONArray(t));
+            w.execSQL("UPDATE taxperiods SET cloud_id=period");
             w.setTransactionSuccessful();
             return v + " cars, " + c + " customers and " + d + " deals restored";
         } finally {

@@ -51,6 +51,10 @@
         <activity android:name=".PackActivity" android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard"
             android:windowSoftInputMode="adjustResize" />
+        <!-- The website's pages that run inside the app. They can't open anything from the internet. -->
+        <activity android:name=".WebActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|uiMode"
+            android:windowSoftInputMode="adjustResize" />
         <!-- Shares the app's own PDFs and takes camera photos. Only the docs and camera cache folders. -->
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -209,6 +209,7 @@ public class MainActivity extends Activity implements Sync.Listener {
             list.addView(Ui.statRow(this, "Open leads", k.leads, Ui.GREEN, R.drawable.ic_person, open("customers", "leads")));
         }
         page.addView(list);
+        business();
 
         // Newest cars, as photo cards
         List<Db.Vehicle> newest = db.vehicles("status<>'sold'", null, "id DESC");
@@ -250,6 +251,52 @@ public class MainActivity extends Activity implements Sync.Listener {
         lb.setGravity(Gravity.CENTER);
         lb.setPadding(0, Ui.dp(this, 4), 0, 0);
         page.addView(lb);
+    }
+
+    /** The website's money and office pages, on this phone's records. */
+    private void business() {
+        boolean on = Sync.linked(), boss = Sync.manager();
+        org.json.JSONObject add = null;
+        if (on && prefs.websiteDoc() != null) add = prefs.websiteDoc().optJSONObject("addons");
+        page.addView(Ui.header(this, "Money"));
+        LinearLayout money = rows();
+        if (boss) {
+            link(money, "Taxes", "What's due, and month, quarter and year reports", Ui.GREEN, R.drawable.ic_calendar, "taxes");
+            link(money, "Expenses", "Rent, wages, ads and the like", Ui.ORANGE, R.drawable.ic_money, "taxes/expenses");
+        }
+        link(money, "In-house accounts", "Balances, payments and who is behind", Ui.BLUE, R.drawable.ic_trend, "accounts");
+        page.addView(money);
+        page.addView(Ui.header(this, "Office"));
+        LinearLayout office = rows();
+        if (!on || (add != null && add.optBoolean("lenders"))) link(office, "Lenders", "Portals and credit applications", Ui.PURPLE, R.drawable.ic_deal, "lenders");
+        if (!on || (add != null && add.optBoolean("credit"))) link(office, "Credit checks", "Send customers your pre-qualification link", Ui.TEAL, R.drawable.ic_check, "credit");
+        if (on) {
+            link(office, "Team", "Who works here and what they can do", Ui.BLUE, R.drawable.ic_person, "team");
+            link(office, "Approvals", "Changes waiting for a manager", Ui.ORANGE, R.drawable.ic_clock, "approvals");
+            if (add != null && add.optBoolean("website")) {
+                if (boss) link(office, "Public website", "The cars you show online", Ui.INDIGO, R.drawable.ic_car, "website");
+                link(office, "Website leads", "People who asked about a car", Ui.GREEN, R.drawable.ic_phone, "leads");
+            }
+        }
+        if (boss) link(office, "Recently deleted", "Bring back cars, customers and deals", Ui.GRAY, R.drawable.ic_doc, "deleted");
+        if (!on) office.addView(Ui.muted(this, "Team, approvals and your public website show here once this phone is connected to your website. Settings has Connect."));
+        page.addView(office);
+    }
+
+    private LinearLayout rows() {
+        LinearLayout l = Ui.card(this);
+        l.setPadding(Ui.dp(this, 14), Ui.dp(this, 6), Ui.dp(this, 14), Ui.dp(this, 6));
+        return l;
+    }
+
+    private void link(LinearLayout to, String label, String note, int color, int icon, final String open) {
+        if (to.getChildCount() > 0) to.addView(Ui.hairline(this, 52));
+        to.addView(Ui.linkRow(this, label, note, color, icon, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                WebActivity.open(MainActivity.this, open);
+            }
+        }));
     }
 
     private View stat(String label, String value, int color) {

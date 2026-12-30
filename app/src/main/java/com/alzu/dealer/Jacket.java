@@ -84,6 +84,14 @@ final class Jacket {
         JSONObject e = new JSONObject().put("name", pack).put("items", new JSONArray(items)).put("at", System.currentTimeMillis()).put("by", Sync.who()).put("ed", EDITION)
                 .put("deal", record(db, "deals", d.id, deal)).put("vehicle", record(db, "vehicles", d.vehicleId, car)).put("customer", record(db, "customers", d.customerId, person)).put("dealer", p.forJacket());
         if (d.cobuyerId > 0) e.put("cobuyer", record(db, "customers", d.cobuyerId, person));
+        JSONArray pays = new JSONArray();
+        android.database.Cursor q = db.rawQuery("SELECT id FROM payments WHERE deal_id=? AND IFNULL(deleted,0)=0 ORDER BY date, id", new String[]{String.valueOf(d.id)});
+        try {
+            while (q.moveToNext()) pays.put(record(db, "payments", q.getLong(0), new HashSet<>(OWN)));
+        } finally {
+            q.close();
+        }
+        if (pays.length() > 0) e.put("pays", pays);
         return e;
     }
 
@@ -96,7 +104,7 @@ final class Jacket {
 
     /** The same papers with the same details, whenever they were printed. */
     static boolean same(JSONObject a, JSONObject b) {
-        for (String k : new String[]{"name", "items", "ed", "deal", "vehicle", "customer", "cobuyer", "dealer"}) if (!SyncStore.same(a.opt(k), b.opt(k))) return false;
+        for (String k : new String[]{"name", "items", "ed", "deal", "vehicle", "customer", "cobuyer", "dealer", "pays"}) if (!SyncStore.same(a.opt(k), b.opt(k))) return false;
         return true;
     }
 
@@ -146,6 +154,8 @@ final class Jacket {
             Db.Vehicle v = then.vehicle(put(db, "vehicles", e.all.optJSONObject("vehicle")));
             Db.Customer cu = then.customer(put(db, "customers", e.all.optJSONObject("customer")));
             Docs.Data x = new Docs.Data(d, v, cu, Prefs.fromJacket(c, e.all.optJSONObject("dealer")));
+            JSONArray pays = e.all.optJSONArray("pays");
+            for (int i = 0; pays != null && i < pays.length(); i++) if (pays.optJSONObject(i) != null) x.pays.add(pays.optJSONObject(i));
             JSONObject co = e.all.optJSONObject("cobuyer");
             if (co != null) x.co = then.customer(put(db, "customers", co));
             return x;

@@ -144,6 +144,12 @@ public class VehicleActivity extends Activity {
         warranty = Ui.choice(stockCard, "Warranty on the Buyers Guide", Ui.WARRANTY_L, Math.max(0, Ui.indexOf(Ui.WARRANTY, v.warranty)));
         brand = Ui.choice(stockCard, "Title brand", Ui.BRAND_L, Math.max(0, Ui.indexOf(Ui.BRAND, v.brand)));
         notes = Ui.field(stockCard, "Notes", v.notes, Ui.MULTI);
+        if (!isNew) stockCard.addView(Ui.button(this, "Window sticker and mirror tags", new View.OnClickListener() {
+            @Override
+            public void onClick(View x) {
+                WebActivity.open(VehicleActivity.this, "car", "vehicles", v.id);
+            }
+        }));
         page.addView(stockCard);
         firstStock = isNew ? Ui.str(stock) : "";
 

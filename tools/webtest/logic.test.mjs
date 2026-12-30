@@ -114,6 +114,21 @@ test('phone import: two cars without VINs stay two cars, and deals follow their 
   const p = R.planImport(phone({ vehicles: [{ id: 1, make: 'A', stock: '1' }, { id: 2, make: 'B', stock: '2' }], customers: [{ id: 7, first: 'X' }], deals: [{ id: 1, deal_no: '1', vehicle_id: 2, customer_id: 7 }] }), cur());
   assert.equal(p.writes.length, 4); const d = p.writes.find(w => w[0] === 'deals')[2]; assert.equal(d.vehicle_id, 'phone-v-2'); assert.equal(d.customer_id, 'phone-c-7');
 });
+test('phone import: payments, expenses and closed periods come in once', () => {
+  const b = phone({ deals: [{ id: 3, deal_no: '1', vehicle_id: 1, customer_id: 0 }],
+    payments: [{ id: 1, deal_id: 3, customer_id: 0, date: '2026-12-01', amount: 500, kind: 'down', method: 'cash', updated: 5 }, { id: 2, deal_id: 3, date: '2026-12-01', amount: 500, kind: 'down', method: 'cash', updated: 6 }, { id: 3, deal_id: 99, date: '2026-12-01', amount: 1 }],
+    expenses: [{ id: 1, date: '2026-12-02', amount: 1200, category: 'rent', vendor: 'Landlord', updated: 5 }],
+    taxperiods: [{ id: 1, period: 'vit-2026-11', closed: true, total: 5 }, { id: 2, period: '../x' }] });
+  const p = R.planImport(b, cur()), of = c => p.writes.filter(w => w[0] === c);
+  assert.equal(of('payments').length, 2, 'two equal payments on one day are two payments; one without its deal stays out');
+  assert.equal(of('payments')[0][2].deal_id, 'phone-d-3'); assert.equal('id' in of('payments')[0][2], false);
+  assert.equal(of('expenses')[0][2].vendor, 'Landlord'); assert.deepEqual(of('taxperiods'), [['taxperiods', 'vit-2026-11', { closed: true, total: 5 }]]);
+  assert.match(R.importSummary(p), /2 payments and 1 expense/);
+  const now = cur({}); for (const [c, id, d] of p.writes) (now[c] = now[c] || []).push({ ...d, id, updated_by: 'Phone import' });
+  assert.equal(R.planImport(b, now).writes.length, 0, 'the same backup again changes nothing');
+  now.payments[0].void = true; now.payments.forEach((x, i) => { x.id = 'web' + i; });
+  assert.equal(R.planImport(b, now).writes.filter(w => w[0] === 'payments').length, 0, 'the same money recorded here is not doubled, and a void stays');
+});
 test('restore: both ways', () => {
   const b = { app: 'Dealer Desk', kind: 'website', records: { vehicles: { a: { price: 1 }, b: { price: 1 }, c: { price: 1 }, d: { price: 1 } } } };
   const now = { vehicles: [{ id: 'a', price: 1, rev: 9 }, { id: 'b', price: 2 }, { id: 'c', price: 1, deleted: 5 }, { id: 'z', price: 7 }] };

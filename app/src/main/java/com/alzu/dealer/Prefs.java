@@ -164,6 +164,40 @@ final class Prefs {
         e.apply();
     }
 
+    // ---------- The whole dealership record, for the pages the app shares with the website ----------
+
+    /** Every setting by the website's names: tax setup, lenders and the rest as last seen, with this phone's own settings on top. */
+    org.json.JSONObject dealerDoc() {
+        org.json.JSONObject d = Db.json(p.getString("dealer_doc", "{}"));
+        Object[][] own = {{"name", dealerName()}, {"street", street()}, {"city", city()}, {"county", county()}, {"state", state()}, {"zip", zip()}, {"phone", phone()}, {"email", email()},
+                {"license", license()}, {"complaints", complaints()}, {"sfPermit", sfPermit()}, {"serviceContracts", serviceContracts()}, {"docFee", round(docFee())}, {"taxRate", round(taxRate())},
+                {"invTaxRate", invTaxRate()}, {"lateFee", round(lateFee())}, {"lateDays", lateDays()}, {"attentionDays", attentionDays()}, {"fees", fees()}, {"packsV", packsV()}};
+        try {
+            for (Object[] o : own) d.put((String) o[0], o[1]);
+            if (packs() != null) d.put("packs", packs());
+            else d.remove("packs");
+            if (!d.has("addons")) d.put("addons", new org.json.JSONObject().put("crm", true).put("lenders", true).put("credit", true));
+        } catch (org.json.JSONException ignored) {
+        }
+        return d;
+    }
+
+    /** Keeps the whole record and takes the settings this app uses out of it. */
+    void saveDealerDoc(org.json.JSONObject d) {
+        p.edit().putString("dealer_doc", d.toString()).apply();
+        fromDealer(d);
+    }
+
+    /** The website's record exactly as last read, or null before the first time. */
+    org.json.JSONObject websiteDoc() {
+        org.json.JSONObject d = Db.json(p.getString("dealer_doc", "{}"));
+        return d.length() == 0 ? null : d;
+    }
+
+    private static double round(double v) {
+        return Math.round(v * 10000) / 10000.0;
+    }
+
     void setLastBackup(String when) {
         p.edit().putString("last_backup", when).apply();
     }

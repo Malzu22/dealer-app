@@ -45,6 +45,8 @@ final class SyncEngine {
 
     private final SettingsSaver settings;
     int page = 300, carPage = 20;
+    /** The next run also looks for payments, expenses and tax periods. */
+    volatile boolean money;
 
     SyncEngine(SQLiteDatabase db, Cloud cloud, Account acc, PhotoFiles files, SettingsSaver settings) {
         this.db = db;
@@ -61,8 +63,12 @@ final class SyncEngine {
     /** Brings everything in and sends everything out. all reads the whole dealership again. */
     void run(boolean all) throws Cloud.Err {
         try {
-            if (all || System.currentTimeMillis() - acc.checked() > SETTINGS_EVERY) settings();
-            for (String t : Db.TABLES) pull(t, all);
+            boolean due = all || System.currentTimeMillis() - acc.checked() > SETTINGS_EVERY;
+            if (due) settings();
+            // Money is looked at when its pages are open and every ten minutes, to go easy on the free daily limit.
+            boolean cash = due || money;
+            money = false;
+            for (String t : Db.TABLES) if (mine(t) && (cash || !Db.money(t))) pull(t, all);
             SyncStore.joinUp(db);
         } catch (Cloud.Err e) {
             throw explained(e);
@@ -74,8 +80,12 @@ final class SyncEngine {
     /** Only sends. Used right after a save, so saving doesn't cost the website a full look around. */
     void push() throws Cloud.Err {
         for (String t : Db.TABLES) {
-            for (long id : ids("SELECT id FROM " + t + " WHERE " + SyncStore.TO_SEND + " ORDER BY id")) push(t, id);
+            if (mine(t)) for (long id : ids("SELECT id FROM " + t + " WHERE " + SyncStore.TO_SEND + " ORDER BY id")) push(t, id);
         }
+    }
+
+    private boolean mine(String table) {
+        return acc.manager() || !Db.managersOnly(table);
     }
 
     // ---------- The dealership itself ----------
@@ -88,6 +98,11 @@ final class SyncEngine {
         acc.member(m.data.optString("role"), !m.data.optString("name").isEmpty() ? m.data.optString("name") : cloud.name);
         acc.dealerDoc(d.data);
         settings.save(d.data);
+        // Someone who is no longer a manager doesn't keep the expenses on their phone. Ones never sent stay until they can be.
+        if (!acc.manager()) for (String t : Db.TABLES) if (Db.managersOnly(t)) {
+            db.execSQL("DELETE FROM " + t + " WHERE base IS NOT NULL");
+            acc.caughtUp(t, "", false);
+        }
     }
 
     /** Was this person taken off the dealership, or was it only this one step that isn't allowed? */
@@ -188,7 +203,7 @@ final class SyncEngine {
         if ("deals".equals(table)) return "deal #" + Db.text(db, "SELECT deal_no FROM deals WHERE cloud_id=?", cloudId);
         if ("customers".equals(table)) return Db.text(db, "SELECT TRIM(IFNULL(first,'')||' '||IFNULL(last,'')) FROM customers WHERE cloud_id=?", cloudId);
         if ("vehicles".equals(table)) return Db.text(db, "SELECT TRIM(IFNULL(year,'')||' '||IFNULL(make,'')||' '||IFNULL(model,'')) FROM vehicles WHERE cloud_id=?", cloudId);
-        return "a note";
+        return "payments".equals(table) ? "a payment" : "expenses".equals(table) ? "an expense" : "taxperiods".equals(table) ? "tax period " + cloudId : "a note";
     }
 
     static List<String> plainWords(List<String> fields) {
@@ -336,7 +351,7 @@ final class SyncEngine {
     private void afterwards(String table, long id, SyncStore.Row r, boolean isNew, JSONObject sent, List<String> dropped) throws Cloud.Err {
         try {
             for (String p : dropped) if (p.matches("[A-Za-z0-9_-]+")) cloud.commit(Cloud.Write.delete(root() + "/photos/" + p));
-            if (!"notes".equals(table)) {
+            if (!"notes".equals(table) && !"taxperiods".equals(table)) {
                 String thing = table.substring(0, table.length() - 1);
                 sent.remove("photos");
                 for (String k : SyncStore.keys(sent)) if (SyncStore.blank(sent.opt(k)) && isNew) sent.remove(k);

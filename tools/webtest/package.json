@@ -2,7 +2,7 @@
   "private": true,
   "description": "Tests for the Dealer Desk website. See the README.",
   "scripts": {
-    "test": "node --test logic.test.mjs tax.test.mjs && node dom.js && node typed.mjs",
+    "test": "node --test logic.test.mjs tax.test.mjs && node dom.js && node phone.js && node typed.mjs",
     "rules": "node rules.test.mjs",
     "emulator": "cd ../.. && firebase emulators:exec --only auth,firestore --project demo-dealer-desk \"node tools/webtest/emulator.test.mjs\"",
     "browser": "node run.js",
