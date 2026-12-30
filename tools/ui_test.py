@@ -1066,7 +1066,7 @@ def money_office():
     time.sleep(1)
     shot("web-car-forms")
     check(ok, "Window sticker and mirror tags open from the car")
-    tap("Window sticker")
+    tap("Price, miles and details")  # the page's own title also starts with "Window sticker"
     time.sleep(2)
     shot("web-sticker")
     check(find("Print or save as PDF") is not None, "The window sticker opens")
