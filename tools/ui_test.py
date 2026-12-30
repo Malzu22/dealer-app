@@ -925,6 +925,11 @@ def deal_details():
     shot("deal-fee-lines")
     tap("Use these", exact=True)
     time.sleep(1)
+    for _ in range(4):
+        if field_value("Title and license") is not None:
+            break
+        adb("shell", "input", "swipe", "540", "900", "540", "1400", "300")
+        time.sleep(0.8)
     check(field_value("Title and license") == "78.25", "Title and license shows the fee lines (got %r)" % field_value("Title and license"))
     if find("Trade-in VIN") is None:
         tap("Trade-in", exact=True, scrolls=10)
