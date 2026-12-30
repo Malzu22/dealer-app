@@ -18,6 +18,15 @@ PKG = "com.alzu.dealer"
 # FAKE_APK: the same app signed with a key that must no longer be accepted.
 OLD_APK, FAKE_APK = os.environ.get("OLD_APK", ""), os.environ.get("FAKE_APK", "")
 ONLY = [x.strip() for x in os.environ.get("UI_ONLY", "").split(",") if x.strip()]
+# UI_PART splits the whole walkthrough over four phones that run at once. Every step is in one of them (checked below).
+FIRST = ["Add a car by VIN", "Add a customer", "Desk and save a deal", "Update the app"]
+PARTS = {
+    "start": ["Empty dashboard"] + FIRST + ["Move deal to in transit", "Typed deal prints", "Lists", "Scanners", "Scanner reading", "Settings"],
+    "lot": FIRST + ["Sample lot", "Documents", "Inventory sort and layouts", "Dark mode"],
+    "packs": FIRST + ["Sample lot", "New buyer on a deal", "Deal packs and Documents", "New forms"],
+    "deal": FIRST + ["Sample lot", "New buyer on a deal", "Website account", "Deal details", "Credit application", "Leaving a form", "Money and office"],
+}
+ONLY = ONLY or PARTS.get(os.environ.get("UI_PART", ""), [])
 os.makedirs(OUT, exist_ok=True)
 report = []
 failures = []
@@ -1191,9 +1200,12 @@ def dark_mode():
     adb("shell", "cmd", "uimode", "night", "no", check=False)
 
 
-for name, fn in [("Empty dashboard", empty_dashboard), ("Add a car by VIN", add_car), ("Add a customer", add_customer),
+STEPS = [("Empty dashboard", empty_dashboard), ("Add a car by VIN", add_car), ("Add a customer", add_customer),
                  ("Desk and save a deal", add_deal), ("Update the app", update_app), ("Move deal to in transit", move_to_transit), ("Typed deal prints", typed_deal_prints), ("Lists", lists),
-                 ("Scanners", scanner_opens), ("Scanner reading", scanner_reading), ("Settings", settings), ("Sample lot", sample_lot), ("Documents", documents), ("Inventory sort and layouts", inventory_views), ("New buyer on a deal", deal_new_buyer), ("Deal packs and Documents", packs), ("New forms", new_forms), ("Website account", account), ("Deal details", deal_details), ("Money and office", money_office), ("Credit application", credit_application), ("Leaving a form", leave_form), ("Dark mode", dark_mode)]:
+                 ("Scanners", scanner_opens), ("Scanner reading", scanner_reading), ("Settings", settings), ("Sample lot", sample_lot), ("Documents", documents), ("Inventory sort and layouts", inventory_views), ("New buyer on a deal", deal_new_buyer), ("Deal packs and Documents", packs), ("New forms", new_forms), ("Website account", account), ("Deal details", deal_details), ("Money and office", money_office), ("Credit application", credit_application), ("Leaving a form", leave_form), ("Dark mode", dark_mode)]
+left = {n for n, _ in STEPS} ^ {n for p in PARTS.values() for n in p}
+check(not left, "Every step belongs to a part %s" % (sorted(left) or ""))
+for name, fn in STEPS:
     if ONLY and name not in ONLY:
         continue
     log("== " + name)

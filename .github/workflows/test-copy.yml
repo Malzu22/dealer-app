@@ -92,8 +92,8 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/download-artifact@v4
         with: { name: DealerDesk-unsigned }
-      - name: Sign with the private key (a one-time key until the secret is set)
-        env: { DEALER_SIGNING_KEY: "${{ secrets.DEALER_SIGNING_KEY }}", FAKE_OUT: DealerDesk-oldkey.apk }
+      - name: Sign the way the published version is signed
+        env: { OLD_KEY: "1" } # with the private key: DEALER_SIGNING_KEY from the secret and FAKE_OUT, FAKE_APK below as DealerDesk-oldkey.apk
         run: tools/sign.sh DealerDesk.apk DealerDesk-test.apk && sha256sum DealerDesk*.apk
       - uses: actions/upload-artifact@v4
         with: { name: DealerDesk-apk-test, path: "DealerDesk*.apk" }
@@ -124,8 +124,8 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env: # a commit message with [typed only] runs just the typed-in steps, [forms only] the paperwork
           OLD_APK: DealerDesk-old.apk
-          FAKE_APK: DealerDesk-oldkey.apk
-          UI_ONLY: ${{ contains(github.event.head_commit.message, '[money only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app,Sample lot,Money and office' || contains(github.event.head_commit.message, '[update only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app' || contains(github.event.head_commit.message, '[forms only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app,Move deal to in transit,Typed deal prints,Sample lot,Documents,New buyer on a deal,Deal packs and Documents,New forms,Deal details,Credit application' || contains(github.event.head_commit.message, '[details only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app,Sample lot,New buyer on a deal,Deal details' || contains(github.event.head_commit.message, '[typed only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app,Move deal to in transit,Typed deal prints,Sample lot,New buyer on a deal,Credit application' || matrix.part == 'start' && 'Empty dashboard,Add a car by VIN,Add a customer,Desk and save a deal,Update the app,Move deal to in transit,Typed deal prints,Lists,Scanners,Scanner reading,Settings' || matrix.part == 'lot' && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app,Sample lot,Documents,Inventory sort and layouts,Dark mode' || matrix.part == 'packs' && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app,Sample lot,New buyer on a deal,Deal packs and Documents,New forms' || 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app,Sample lot,New buyer on a deal,Website account,Deal details,Credit application,Leaving a form,Money and office' }}
+          UI_PART: ${{ matrix.part }}
+          UI_ONLY: ${{ contains(github.event.head_commit.message, '[money only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app,Sample lot,Money and office' || contains(github.event.head_commit.message, '[update only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app' || contains(github.event.head_commit.message, '[forms only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app,Move deal to in transit,Typed deal prints,Sample lot,Documents,New buyer on a deal,Deal packs and Documents,New forms,Deal details,Credit application' || contains(github.event.head_commit.message, '[details only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app,Sample lot,New buyer on a deal,Deal details' || contains(github.event.head_commit.message, '[typed only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app,Move deal to in transit,Typed deal prints,Sample lot,New buyer on a deal,Credit application' || '' }}
         with:
           api-level: 34
           target: google_apis

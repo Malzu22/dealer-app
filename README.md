@@ -14,7 +14,7 @@ Download `DealerDesk.apk` from the repo's **latest** release on the phone, open 
 
 ## Build
 GitHub Actions builds every push to main: unit tests, signed release APK, then an emulator click-through
-(`tools/ui_test.py`). Results (screenshots + report) go to the `test-results` branch; the APK is posted to
+(`tools/ui_test.py`). Results (screenshots + report) are kept with each run on GitHub (`test-results-…`); the APK is posted to
 the `latest` release only when the emulator test passes.
 
 Unit tests that share records with the website need the Firestore emulator jar and Node:

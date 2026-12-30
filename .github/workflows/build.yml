@@ -34,7 +34,7 @@ jobs:
             DealerDesk.apk
             DealerDesk-test.apk
 
-  # On its own, so that no build tool or library runs anywhere near the key. Without the key nothing gets published.
+  # On its own, so that no build tool or library runs anywhere near the key.
   sign:
     needs: build
     runs-on: ubuntu-latest
@@ -43,8 +43,9 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/download-artifact@v4
         with: { name: DealerDesk-unsigned }
-      - name: Sign with the private key
-        env: { DEALER_SIGNING_KEY: "${{ secrets.DEALER_SIGNING_KEY }}", REQUIRE_KEY: "1", FAKE_OUT: DealerDesk-oldkey.apk }
+      - name: Sign with the old public key (the owner's choice for 4.1, until the private key is in GitHub)
+        # For the private key: env: { DEALER_SIGNING_KEY: "${{ secrets.DEALER_SIGNING_KEY }}", REQUIRE_KEY: "1", FAKE_OUT: DealerDesk-oldkey.apk }
+        env: { OLD_KEY: "1" }
         run: tools/sign.sh DealerDesk.apk DealerDesk-test.apk && sha256sum DealerDesk*.apk
       - uses: actions/upload-artifact@v4
         with: { name: DealerDesk-apk, path: "DealerDesk*.apk" }
@@ -52,6 +53,10 @@ jobs:
   emulator-test:
     needs: sign
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy: # the walkthrough is split over four phones; all four have to pass
+      fail-fast: false
+      matrix: { part: [start, lot, packs, deal] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -76,19 +81,18 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated
-          script: OLD_APK=$(ls DealerDesk-old.apk 2>/dev/null) FAKE_APK=DealerDesk-oldkey.apk python3 tools/ui_test.py DealerDesk.apk test-results
-      - name: Save test results to the test-results branch
+          script: OLD_APK=$(ls DealerDesk-old.apk 2>/dev/null) FAKE_APK=$(ls DealerDesk-oldkey.apk 2>/dev/null) UI_PART=${{ matrix.part }} python3 tools/ui_test.py DealerDesk.apk test-results
+      - uses: actions/upload-artifact@v4
         if: always()
-        run: |
-          mkdir -p test-results
-          cp DealerDesk.apk test-results/ 2>/dev/null || true
-          cd test-results
-          git init -q -b test-results
-          git config user.name "github-actions"
-          git config user.email "github-actions@users.noreply.github.com"
-          git add -A
-          git commit -q -m "Emulator test of ${GITHUB_SHA::7}: ${{ job.status }}"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" test-results
+        with: { name: "test-results-${{ matrix.part }}", path: test-results, if-no-files-found: ignore }
+
+  publish:
+    needs: emulator-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: DealerDesk-apk }
       # One-tap download on the phone, only when the emulator test passed.
       - name: Publish to the "latest" release
         env:
