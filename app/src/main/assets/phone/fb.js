@@ -183,9 +183,10 @@ const APP = globalThis.DealerPhone = {
       solo.open = location.hash; show(rec);
     }; };
     one('money', 'deals', a.money); one('check', 'deals', a.check); one('creditapp', 'deals', a.creditApp); one('car', 'vehicles', a.car);
+    const TITLES = { money: 'Money received', check: 'Paperwork check', creditapp: 'Credit application', car: 'Window sticker and tags' };
     let timer = 0;
     new MutationObserver(() => {
-      const h = document.querySelector('.main .head h1')?.textContent; if (h) N.title(h);
+      const page = location.hash.slice(2), h = TITLES[page.split('/')[0]] || (page.startsWith('taxes/expenses') && 'Expenses') || document.querySelector('.main .head h1')?.textContent; if (h) N.title(h);
       const d = document.querySelector('#main'); if (d && ready) N.shown();
       clearTimeout(timer);
       // Closing the last window of such a page goes back to the deal or the car.

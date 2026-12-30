@@ -464,3 +464,24 @@ tr.total td { border-top: 2px solid var(--line); }
 .pkmake .plist { max-height: 44vh; }
 .pkitems { max-height: 50vh; overflow: auto; }
 @media (max-width: 760px) { .pkmake { grid-template-columns: 1fr; } .pkmake .plist { max-height: 34vh; } }
+
+/* ---------- Phones: nothing hides off the right edge ---------- */
+@media screen and (max-width: 640px) {
+  .card td, .modal td { white-space: normal; }
+  td.num, td.dt { white-space: nowrap; }
+  .filters .seg { flex-wrap: wrap; overflow: visible; max-width: 100%; }
+  .filters .seg button { flex: 1 1 auto; justify-content: center; }
+  .tw { overflow: visible; }
+  .tw > table[data-lab], .tw > table[data-lab] > tbody { display: block; }
+  .tw > table[data-lab] > thead { display: none; }
+  .tw > table[data-lab] > tbody > tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; padding: 13px 0; border-bottom: 1px solid var(--line-2); }
+  .table-wrap.tw > table[data-lab] > tbody > tr { padding: 13px 14px; }
+  .tw > table[data-lab] > tbody > tr:last-child { border-bottom: 0; }
+  .tw > table[data-lab] > tbody > tr.total { border-top: 2px solid var(--line); }
+  .tw > table[data-lab] td { display: block; min-width: 0; max-width: none !important; padding: 0; border: 0 !important; text-align: left; overflow-wrap: anywhere; }
+  .tw > table[data-lab] td.nil { display: none; }
+  .tw > table[data-lab] td[data-l]::before { content: attr(data-l); display: block; margin-bottom: 1px; font-size: 12px; font-weight: 500; color: var(--muted); }
+  .tw > table[data-lab] tr.total td:first-child::before { display: none; }
+  .tw > table[data-lab] tr.total td:first-child { grid-column: 1 / -1; }
+  .tw > table[data-lab] td:not([data-l]) { grid-column: 1 / -1; }
+}

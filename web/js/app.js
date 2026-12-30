@@ -1032,7 +1032,7 @@ function bindLeads(main) {
 function webLeads() {
   const rows = S.data.leads;
   if (!rows.length) return '<div class="card empty">No leads from your website yet.</div>';
-  return `<div class="table-wrap"><table><thead><tr><th>When</th><th>Name</th><th>Phone</th><th>Email</th><th>Car</th><th>Message</th><th></th></tr></thead><tbody>
+  return `<div class="table-wrap tw"><table><thead><tr><th>When</th><th>Name</th><th>Phone</th><th>Email</th><th>Car</th><th>Message</th><th></th></tr></thead><tbody>
     ${rows.map(l => `<tr><td>${new Date(l.at).toLocaleString()}</td><td><b>${esc(l.name)}</b></td><td>${esc(l.phone)}</td><td>${esc(l.email)}</td><td>${esc(l.car || '')}</td>
       <td style="white-space:normal;max-width:280px">${esc(l.message || '')}</td><td>${l.handled ? '<span class="pill active">Handled</span>'
       : `<button class="btn small primary" data-lead="${l.id}">Add to customers</button> <button class="btn small" data-done="${l.id}">Dismiss</button>`}</td></tr>`).join('')}

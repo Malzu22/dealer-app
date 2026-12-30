@@ -1,5 +1,6 @@
 // The Taxes page (managers): what's due, month, quarter and year reports with print and CSV, expenses and setup.
 // Also the money received on a deal, which the in-house and cash reports are built from. The math is in tax.js.
+import { isNarrow } from './narrow.js';
 import { F } from './fb.js';
 import * as L from './logic.js';
 import * as T from './tax.js';
@@ -45,8 +46,8 @@ function table(cols, rows, { cls = '', click = false, empty = 'Nothing in this p
     <tr class="total">${cols.map((c, i) => `<td class="${c.m ? 'num' : ''}"><b>${i ? tot(c) : 'Total'}</b></td>`).join('')}</tr></tbody></table></div>`;
 }
 const lines = l => `<table class="tlines"><tbody>${l.filter(Boolean).map(([a, b, bold, note]) => `<tr class="${bold ? 'total' : ''}"><td>${bold ? `<b>${esc(a)}</b>` : esc(a)}${note ? `<div class="muted">${esc(note)}</div>` : ''}</td><td class="num">${bold ? `<b>${esc(b)}</b>` : esc(b)}</td></tr>`).join('')}</tbody></table>`;
-const boxes = by => `<table class="tboxes"><thead><tr><th></th>${Object.entries(T.VIT_TYPES).map(([k, t]) => `<th class="num">${k}<div class="muted">${esc(t.split(' (')[0])}</div></th>`).join('')}</tr></thead><tbody>
-  <tr><td>Units sold</td>${Object.keys(T.VIT_TYPES).map(k => `<td class="num">${by[k].units}</td>`).join('')}</tr><tr><td>Sales amounts</td>${Object.keys(T.VIT_TYPES).map(k => `<td class="num">${$m(by[k].amount)}</td>`).join('')}</tr></tbody></table>`;
+const boxes = by => `<div class="tw"><table class="tboxes"><thead><tr><th></th>${Object.entries(T.VIT_TYPES).map(([k, t]) => `<th class="num">${k}<div class="muted">${esc(t.split(' (')[0])}</div></th>`).join('')}</tr></thead><tbody>
+  <tr><td>Units sold</td>${Object.keys(T.VIT_TYPES).map(k => `<td class="num">${by[k].units}</td>`).join('')}</tr><tr><td>Sales amounts</td>${Object.keys(T.VIT_TYPES).map(k => `<td class="num">${$m(by[k].amount)}</td>`).join('')}</tr></tbody></table></div>`;
 const HOW = { '': 'County, with title', deferred: 'Comptroller, as paid', out_of_state: 'Exempt, left Texas', resale: 'Exempt, resale' };
 
 /** Every report the page shows: { title, due, form, total, body(sections), problems, rep, csv }. */
@@ -132,7 +133,7 @@ export function accounts(ctx, main) {
   const sum = f => $m(open.reduce((s, a) => s + Math.round(f(a) * 100), 0) / 100);
   main.innerHTML = head('In-house accounts') + (m.trouble ? `<div class="card warn-text" role="alert">${esc(m.trouble)}</div>` : '') + (m.ready & 1 ? '' : '<p class="muted">Loading payments…</p>') + `
     <div class="mstat"><div><span>Open accounts</span><b>${open.length}</b></div><div><span>Owed to you</span><b>${sum(a => a.l.balance)}</b></div><div class="${late.length ? 'bad' : ''}"><span>Behind</span><b>${late.length} · ${sum(a => a.l.pastDue)}</b></div></div>
-    <div class="table-wrap"><table><thead><tr><th>Customer</th><th>Car</th><th class="num">Payment</th><th class="num">Balance</th><th class="num">Payoff today</th><th class="num">Past due</th><th>Last paid</th></tr></thead><tbody>${rows.map(a => `<tr class="click" data-acc="${esc(a.d.id)}"><td><b>${esc(a.name)}</b><div class="muted">${esc(a.phone)}</div></td><td>${esc(a.car)}<div class="muted">Deal ${esc(a.d.deal_no)}</div></td><td class="num">${$m(a.payment)}<div class="muted">${esc((L.FREQ[a.freq] || '').toLowerCase())}</div></td><td class="num">${$m(a.l.balance)}</td><td class="num">${$m(a.l.payoff)}</td><td class="num">${a.l.repossessed ? '<span class="pill">Repossessed</span>' : a.l.balance <= 0 ? '<span class="pill sold">Paid off</span>' : a.l.daysLate ? `<b>${$m(a.l.pastDue)}</b><div><span class="pill missing">${plural(a.l.daysLate, 'day', 'days')}</span></div>` : '<span class="pill available">Current</span>'}</td><td>${esc(day(a.last))}</td></tr>`).join('')}</tbody></table>${rows.length ? '' : '<div class="empty">No cars sold on your own contracts yet.</div>'}</div>
+    <div class="table-wrap tw"><table><thead><tr><th>Customer</th><th>Car</th><th class="num">Payment</th><th class="num">Balance</th><th class="num">Payoff today</th><th class="num">Past due</th><th>Last paid</th></tr></thead><tbody>${rows.map(a => `<tr class="click" data-acc="${esc(a.d.id)}"><td><b>${esc(a.name)}</b><div class="muted">${esc(a.phone)}</div></td><td>${esc(a.car)}<div class="muted">Deal ${esc(a.d.deal_no)}</div></td><td class="num">${$m(a.payment)}<div class="muted">${esc((L.FREQ[a.freq] || '').toLowerCase())}</div></td><td class="num">${$m(a.l.balance)}</td><td class="num">${$m(a.l.payoff)}</td><td class="num">${a.l.repossessed ? '<span class="pill">Repossessed</span>' : a.l.balance <= 0 ? '<span class="pill sold">Paid off</span>' : a.l.daysLate ? `<b>${$m(a.l.pastDue)}</b><div><span class="pill missing">${plural(a.l.daysLate, 'day', 'days')}</span></div>` : '<span class="pill available">Current</span>'}</td><td>${esc(day(a.last))}</td></tr>`).join('')}</tbody></table>${rows.length ? '' : '<div class="empty">No cars sold on your own contracts yet.</div>'}</div>
     <p class="muted">Open an account to take a payment and print its receipt. Balances use daily simple interest on a 365-day year.</p>`;
   main.querySelectorAll('[data-acc]').forEach(r => r.onclick = () => moneyDialog(ctx, S.data.deals.find(d => d.id === r.dataset.acc)));
 }
@@ -282,6 +283,7 @@ export function moneyDialog(ctx, deal) {
       const left = owes(list), kind = v.kind === 'full' && amount < left - 0.004 ? 'part' : v.kind === 'part' && left > 0 && amount >= left - 0.004 && !T.received(list) ? 'full' : v.kind;
       await add(ctx, 'payments', { deal_id: deal.id, customer_id: deal.customer_id || '', date: v.date, amount, late_fee: late, method: v.method, kind, note: v.note.trim() }, 'Payment added');
       $('#mf').amount.value = ''; if ($('#mf').late_fee) $('#mf').late_fee.value = '';
+      if (isNarrow()) { document.activeElement?.blur?.(); $('#mlist').scrollIntoView?.({ block: 'start' }); } // the new line is above the form
       const big = T.cashWatch(S.all, [...(S.money?.payments || []).filter(p => p.deal_id !== deal.id), ...list, { deal_id: deal.id, date: v.date, amount, method: v.method }]);
       if (big.some(x => x.date === v.date)) toast(`That's over $10,000 in cash from this buyer. IRS Form 8300 is due by ${day(big[0].due)}.`, 9000);
     });

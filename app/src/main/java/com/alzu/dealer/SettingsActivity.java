@@ -254,7 +254,7 @@ public class SettingsActivity extends Activity implements Sync.Listener {
         }));
         page.addView(tryIt);
 
-        page.addView(Ui.muted(this, "Dealer Desk 4.0.1 · Scanning by Google ML Kit, on the phone · VIN data from NHTSA vPIC"));
+        page.addView(Ui.muted(this, "Dealer Desk 4.1 · Scanning by Google ML Kit, on the phone · VIN data from NHTSA vPIC"));
         setContentView(Ui.withTabs(this, Ui.scroll(this, page), Ui.TAB_SETTINGS));
     }
 

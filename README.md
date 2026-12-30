@@ -40,6 +40,15 @@ Unit tests that share records with the website need the Firestore emulator jar a
 - **Photos from Dropbox / Google Drive:** Upload photos opens the phone's drives; the desktop Dropbox and Google Drive
   buttons switch on once their public keys are added in `web/js/keys.js`.
 
+### The website's pages inside the phone app
+
+Taxes, Expenses, In-house accounts, Money received, Paperwork check, Window sticker and mirror tags, Lenders, Credit
+checks, Team, Approvals, Public website, Website leads, Recently deleted and the fees settings are the website's own pages.
+The build copies `web/` into the app; `WebActivity` shows them and `assets/phone/fb.js` takes the place of `web/js/fb.js`,
+so they read and save the phone's own records (`Site.java`) and work without the internet. Team, approvals, leads and the
+public website need the phone to be connected to the website. A page can open nothing from the internet. A change to one
+of these pages reaches both. AI assistants stay on the website.
+
 ### Deal forms and print packs
 
 Like DealerCenter's print screen: on a deal, **Print** shows the dealership's print packs (the one that fits the deal

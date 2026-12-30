@@ -64,7 +64,7 @@ public class WebActivity extends Activity implements Sync.Listener {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService online = Executors.newSingleThreadExecutor();
     private byte[] file;
-    private boolean shown;
+    private volatile boolean shown;
 
     static void open(Context c, String page) {
         c.startActivity(intent(c, page));
