@@ -1039,6 +1039,7 @@ def money_office():
     web_type("Amount", "500")
     shot("web-money-typed")
     tap("Add", exact=True)
+    shot("web-money-after-add")
     ok = wait_for("Receipt", 10)
     time.sleep(1)
     shot("web-money-saved")

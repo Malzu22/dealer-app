@@ -103,7 +103,7 @@ jobs:
     timeout-minutes: 60
     strategy: # the whole walkthrough is split over four phones; a tagged run uses one
       fail-fast: false
-      matrix: { part: "${{ fromJSON(contains(github.event.head_commit.message, ' only]') && '[\"tagged\"]' || '[\"start\",\"lot\",\"packs\",\"deal\"]') }}" }
+      matrix: { part: "${{ fromJSON(contains(github.event.head_commit.message, '[deal only]') && '[\"deal\"]' || contains(github.event.head_commit.message, ' only]') && '[\"tagged\"]' || '[\"start\",\"lot\",\"packs\",\"deal\"]') }}" }
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
