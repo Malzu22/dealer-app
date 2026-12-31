@@ -431,8 +431,9 @@ final class Docs {
 
     /** True when this deal can use the form. Same rules as applies() in web/js/forms.js; blank forms always print. */
     static boolean applies(String k, Data x) {
-        // An odometer disclosure is only asked for when the car needs one, but one that was added prints.
-        if (Papers.spot(k)) return x.d != null && !x.blank && (!OWN_ODO.equals(k) || Papers.of(x.d, k) != null || applies(ODOMETER, x));
+        // An odometer disclosure is only asked for when the car needs one, but one that was added prints. The deal screen
+        // (x.spots) shows its spot for every car.
+        if (Papers.spot(k)) return x.d != null && !x.blank && (!OWN_ODO.equals(k) || x.spots || Papers.of(x.d, k) != null || applies(ODOMETER, x));
         if (x.blank) return true;
         Db.Deal d = x.d;
         int sale = year(d == null || Fmt.empty(d.date) ? Fmt.today() : d.date);
@@ -594,6 +595,8 @@ final class Docs {
         Db.Customer co;
         /** Printed with nothing filled in, to complete by hand. */
         boolean blank;
+        /** For showing a pack on the deal screen: every spot for the dealership's own PDFs, needed or not. */
+        boolean spots;
         /** Money recorded on the deal, in the website's terms. */
         List<org.json.JSONObject> pays = new ArrayList<>();
 

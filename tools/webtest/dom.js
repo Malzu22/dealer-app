@@ -337,6 +337,10 @@ await jopen(); await click('#jacket', top()); await wait(30); await click('[data
   await click('#jacket', top()); await wait(30); await click(`[data-jo="${Object.keys(jd().jacket).find(k => jd().jacket[k]?.deal?.papers)}"]`, top()); await wait(120); check($$('.pf-view .pf-own').length === 6, 'and the jacket still opens with it'); await click('#pf-close');
   await jopen(); await click('#jacket', top()); await wait(30); while ($('[data-jd]', top())) { await click('[data-jd]', top()); await wait(80); } check(stored().length === 2, 'the file goes when nothing uses it any more ' + stored().length); while (top()) await click('[data-close]', top());
   await jopen(); await click('[data-or="own_odo"]', top()); await wait(80); check(!stored().length && !jd().papers.own_mvpa, 'taking out a PDF that filled two spots empties both'); while (top()) await click('[data-close]', top());
+  const was = fsAll()[D() + '/vehicles/jv'].year; await other((m, d) => { m[`${d}/vehicles/jv`].year = 2003; }); await jopen(); await wait(30);
+  const row = $('[data-oa="own_odo"]', top())?.closest('li'); check(/2 papers still to add/.test(text($('#papers'))) && /Optional: a car this old/.test(text(row)) && !row.classList.contains('no') && !!$('[data-oa="own_bos own_odo own_mvpa"]', top()), 'an old car keeps the odometer spot, marked optional');
+  await give('[data-oa="own_odo"]', 'old-odo.pdf', PDF('example-odometer.pdf')); check(jd().papers.own_odo?.name === 'old-odo.pdf' && /2 papers still to add/.test(text($('#papers'))), 'and takes a PDF there');
+  await click('[data-or="own_odo"]', top()); await wait(80); while (top()) await click('[data-close]', top()); await other((m, d) => { m[`${d}/vehicles/jv`].year = was; });
 }
 
 // ---------- a deal in four steps, and packs people make ----------

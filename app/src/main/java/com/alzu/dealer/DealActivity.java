@@ -767,18 +767,20 @@ public class DealActivity extends Activity {
         Docs.Data x = onScreen(t);
         Packs.Pack pack = Packs.fits(Packs.all(prefs), t, vehicle);
         List<String> items = Docs.packItems(pack.items(), pack.mine(), x);
-        which.append(' ').append(pack.o).append(items).append(d.more.optJSONObject("papers"));
+        x.spots = true;
+        List<String> shown = Docs.packItems(pack.items(), pack.mine(), x);
+        which.append(' ').append(pack.o).append(items).append(shown).append(d.more.optJSONObject("papers"));
         if (which.toString().equals(docsShown)) return;
         docsShown = which.toString();
         docsType = t;
         StringBuilder in = new StringBuilder(pack.name());
         boolean own = false;
-        for (String k : items) own |= Papers.spot(k);
+        for (String k : shown) own |= Papers.spot(k);
         List<String> left = Papers.missing(items, d);
         if (!own) for (int i = 0; i < items.size(); i++) in.append('\n').append(i + 1).append(".  ").append(Docs.docName(items.get(i)));
         else if (!left.isEmpty()) in.append('\n').append(left.size() == 1 ? "1 paper still to add. Print it in DealerCenter for this deal, save as PDF, and add it here." : left.size() + " papers still to add. Print them in DealerCenter for this deal, save as PDF, and add them here.");
         packRows.removeAllViews();
-        if (own) showSpots(items, left);
+        if (own) showSpots(shown, left);
         android.text.SpannableString bold = new android.text.SpannableString(in);
         bold.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, pack.name().length(), 0);
         packNote.setText(bold);
@@ -847,7 +849,7 @@ public class DealActivity extends Activity {
             LinearLayout tx = new LinearLayout(this);
             tx.setOrientation(LinearLayout.VERTICAL);
             tx.addView(Ui.text(this, n + ".  " + Docs.docName(k).replace(" (your PDF)", ""), 14, true));
-            String said = Docs.docDesc(k);
+            String said = Docs.docDesc(k) + (left.contains(k) ? "" : ". Optional: a car this old doesn't need one");
             if (p != null) {
                 String before = first.get(p.optString("id"));
                 said = before != null ? "In the same PDF as the " + Papers.word(before) : p.optString("name") + "  \u00B7  " + (p.optInt("pages") == 1 ? "1 page" : p.optInt("pages") + " pages");
@@ -869,10 +871,12 @@ public class DealActivity extends Activity {
             r.addView(b, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             packRows.addView(r);
         }
-        if (left.size() > 1) packRows.addView(Ui.button(this, left.size() == 3 ? "One PDF has all three" : "One PDF has both", new View.OnClickListener() {
+        // A spot that isn't in left may stay empty, but one PDF can still fill it.
+        final List<String> empty = Papers.missing(items, d);
+        if (empty.size() > 1) packRows.addView(Ui.button(this, empty.size() == 3 ? "One PDF has all three" : "One PDF has both", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                pickPaper(left);
+                pickPaper(empty);
             }
         }));
     }

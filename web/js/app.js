@@ -1226,22 +1226,23 @@ function dealForm(d = null, preset = {}) {
       const pk = FM.packFor(S.dealer, v, car), ready = v.customer_id && v.vehicle_id && pk;
       $('#printpack', el).style.display = ready ? '' : 'none';
       $('#papers', el).innerHTML = !ready ? '<p class="muted">Pick a buyer and a car, and the right papers show here.</p>'
-        : paperList(pk, FM.packItems(pk.items, dealContext({ ...x, ...v, papers: now()?.papers }), pk.mine), now());
+        : (c => paperList(pk, FM.packItems(pk.items, { ...c, spots: true }, pk.mine), FM.packItems(pk.items, c, pk.mine), now()))(dealContext({ ...x, ...v, papers: now()?.papers }));
     };
     // The dealership's own PDFs on this deal. They save on their own, apart from the rest of the form.
     const now = () => { const o = d && (byId('deals', d.id) || d); return o && { ...o, papers: { ...o.papers, ...just } }; };
     let just = {}; // what was just added or taken out, before the database says so
     let spots = [], reopen = false; // a new deal is saved first, then opens again to take the PDFs
-    const paperList = (pk, keys, deal) => {
-      const left = FM.ownMissing(keys, deal), used = {};
+    // keys: what to show. asked: what this deal prints, so a spot that is only in keys may stay empty.
+    const paperList = (pk, keys, asked, deal) => {
+      const left = FM.ownMissing(asked, deal), empty = FM.ownMissing(keys, deal), used = {};
       const row = k => {
         if (!FM.OWN.includes(k)) return `<li><span>${esc(FM.formName(k))}</span></li>`;
         const p = FM.ownPaper(deal, k), first = p && used[p.id]; if (p && !first) used[p.id] = k;
-        return `<li class="own ${p ? 'has' : 'no'}"><span>${esc(FM.formName(k).replace(' (your PDF)', ''))}<small>${p ? (first ? `In the same PDF as the ${FM.ownShort[first]}` : `${esc(p.name)} · ${p.pages} page${p.pages === 1 ? '' : 's'}`) : esc(FM.formNote(k))}</small></span>
+        return `<li class="own ${p ? 'has' : left.includes(k) ? 'no' : ''}"><span>${esc(FM.formName(k).replace(' (your PDF)', ''))}<small>${p ? (first ? `In the same PDF as the ${FM.ownShort[first]}` : `${esc(p.name)} · ${p.pages} page${p.pages === 1 ? '' : 's'}`) : esc(FM.formNote(k)) + (left.includes(k) ? '' : '. Optional: a car this old doesn\'t need one')}</small></span>
           ${p ? `<button type="button" class="linkbtn" data-oo="${k}">Open</button><button type="button" class="linkbtn" data-or="${k}">Remove</button>` : `<button type="button" class="btn small" data-oa="${k}">Add PDF</button>`}</li>`;
       };
       return `<b>${esc(pk.name)}</b>${left.length ? `<p class="need">${left.length === 1 ? '1 paper' : left.length + ' papers'} still to add. Print ${left.length === 1 ? 'it' : 'them'} in DealerCenter for this deal, save as PDF, and add ${left.length === 1 ? 'it' : 'them'} here.</p>` : ''}
-        <ol class="paperlist">${keys.map(row).join('')}</ol>${left.length > 1 ? `<button type="button" class="btn small" data-oa="${left.join(' ')}">${left.length === 3 ? 'One PDF has all three' : 'One PDF has both'}</button>` : ''}`;
+        <ol class="paperlist">${keys.map(row).join('')}</ol>${empty.length > 1 ? `<button type="button" class="btn small" data-oa="${empty.join(' ')}">${empty.length === 3 ? 'One PDF has all three' : 'One PDF has both'}</button>` : ''}`;
     };
     $('#papers', el).onclick = async e => {
       const b = e.target.closest('[data-oa],[data-oo],[data-or]'); if (!b) return;

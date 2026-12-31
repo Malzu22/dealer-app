@@ -391,6 +391,14 @@ public class ScreenTest {
         a.onActivityResult(Ui.REQ_PAPER, Activity.RESULT_OK, new Intent().setData(uri));
         assertTrue(papers(a), papers(a).contains("rest.pdf  \u00B7  5 pages") && papers(a).contains("In the same PDF as the odometer disclosure") && !papers(a).contains("still to add"));
 
+        // An older car needs no odometer disclosure: its spot stays, optional, and nothing asks for it.
+        Db.Vehicle old = car();
+        old.year = 2003;
+        db.save(old);
+        DealActivity o = open(DealActivity.class, new Intent().putExtra("customer_id", ana.id).putExtra("vehicle_id", old.id));
+        assertTrue(papers(o), papers(o).contains("2 papers still to add") && papers(o).contains("DC-Multi-ODS. Optional: a car this old doesn't need one"));
+        assertTrue(described(o.getWindow().getDecorView(), "Add PDF: odometer disclosure") != null);
+
         // Something that isn't a PDF, or has too many problems, is refused and changes nothing.
         d = db.deal(d.id);
         for (String bad : new String[]{"hello", "%PDF-1.4 broken"}) {

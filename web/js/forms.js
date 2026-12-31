@@ -115,8 +115,9 @@ const NEEDS = { odometer: 'miles', odometer_trade: 'tradeMiles', trade_equity: '
 export const tradeName = d => [+d.trade_year || '', d.trade_make, d.trade_model].filter(Boolean).join(' ') || d.trade_desc || 'Trade-in';
 export const hasTrade = d => !!d && ((!empty(d.trade_desc) && String(d.trade_desc) !== '0') || !empty(d.trade_vin) || +d.trade_allowance > 0 || +d.trade_year > 0 || !empty(d.trade_make));
 function applies(k, x) {
-  // An odometer disclosure is only asked for when the car needs one, but one that was added prints.
-  if (OWN.includes(k)) return !!x.d && !x.blank && (k !== 'own_odo' || !!ownPaper(x.d, k) || applies('odometer', x));
+  // An odometer disclosure is only asked for when the car needs one, but one that was added prints. The deal screen (x.spots)
+  // shows its spot for every car.
+  if (OWN.includes(k)) return !!x.d && !x.blank && (k !== 'own_odo' || !!x.spots || !!ownPaper(x.d, k) || applies('odometer', x));
   const n = NEEDS[k];
   if (!n || x.blank) return !['deal', 'bhph'].includes(n) || !x.blank;
   if (n === 'any') return true;
