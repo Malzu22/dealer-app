@@ -98,14 +98,25 @@ def scroll_top():
         seen = now
 
 
+def in_reach(n):
+    """False for something whose middle is under the bottom edge of the screen, where a finger wouldn't hit it."""
+    return center(n)[1] < 2320
+
+
+def keyboard_open():
+    return "mInputShown=true" in (adb("shell", "dumpsys", "input_method", check=False) or "")
+
+
 def tap(text, exact=False, scrolls=6):
     if not exact and text.endswith(" ") and text.strip() in SEG:
         show_seg(text)
     for i in range(scrolls + 1):
         n = find(text, exact)
-        if n is not None:
+        if n is not None and (in_reach(n) or i == scrolls):
             tap_node(n)
             return True
+        if n is not None:
+            log("  '%s' is under the bottom edge (%s), scrolling to it" % (text, n.get("bounds")))
         scroll_down()
     n = seek(text, scrolls) if not exact else None
     if n is not None:
@@ -979,15 +990,21 @@ def web_type(field_label, value, scrolls=6):
     for _ in range(scrolls + 1):
         ns = nodes()
         after = False
-        for n in ns:
+        own = [n for n in ns if n.get("class") == "android.widget.EditText" and any(x == field_label or x.endswith(", " + field_label) for x in (n.get("text") or "", n.get("content-desc") or "", n.get("hint") or ""))]
+        for n in own or ns:
             names = [n.get("text") or "", n.get("content-desc") or "", n.get("hint") or ""]
             edit = n.get("class") == "android.widget.EditText"
-            if edit and (after or any(x.startswith(field_label) for x in names)):
+            if edit and in_reach(n) and (n in own or after or any(x.startswith(field_label) for x in names)):
                 tap_node(n)
-                time.sleep(0.5)
+                for _ in range(6):
+                    time.sleep(0.5)
+                    if keyboard_open():
+                        break
                 adb("shell", "input", "text", value.replace(" ", "%s"))
                 time.sleep(0.6)
-                adb("shell", "input", "keyevent", "KEYCODE_BACK")
+                # Back closes the keyboard; with no keyboard open it would close the page.
+                if keyboard_open():
+                    adb("shell", "input", "keyevent", "KEYCODE_BACK")
                 time.sleep(0.8)
                 return
             if not edit and any(x.strip() == field_label for x in names):
