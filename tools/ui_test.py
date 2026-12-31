@@ -99,8 +99,9 @@ def scroll_top():
 
 
 def in_reach(n):
-    """False for something whose middle is under the bottom edge of the screen, where a finger wouldn't hit it."""
-    return center(n)[1] < 2320
+    """False for something off the screen, where a finger wouldn't hit it. A page lists those too, some with an empty or upside-down box."""
+    x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", n.get("bounds")))
+    return x2 > x1 and y2 > y1 and 0 < (y1 + y2) // 2 < 2320
 
 
 def keyboard_open():
@@ -116,7 +117,7 @@ def tap(text, exact=False, scrolls=6):
             tap_node(n)
             return True
         if n is not None:
-            log("  '%s' is under the bottom edge (%s), scrolling to it" % (text, n.get("bounds")))
+            log("  '%s' is off the screen (%s), scrolling to it" % (text, n.get("bounds")))
         scroll_down()
     n = seek(text, scrolls) if not exact else None
     if n is not None:
@@ -1036,6 +1037,7 @@ def payments_again():
         wait_for("Money received \u00b7 Deal", 30)
         time.sleep(1)
         amount = str(101 + i)
+        log("  before typing: " + "; ".join("%s %s" % (label(n).strip(" |"), n.get("bounds")) for n in nodes() if n.get("class") == "android.widget.EditText" or label(n).strip(" |") == "Add"))
         web_type("Amount", amount, scrolls=20)
         shot("pay-%d-typed" % i)
         before = " / ".join(label(n) for n in nodes() if n.get("class") == "android.widget.EditText")
