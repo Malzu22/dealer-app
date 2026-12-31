@@ -154,7 +154,7 @@ public class WebRulesTest {
         d.term = o.optInt("term");
         d.frequency = o.optString("frequency", "monthly");
         d.firstDue = o.optString("first_due");
-        for (String k : new String[]{"trade_vin", "trade_year", "trade_make", "trade_model", "trade_miles", "trade_plate", "tax_status", "vit_type", "inv_tax_rate", "lender_address"}) if (o.has(k)) d.set(k, o.opt(k));
+        for (String k : new String[]{"trade_vin", "trade_year", "trade_make", "trade_model", "trade_miles", "trade_plate", "tax_status", "vit_type", "inv_tax_rate", "lender_address", "papers"}) if (o.has(k)) d.set(k, o.opt(k));
         for (String[] f : Finance.FEE_LINES) if (o.has(f[0])) d.set(f[0], o.opt(f[0]));
         return d;
     }
@@ -169,10 +169,16 @@ public class WebRulesTest {
     private static List<String> somePack(Random r) {
         List<Packs.Pack> l = Packs.starting();
         if (r.nextInt(3) > 0) return l.get(r.nextInt(l.size())).all();
-        String[] any = {Docs.BILL_OF_SALE, Docs.CASH_BOS, Docs.PURCHASE_AGREEMENT, Docs.ODOMETER, Docs.TX_130U, Docs.TX_POA, Docs.TX_POA_CO, Docs.WE_OWE, Docs.BUYERS_GUIDE, Docs.RECEIPT, Docs.CONTRACT, Docs.BRAND_ACK, Docs.PAYOFF, Docs.AS_IS};
+        String[] any = {Docs.BILL_OF_SALE, Docs.OWN_BOS, Docs.OWN_ODO, Docs.OWN_MVPA, Docs.CASH_BOS, Docs.PURCHASE_AGREEMENT, Docs.ODOMETER, Docs.TX_130U, Docs.TX_POA, Docs.TX_POA_CO, Docs.WE_OWE, Docs.BUYERS_GUIDE, Docs.RECEIPT, Docs.CONTRACT, Docs.BRAND_ACK, Docs.PAYOFF, Docs.AS_IS};
         java.util.LinkedHashSet<String> s = new java.util.LinkedHashSet<>();
         for (int i = 0; i < 1 + r.nextInt(7); i++) s.add(any[r.nextInt(any.length)]);
         return new ArrayList<>(s);
+    }
+
+    /** The cash packs as version 3 saved them, and one of their own with our bill of sale in it. */
+    private static JSONArray v3() throws Exception {
+        return new JSONArray().put(new JSONObject().put("id", "cash_clean").put("name", "Cash deal, clean title").put("for", "cash").put("items", new JSONArray(Arrays.asList("tx_130u", "cash_bos", "odometer", "purchase_agreement", "buyers_guide", "tx_poa", "tx_poa_co"))))
+                .put(new JSONObject().put("id", "m3").put("name", "Ours").put("for", "cash").put("mine", true).put("items", new JSONArray(Arrays.asList("cash_bos", "odometer"))));
     }
 
     /** The dealership's packs mean the same on the phone and the website: starting, old and their own. */
@@ -182,7 +188,7 @@ public class WebRulesTest {
                 .put(new JSONObject().put("id", "basic").put("name", "Basic").put("for", "cash").put("items", new JSONArray(Arrays.asList("bill_of_sale", "buyers_guide_dd"))));
         JSONArray own = new JSONArray(Packs.json(Packs.starting()).toString()).put(new JSONObject().put("id", "m1").put("name", "Mine").put("for", "cash").put("mine", true).put("items", new JSONArray(Arrays.asList("we_owe", "buyers_guide"))))
                 .put(new JSONObject().put("id", "m2").put("name", "Newer").put("for", "finance").put("mine", true).put("items", new JSONArray(Arrays.asList("we_owe", "window_sticker"))));
-        JSONArray in = new JSONArray().put(new JSONObject()).put(new JSONObject().put("packs", old)).put(new JSONObject().put("packs", old).put("packsV", 3)).put(new JSONObject().put("packs", own).put("packsV", 3));
+        JSONArray in = new JSONArray().put(new JSONObject()).put(new JSONObject().put("packs", old)).put(new JSONObject().put("packs", old).put("packsV", 3)).put(new JSONObject().put("packs", own).put("packsV", 3)).put(new JSONObject().put("packs", v3()).put("packsV", 3)).put(new JSONObject().put("packs", v3()).put("packsV", 4)).put(new JSONObject().put("packs", v3()));
         JSONArray web = new JSONArray(node("console.log(JSON.stringify(IN.map(d=>({packs:FM.packsOf(d).map(p=>[p.id,p.name,p.for,!!p.brand,!!p.mine,p.items.join()].join('|')),fits:['cash','finance','bhph','wholesale'].flatMap(t=>['','rebuilt'].map(brand=>FM.packFor(d,{type:t},{brand}).id))}))))", in));
         for (int i = 0; i < in.length(); i++) {
             List<Packs.Pack> l = Packs.of(in.getJSONObject(i).optJSONArray("packs"), in.getJSONObject(i).optInt("packsV"));
@@ -200,6 +206,7 @@ public class WebRulesTest {
             assertEquals(web.getJSONObject(i).getJSONArray("packs").toString(), mine.toString());
             assertEquals(web.getJSONObject(i).getJSONArray("fits").toString(), fits.toString());
         }
+        assertEquals("saved cash packs trade our own papers for the PDF spots", "[tx_130u, own_bos, own_odo, own_mvpa, buyers_guide, tx_poa, tx_poa_co]", Packs.of(v3(), 3).get(0).all().toString());
         // What the phone can't print is left out there but kept when the pack is saved.
         Packs.Pack newer = Packs.find(Packs.of(own, 3), "pack_m2");
         assertEquals("[we_owe]", newer.items().toString());
@@ -216,6 +223,7 @@ public class WebRulesTest {
             JSONObject d = new JSONObject().put("type", any(r, "cash", "finance", "bhph", "wholesale")).put("date", any(r, "2026-12-10", "2031-02-01")).put("price", 9000)
                     .put("tax_status", any(r, "", "", "out_of_state", "resale", "deferred")).put("cash_down", any(r, 0, 500)).put("term", 24).put("apr", 18).put("frequency", "monthly");
             if (r.nextInt(3) == 0) d.put("gap", 500);
+            if (r.nextInt(3) == 0) d.put("papers", new JSONObject().put("own_bos", JSONObject.NULL).put("own_odo", new JSONObject().put("id", "abc").put("name", "o.pdf").put("parts", 2)));
             if (r.nextInt(2) == 0) {
                 d.put("trade_year", any(r, 0, 0, 2008, 2011, 2015)).put("trade_desc", any(r, "0", "", "2008 Kia Rio")).put("trade_make", any(r, "", "", "Kia"))
                         .put("trade_vin", any(r, "", "", "1HGCM82633A004352")).put("trade_allowance", any(r, 0, 0, 1500)).put("trade_payoff", any(r, 0, 0, 2500));
@@ -438,7 +446,7 @@ public class WebRulesTest {
         for (String s : new String[]{"8000", "private", "Secret Inc", "a.jpg", "\"id\""}) assertTrue(s, !kept.contains(s));
         // The website prints from the phone's entry.
         String web = node("const e=FM.jacketOf({jacket:IN})[0];console.log(FM.buildMany(e.items,FM.jacketContext(e),e.name).replace(/<[^>]*>/g,' ').replace(/\\s+/g,' '))", new JSONObject().put(e.id, e.all));
-        for (String s : new String[]{"Casey Sample", "200 Test St, San Antonio, TX 78298", "Example Test Motors LLC", "$9,900.00", "61,234", "Rebuilt"}) assertTrue(s, web.contains(s));
+        for (String s : new String[]{"Casey Sample", "200 Test St, San Antonio, TX 78298", "Example Test Motors LLC", "9,900.00", "61,234", "Rebuilt"}) assertTrue(s, web.contains(s));
         // Changing the car and the price later doesn't change what the jacket opens.
         v.model = "Changed";
         db.save(v);
@@ -454,7 +462,7 @@ public class WebRulesTest {
         // Papers put in on both sides all stay.
         JSONObject base = new JSONObject().put("a", new JSONObject().put("n", 1)), mine = new JSONObject(base.toString()).put("b", new JSONObject().put("n", 2)), theirs = new JSONObject(base.toString()).put("c", new JSONObject().put("n", 3));
         assertEquals(3, ((JSONObject) Jacket.join(base, mine, theirs)).length());
-        Jacket.remove(db, d, e.id);
+        Jacket.remove(c, db, d, e.id);
         assertEquals(0, Jacket.of(db.deal(d.id)).size());
         db.close();
     }

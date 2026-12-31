@@ -8,6 +8,7 @@ const siteUrl = slug => new URL('site.html?s=' + encodeURIComponent(slug), PHONE
 const connectorUrl = key => `https://us-central1-${FBCONFIG.projectId}.cloudfunctions.net/mcp/${key}`;
 import * as L from './logic.js';
 import * as FM from './forms.js';
+import * as PP from './papers.js';
 import * as R from './records.js';
 import { createStore, explain, settle, signOutClean, clearLocal } from './store.js';
 import * as TX from './taxui.js';
@@ -691,14 +692,23 @@ function carForms(car) {
     });
   });
 }
-const NEED_NOTE = { cash_bos: 'For a cash deal', purchase_agreement: 'For a cash deal', tx_poa_co: 'Add a co-buyer to the deal', tx_poa_trade: 'Add a trade-in', tx_vtn_trade: 'Add a trade-in', odometer_trade: 'Add a trade-in',
+const NEED_NOTE = { ...Object.fromEntries(FM.OWN.map(k => [k, 'Add your PDF on the deal, under Paperwork'])), cash_bos: 'For a cash deal', purchase_agreement: 'For a cash deal', tx_poa_co: 'Add a co-buyer to the deal', tx_poa_trade: 'Add a trade-in', tx_vtn_trade: 'Add a trade-in', odometer_trade: 'Add a trade-in',
   trade_payoff: 'Add a trade payoff', brand_ack: 'Car has no title brand', tx_rebuilt: 'Car has no title brand', tx_survivor: 'Add a co-buyer to the deal', cosigner_notice: 'Add the cosigner to the deal as co-buyer', tx_salvage_ack: 'For a car with a salvage title',
   tx_14312: 'For a buyer taking the car out of Texas', tx_14313: 'For a sale to another dealer', trade_equity: 'For a financed deal with a trade-in' };
+/** Shows forms to print, with the deal's own PDFs in their places. */
+async function showForms(title, keys, x, name) {
+  try { x = await PP.ready(papersCtx(), keys, x); } catch (e) { toast('Not printed: ' + explain(e), 9000); return false; }
+  FM.show(title, FM.buildMany(keys, x, name));
+  return true;
+}
+const papersCtx = () => ({ dref, dcol, store, me, toast });
 /** Prints a pack from a deal and keeps it in the deal's jacket. */
-function printPack(deal, x, pk) {
+async function printPack(deal, x, pk) {
   const keys = FM.packItems(pk.items, x, pk.mine);
   if (!keys.length) { toast(`None of the forms in "${pk.name}" fit this deal`); return false; }
-  FM.show(pk.name + (deal.deal_no ? ' · Deal #' + deal.deal_no : ''), FM.buildMany(keys, x, pk.name));
+  const left = FM.ownMissing(keys, x.d);
+  if (left.length && !ask(`Still to add: ${left.map(k => FM.ownShort[k]).join(', ')}.\n\nPrint the rest without ${left.length === 1 ? 'it' : 'them'}?`)) return false;
+  if (!await showForms(pk.name + (deal.deal_no ? ' · Deal #' + deal.deal_no : ''), keys, x, pk.name)) return false;
   toJacket(deal, FM.jacketEntry(x, keys, pk.name, me()));
   logActivity('print forms', 'deal ' + (deal.deal_no || ''));
   return true;
@@ -742,18 +752,18 @@ function printDialog(deal, startTab = 'packs', startPack = '') {
       $('#go', el).style.display = tab === 'check' || tab === 'jacket' ? 'none' : '';
       if ($('#jtab', el)) $('#jtab', el).textContent = 'Deal jacket' + (jacket().length ? ' ' + jacket().length : '');
       if (tab === 'check') {
-        const inPack = new Set(packs.filter(pk => pk.id === packOn).flatMap(pk => FM.packItems(pk.items, x, pk.mine))), has = id => inPack.has(id) || (id === 'buyers_guide' && inPack.has('buyers_guide_dd'));
-        const tag = c => c.state === 'fix' ? '<span class="pill missing">Fix</span>' : c.state === 'ok' ? '<span class="pill sold">Done</span>' : c.state === 'todo' ? '<span class="pill">To do</span>' : has(c.id) ? '<span class="pill sold">In the pack</span>' : '<span class="pill pending">Not in the pack</span>';
+        const inPack = new Set(packs.filter(pk => pk.id === packOn).flatMap(pk => FM.packItems(pk.items, x, pk.mine))), own = { bill_of_sale: 'own_bos', odometer: 'own_odo' }, has = id => inPack.has(id) || (id === 'buyers_guide' && inPack.has('buyers_guide_dd')) || (inPack.has(own[id]) && !!FM.ownPaper(x.d, own[id]));
+        const tag = c => c.state === 'fix' ? '<span class="pill missing">Fix</span>' : c.state === 'ok' ? '<span class="pill sold">Done</span>' : c.state === 'todo' ? '<span class="pill">To do</span>' : inPack.has(own[c.id]) && !has(c.id) ? '<span class="pill pending">Add your PDF</span>' : has(c.id) ? '<span class="pill sold">In the pack</span>' : '<span class="pill pending">Not in the pack</span>';
         body.innerHTML = `<p class="muted">What a Texas deal like this usually needs. Read from the state and federal rules on December 27, 2026. It's a checklist, not legal advice.</p>` + ['Fix first', 'Prints from Dealer Desk', 'Done outside Dealer Desk'].map(g => { const l = checks.filter(c => c.group === g); return l.length ? `<div class="pcat">${g}</div>${l.map(c => `<div class="prow"><div style="flex:1"><b>${esc(c.title)}</b><div class="muted" style="font-size:13px">${esc(c.note)}${c.rule ? ` <span style="white-space:nowrap">(${esc(c.rule)})</span>` : ''}</div></div>${tag(c)}</div>`).join('')}` : ''; }).join('');
       } else if (tab === 'jacket') {
         const list = jacket();
         body.innerHTML = `<p class="muted">Each pack you print from this deal is kept here with the details it was printed with. Keep the signed papers too.</p><div class="plist">${list.map(e => `<div class="prow"><div style="flex:1"><b>${esc(e.name)}</b><div class="muted" style="font-size:13px">${esc(new Date(e.at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }))}${e.by ? ' · ' + esc(e.by) : ''} · ${e.items.length} forms${e.ed !== FM.EDITION ? ' · wording of some forms has changed since' : ''}</div></div>
           ${isManager() ? `<button type="button" class="linkbtn" data-jd="${esc(e.id)}">Remove</button>` : ''}<button type="button" class="btn small" data-jo="${esc(e.id)}">Open</button></div>`).join('') || '<div class="empty">Nothing here yet. Print a pack and it is saved here.</div>'}</div>`;
-        $$('[data-jo]', body).forEach(b => b.onclick = () => { const e = list.find(y => y.id === b.dataset.jo); close(); FM.show(e.name + tail, FM.buildMany(e.items, FM.jacketContext(e), e.name)); });
+        $$('[data-jo]', body).forEach(b => b.onclick = async () => { const e = list.find(y => y.id === b.dataset.jo); if (await showForms(e.name + tail, e.items, FM.jacketContext(e), e.name)) close(); });
         $$('[data-jd]', body).forEach(b => b.onclick = async () => {
           const e = list.find(y => y.id === b.dataset.jd);
           if (!ask(`Remove "${e.name}" from this deal's jacket? This can't be undone. The deal itself stays.`)) return;
-          try { await store.jacket(deal.id, e.id, null); toast('Removed from the deal jacket'); draw(); } catch (err) { toast("It wasn't removed: " + explain(err)); }
+          try { await store.jacket(deal.id, e.id, null); const has = byId('deals', deal.id) || deal; await PP.tidy(papersCtx(), { ...has, jacket: { ...has.jacket, [e.id]: null } }, Object.values(e.deal.papers || {}).filter(Boolean)); toast('Removed from the deal jacket'); draw(); } catch (err) { toast("It wasn't removed: " + explain(err)); }
         });
       } else if (tab === 'packs') {
         body.innerHTML = `<div class="plist">${packs.map(pk => {
@@ -761,7 +771,7 @@ function printDialog(deal, startTab = 'packs', startPack = '') {
           return `<div class="prow"><label class="check"><input type="radio" name="pk" data-pk="${esc(pk.id)}" ${pk.id === packOn ? 'checked' : ''}><div><b>${esc(pk.name)}</b><span>${items.length} form${items.length === 1 ? '' : 's'}${pk.lender ? ' · ' + esc(pk.lender) : ''}</span></div></label>
             ${pk.id === best?.id ? '<span class="pill sold">Fits this deal</span>' : ''}${pk.mine ? '<span class="pill">My pack</span>' : ''}<button type="button" class="linkbtn" data-show>What's in it</button>
             ${pk.mine && S.role === 'owner' ? `<button type="button" class="linkbtn" data-ped="${esc(pk.id)}">Edit</button><button type="button" class="linkbtn" data-prm="${esc(pk.id)}">Delete</button>` : ''}
-            <ol hidden>${items.map(k => `<li>${esc(FM.formName(k))}</li>`).join('')}</ol>${pk.mine && left.length ? `<div class="muted" style="flex-basis:100%;font-size:12.5px">Not for this deal, so left out: ${left.map(k => esc(FM.formName(k))).join(', ')}</div>` : ''}</div>`;
+            <ol hidden>${items.map(k => `<li>${esc(FM.formName(k))}${FM.ownMissing([k], x.d).length ? ' <span class="pill pending">Not added</span>' : ''}</li>`).join('')}</ol>${pk.mine && left.length ? `<div class="muted" style="flex-basis:100%;font-size:12.5px">Not for this deal, so left out: ${left.map(k => esc(FM.formName(k))).join(', ')}</div>` : ''}</div>`;
         }).join('')}</div>`;
         $$('[data-ped]', body).forEach(b => b.onclick = () => packEditor(packs.find(p => p.id === b.dataset.ped), async pk => { await keepPack(pk); close(); printDialog(deal, 'packs', pk.id); }));
         $$('[data-prm]', body).forEach(b => b.onclick = async () => { const pk = packs.find(p => p.id === b.dataset.prm); if (!ask(`Delete the pack "${pk.name}"? The forms and the deal jackets stay.`)) return; await savePackList(FM.packsOf(S.dealer).filter(p => p.id !== pk.id)); close(); printDialog(deal); });
@@ -784,15 +794,16 @@ function printDialog(deal, startTab = 'packs', startPack = '') {
     };
     $$('#ptabs button', el).forEach(b => b.onclick = () => { tab = b.dataset.t; draw(); });
     draw();
-    $('#go', el).onclick = () => {
+    $('#go', el).onclick = async () => {
       if (tab === 'packs') {
         const pk = packs.find(p => p.id === packOn);
         if (!pk) return toast('Choose a pack to print');
-        if (printPack(deal, x, pk)) close();
+        if (await printPack(deal, x, pk)) close();
         return;
       } else {
         if (!picked.length) return toast('Tick the forms to print');
-        close(); FM.show((picked.length === 1 ? FM.formName(picked[0]) : picked.length + ' forms') + tail, FM.buildMany(picked, x, 'Forms'));
+        if (!await showForms((picked.length === 1 ? FM.formName(picked[0]) : picked.length + ' forms') + tail, picked, x, 'Forms')) return;
+        close();
       }
       logActivity('print forms', 'deal ' + (deal.deal_no || ''));
     };
@@ -1171,7 +1182,7 @@ function dealForm(d = null, preset = {}) {
       ${field('frequency', 'Pay schedule', x.frequency, { options: L.FREQ })}${field('target_payment', 'Or pick a payment', x.target_payment, { type: 'number' })}
       ${field('first_due', 'First payment due', x.first_due, { type: 'date' })}${field('back_gross', 'Back-end gross (reserve, products)', x.back_gross, { type: 'number' })}</div>
       <div class="f wide sec"><i>3</i>Paperwork</div>
-      <div class="f wide paper"><div id="papers"></div>
+      <div class="f wide paper"><div id="papers"></div><input type="file" id="ownpdf" accept="application/pdf,.pdf" hidden>
         <div class="paper-act"><button type="button" class="btn primary" id="printpack">${icon('forms')} Print the paperwork</button><button type="button" class="btn" id="forms">Other packs and forms</button>
         ${d ? `<button type="button" class="btn" id="jacket">Deal jacket${FM.jacketOf(d).length ? ' ' + FM.jacketOf(d).length : ''}</button>` : ''}${d && addon('lenders') && L.isFinanced(x.type) ? '<button type="button" class="btn" id="credit">Credit application</button>' : ''}${d ? '<button type="button" class="btn" id="money">Money received</button>' : ''}</div></div>
       <div class="f wide sec"><i>4</i>Finish the sale</div>
@@ -1215,7 +1226,42 @@ function dealForm(d = null, preset = {}) {
       const pk = FM.packFor(S.dealer, v, car), ready = v.customer_id && v.vehicle_id && pk;
       $('#printpack', el).style.display = ready ? '' : 'none';
       $('#papers', el).innerHTML = !ready ? '<p class="muted">Pick a buyer and a car, and the right papers show here.</p>'
-        : `<b>${esc(pk.name)}</b><p class="muted">${FM.packItems(pk.items, dealContext({ ...x, ...v }), pk.mine).map(k => esc(FM.formName(k))).join(' · ')}</p>`;
+        : paperList(pk, FM.packItems(pk.items, dealContext({ ...x, ...v, papers: now()?.papers }), pk.mine), now());
+    };
+    // The dealership's own PDFs on this deal. They save on their own, apart from the rest of the form.
+    const now = () => { const o = d && (byId('deals', d.id) || d); return o && { ...o, papers: { ...o.papers, ...just } }; };
+    let just = {}; // what was just added or taken out, before the database says so
+    let spots = [], reopen = false; // a new deal is saved first, then opens again to take the PDFs
+    const paperList = (pk, keys, deal) => {
+      const left = FM.ownMissing(keys, deal), used = {};
+      const row = k => {
+        if (!FM.OWN.includes(k)) return `<li><span>${esc(FM.formName(k))}</span></li>`;
+        const p = FM.ownPaper(deal, k), first = p && used[p.id]; if (p && !first) used[p.id] = k;
+        return `<li class="own ${p ? 'has' : 'no'}"><span>${esc(FM.formName(k).replace(' (your PDF)', ''))}<small>${p ? (first ? `In the same PDF as the ${FM.ownShort[first]}` : `${esc(p.name)} · ${p.pages} page${p.pages === 1 ? '' : 's'}`) : esc(FM.formNote(k))}</small></span>
+          ${p ? `<button type="button" class="linkbtn" data-oo="${k}">Open</button><button type="button" class="linkbtn" data-or="${k}">Remove</button>` : `<button type="button" class="btn small" data-oa="${k}">Add PDF</button>`}</li>`;
+      };
+      return `<b>${esc(pk.name)}</b>${left.length ? `<p class="need">${left.length === 1 ? '1 paper' : left.length + ' papers'} still to add. Print ${left.length === 1 ? 'it' : 'them'} in DealerCenter for this deal, save as PDF, and add ${left.length === 1 ? 'it' : 'them'} here.</p>` : ''}
+        <ol class="paperlist">${keys.map(row).join('')}</ol>${left.length > 1 ? `<button type="button" class="btn small" data-oa="${left.join(' ')}">${left.length === 3 ? 'One PDF has all three' : 'One PDF has both'}</button>` : ''}`;
+    };
+    $('#papers', el).onclick = async e => {
+      const b = e.target.closest('[data-oa],[data-oo],[data-or]'); if (!b) return;
+      if (!d) { reopen = true; return $('#save', el).click(); }
+      if (b.dataset.oa) { spots = b.dataset.oa.split(' '); $('#ownpdf', el).value = ''; return $('#ownpdf', el).click(); }
+      const k = b.dataset.oo || b.dataset.or, p = FM.ownPaper(now(), k); if (!p) return;
+      try {
+        if (b.dataset.oo) return await PP.open(papersCtx(), p);
+        const same = FM.OWN.filter(o => FM.ownPaper(now(), o)?.id === p.id);
+        if (!ask(`Take "${p.name}" out of this deal?${same.length > 1 ? ` It holds the ${same.map(o => FM.ownShort[o]).join(', ')}.` : ''} Packs you already printed keep their copy in the deal jacket.`)) return;
+        await PP.remove(papersCtx(), d.id, same); just = { ...just, ...Object.fromEntries(same.map(o => [o, null])) }; calc(); toast('Taken out');
+      } catch (err) { toast(explain(err), 9000); }
+    };
+    $('#ownpdf', el).onchange = async e => {
+      const file = e.target.files[0]; if (!file) return;
+      try {
+        toast('Adding ' + file.name + '…', 30000);
+        const pdf = await PP.readPdf(file);
+        const line = await PP.add(papersCtx(), d.id, spots, pdf); just = { ...just, ...Object.fromEntries(spots.map(o => [o, line])) }; calc(); toast(`${file.name} is on this deal`);
+      } catch (err) { toast(`${file.name} wasn't added: ${explain(err)}`, 9000); }
     };
     const calc = () => {
       sync();
@@ -1287,7 +1333,7 @@ function dealForm(d = null, preset = {}) {
       return L.clean(L.DEAL_FIELDS, { ...v, amount_financed: r.amountFinanced, payment: L.isFinanced(v.type) ? r.payment : 0, term: L.isFinanced(v.type) ? r.term : 0, total_sale_price: r.totalSalePrice });
     };
     busy($('#save', el), async () => {
-      const v = readForm(f);
+      const v = readForm(f), again = reopen; reopen = false;
       if (!v.customer_id || !v.vehicle_id) return toast('Pick a buyer and a car');
       const bad = L.badNumbers(L.DEAL_FIELDS, v);
       if (bad.length) return toast(bad.join('. ') + '.');
@@ -1308,8 +1354,9 @@ function dealForm(d = null, preset = {}) {
       const before = d ? { ...byId('deals', d.id) || d } : null;
       const r = await store.save('deals', d?.id, data, { base: d });
       await store.afterDeal(before, { ...(before || {}), ...r.changes, id: r.id });
-      close(); if (r.state !== 'queued') toast(r.state === 'same' ? 'Nothing changed' : 'Deal saved');
+      close(); if (r.state !== 'queued') toast(again ? 'Deal saved. Now add your PDFs' : r.state === 'same' ? 'Nothing changed' : 'Deal saved');
       await tradeToStock({ ...data, id: r.id }, before);
+      if (again && byId('deals', r.id)) dealForm(byId('deals', r.id));
     });
     busy($('#del', el), async () => {
       const car = byId('vehicles', d.vehicle_id);
@@ -1318,15 +1365,15 @@ function dealForm(d = null, preset = {}) {
     }, 'delete it');
     $('#money', el)?.addEventListener('click', () => TX.moneyDialog(taxCtx(), { ...d, ...collect() }));
     $('#credit', el)?.addEventListener('click', () => creditApp({ ...(d || {}), ...readForm(f) }));
-    $('#jacket', el)?.addEventListener('click', () => printDialog({ ...d, ...collect() }, 'jacket'));
+    $('#jacket', el)?.addEventListener('click', () => printDialog({ ...now(), ...collect() }, 'jacket'));
     busy($('#printpack', el), async () => {
-      const deal = { ...(d || {}), ...collect() };
-      printPack(deal, dealContext(deal, await paidOn(d?.id)), FM.packFor(S.dealer, deal, byId('vehicles', deal.vehicle_id)));
+      const deal = { ...(now() || {}), ...collect() };
+      await printPack(deal, dealContext(deal, await paidOn(d?.id)), FM.packFor(S.dealer, deal, byId('vehicles', deal.vehicle_id)));
     }, 'print it');
     $('#forms', el).onclick = () => {
       const v = readForm(f);
       if (!v.customer_id || !v.vehicle_id) return toast('Pick a buyer and a car first');
-      printDialog({ ...(d || {}), ...collect() });
+      printDialog({ ...(now() || {}), ...collect() });
     };
   });
 }
@@ -1639,7 +1686,7 @@ VIEWS.forms = main => {
     ${missing.length ? `<div class="card warn-text">Your dealer license (GDN), phone and address print on every form. Add them in <a href="#/settings">Settings & add-ons</a>.</div>` : ''}
     <div class="card"><h2>Blank print packs</h2><p class="muted">Your dealership is filled in, everything else is left to fill by hand.</p>
       <div class="formlist">${packs.map((pk, i) => `<button class="btn" data-bp="${i}"><b>${esc(pk.name)}</b><span>${pk.items.length} forms</span></button>`).join('')}</div></div>
-    ${FM.CATS.map(c => { const ks = FM.LIBRARY.filter(k => FM.catOf(k) === c && !['contract', 'schedule', 'recap', 'title_worksheet', 'window_sticker', 'hang_tag'].includes(k));
+    ${FM.CATS.map(c => { const ks = FM.LIBRARY.filter(k => FM.catOf(k) === c && !['contract', 'schedule', 'recap', 'title_worksheet', 'window_sticker', 'hang_tag', ...FM.OWN].includes(k));
       return ks.length ? `<div class="card"><h2>${esc(c)}</h2><div class="formlist">${ks.map(k => `<button class="btn" data-blank="${k}"><b>${esc(FM.formName(k))}</b><span>${esc(FM.formNote(k))}</span></button>`).join('')}</div></div>` : ''; }).join('')}
     <div class="card"><h2>Other official forms</h2><p class="muted">These open on the state or IRS website.</p>
       <div class="formlist">${Object.values(FM.LINKS).map(([n, u]) => `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener"><b>${esc(n)}</b><span>${esc(hostOf(u))}</span></a>`).join('')}</div></div>`;

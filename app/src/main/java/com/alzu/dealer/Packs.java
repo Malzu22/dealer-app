@@ -17,10 +17,10 @@ import java.util.Locale;
 final class Packs {
     private Packs() {}
 
-    /** Goes up when the starting packs change, so a dealership that saved its packs before gets the new ones, once. */
-    static final int V = 3;
+    /** Goes up when the starting packs change, so a dealership that saved its packs before gets the change, once. */
+    static final int V = 4;
 
-    private static final String[] CASH = {Docs.TX_130U, Docs.CASH_BOS, Docs.ODOMETER, Docs.PURCHASE_AGREEMENT, Docs.BUYERS_GUIDE, Docs.TX_POA, Docs.TX_POA_CO};
+    private static final String[] CASH = {Docs.TX_130U, Docs.OWN_BOS, Docs.OWN_ODO, Docs.OWN_MVPA, Docs.BUYERS_GUIDE, Docs.TX_POA, Docs.TX_POA_CO};
 
     static final class Pack {
         /** As saved, with anything this app doesn't know, so saving never loses it. */
@@ -38,6 +38,19 @@ final class Packs {
         boolean brand() { return o.optBoolean("brand"); }
         /** Made by the dealership: prints exactly what was picked. */
         boolean mine() { return o.optBoolean("mine"); }
+
+        /** Before version 4 the cash packs held Dealer Desk's own bill of sale, odometer disclosure and purchase agreement. */
+        private void toOwn() {
+            JSONArray a = o.optJSONArray("items"), n = new JSONArray();
+            for (int i = 0; a != null && i < a.length(); i++) {
+                String k = a.optString(i);
+                n.put(Docs.CASH_BOS.equals(k) ? Docs.OWN_BOS : Docs.ODOMETER.equals(k) ? Docs.OWN_ODO : Docs.PURCHASE_AGREEMENT.equals(k) ? Docs.OWN_MVPA : k);
+            }
+            try {
+                o.put("items", n);
+            } catch (JSONException ignored) {
+            }
+        }
 
         List<String> all() {
             LinkedHashSet<String> l = new LinkedHashSet<>();
@@ -92,6 +105,7 @@ final class Packs {
         List<Pack> l = new ArrayList<>();
         for (int i = 0; i < saved.length(); i++) if (saved.optJSONObject(i) != null) l.add(new Pack(saved.optJSONObject(i)));
         if (version >= V) return l;
+        if (version >= 3) return toOwn(l);
         List<Pack> out = new ArrayList<>();
         for (Pack p : starting()) if (p.id().startsWith("cash_") && find(l, p.key()) == null) out.add(p);
         for (Pack p : l) {
@@ -100,7 +114,12 @@ final class Packs {
             for (int i = 0; a != null && i < a.length(); i++) was.append(i > 0 ? " " : "").append(a.optString(i));
             if (replaced(p.id()).isEmpty() || !replaced(p.id()).contentEquals(was)) out.add(p);
         }
-        return out;
+        return toOwn(out);
+    }
+
+    private static List<Pack> toOwn(List<Pack> l) {
+        for (Pack p : l) if (!p.mine() && "cash".equals(p.type())) p.toOwn();
+        return l;
     }
 
     static List<Pack> all(Prefs prefs) {

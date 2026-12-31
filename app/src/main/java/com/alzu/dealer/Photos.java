@@ -188,6 +188,21 @@ final class Photos {
         }
 
         @Override
+        public byte[] paper(String id) {
+            File f = Papers.file(c, id);
+            try {
+                return f.exists() ? Papers.read(new java.io.FileInputStream(f), Papers.MAX_BYTES) : null;
+            } catch (Exception e) {
+                return null;
+            }
+        }
+
+        @Override
+        public void storePaper(String id, byte[] pdf) throws Exception {
+            Papers.write(Papers.file(c, id), pdf);
+        }
+
+        @Override
         public String cover(String name, String small) {
             String u = has(name) ? copy(name, 720, 72) : "";
             return u.isEmpty() ? small : u;

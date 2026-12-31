@@ -305,7 +305,8 @@ public class ScreenTest {
         Db.Vehicle v = car();
         Db.Customer ana = buyer("Ana", "Lopez");
         DealActivity a = open(DealActivity.class, new Intent().putExtra("customer_id", ana.id).putExtra("vehicle_id", v.id));
-        assertTrue(papers(a), papers(a).contains("Cash deal, clean title") && papers(a).contains("Purchase agreement (cash deal)"));
+        assertTrue(papers(a), papers(a).contains("Cash deal, clean title") && papers(a).contains("3 papers still to add") && papers(a).contains("4.  Purchase agreement\n"));
+        assertFalse("none of our own three", papers(a).contains("(cash deal)"));
         assertFalse("no old bill of sale on a cash deal", words(a).contains("Buyer's order and bill of sale"));
         assertFalse(words(a).toLowerCase().contains("attorney or"));
 
@@ -349,6 +350,72 @@ public class ScreenTest {
         tap(p, "Delete this pack");
         answer(AlertDialog.BUTTON_POSITIVE);
         assertEquals(Packs.starting().size(), Packs.all(new Prefs(c)).size());
+        OfficialForms.app = null;
+        OfficialForms.folder = null;
+    }
+
+    static byte[] pdf(String name) throws Exception {
+        return Papers.read(new java.io.FileInputStream(new File(System.getProperty("repo", ".."), "tools/webtest/pdf/" + name)), Papers.MAX_BYTES);
+    }
+
+    @Test
+    public void theirOwnPdfsOnADeal() throws Exception {
+        OfficialForms.app = c;
+        OfficialForms.folder = new java.io.File(System.getProperty("repo", ".."), "app/src/main/assets");
+        new Prefs(c).savePacks(null, 0);
+        Db.Vehicle v = car();
+        Db.Customer ana = buyer("Ana", "Lopez");
+        DealActivity a = open(DealActivity.class, new Intent().putExtra("customer_id", ana.id).putExtra("vehicle_id", v.id));
+        // A new deal is saved first, then the phone's file picker opens.
+        tap(a, "Add PDF: bill of sale");
+        Db.Deal d = db.allDeals().get(0);
+        Intent asked = Shadows.shadowOf(a).getNextStartedActivityForResult().intent;
+        assertEquals("application/pdf", asked.getType());
+        android.net.Uri uri = android.net.Uri.parse("content://files/my-bill.pdf");
+        Shadows.shadowOf(c.getContentResolver()).registerInputStream(uri, new java.io.ByteArrayInputStream(pdf("example-bill.pdf")));
+        a.onActivityResult(Ui.REQ_PAPER, Activity.RESULT_OK, new Intent().setData(uri));
+        assertTrue(papers(a), papers(a).contains("my-bill.pdf  \u00B7  1 page") && papers(a).contains("2 papers still to add"));
+        JSONObject p = Papers.of(db.deal(d.id), Docs.OWN_BOS);
+        org.junit.Assert.assertArrayEquals("kept exactly as it was", pdf("example-bill.pdf"), Papers.read(new java.io.FileInputStream(Papers.file(c, p.getString("id"))), Papers.MAX_BYTES));
+
+        // One file for the two others.
+        tap(a, "One PDF has both");
+        uri = android.net.Uri.parse("content://files/rest.pdf");
+        Shadows.shadowOf(c.getContentResolver()).registerInputStream(uri, new java.io.ByteArrayInputStream(pdf("example-all-three.pdf")));
+        a.onActivityResult(Ui.REQ_PAPER, Activity.RESULT_OK, new Intent().setData(uri));
+        assertTrue(papers(a), papers(a).contains("rest.pdf  \u00B7  5 pages") && papers(a).contains("In the same PDF as the odometer disclosure") && !papers(a).contains("still to add"));
+
+        // Something that isn't a PDF, or has too many problems, is refused and changes nothing.
+        d = db.deal(d.id);
+        for (String bad : new String[]{"hello", "%PDF-1.4 broken"}) {
+            try {
+                Papers.add(c, db, d, java.util.Collections.singletonList(Docs.OWN_BOS), bad.getBytes("UTF-8"), "bad.pdf");
+                org.junit.Assert.fail(bad);
+            } catch (Exception e) {
+                assertTrue(e.getMessage(), e.getMessage().contains("PDF"));
+            }
+        }
+        assertEquals("my-bill.pdf", Papers.of(db.deal(d.id), Docs.OWN_BOS).getString("name"));
+
+        // The jacket's copy outlives the deal's, and the file goes when nothing uses it.
+        Packs.Pack pack = Docs.pack(Docs.PACKET, d, v, new Prefs(c));
+        List<String> items = Docs.packItems(pack.items(), pack.mine(), new Docs.Data(d, v, ana, new Prefs(c)));
+        assertEquals("[tx_130u, own_bos, own_odo, own_mvpa, buyers_guide, tx_poa]", items.toString());
+        assertEquals("Saved in the deal jacket", Jacket.add(db, d, new Prefs(c), pack.name(), items));
+        String id = Papers.of(d, Docs.OWN_BOS).getString("id"), rest = Papers.of(d, Docs.OWN_ODO).getString("id");
+        Papers.remove(c, db, d, java.util.Collections.singletonList(Docs.OWN_BOS));
+        assertTrue(Papers.of(db.deal(d.id), Docs.OWN_BOS) == null && Papers.file(c, id).exists());
+        assertEquals("the jacket still knows it", "my-bill.pdf", Papers.of(Jacket.data(c, Jacket.of(d).get(0)).d, Docs.OWN_BOS).getString("name"));
+
+        // A backup carries them.
+        java.io.ByteArrayOutputStream zip = new java.io.ByteArrayOutputStream();
+        Backup.writeZip(c, db, zip);
+        Papers.wipe(c);
+        Backup.restoreAny(c, db, zip.toByteArray());
+        assertTrue(Papers.file(c, id).exists() && Papers.file(c, rest).exists());
+        d = db.allDeals().get(0);
+        Jacket.remove(c, db, d, Jacket.of(d).get(0).id);
+        assertTrue(!Papers.file(c, id).exists() && Papers.file(c, rest).exists());
         OfficialForms.app = null;
         OfficialForms.folder = null;
     }

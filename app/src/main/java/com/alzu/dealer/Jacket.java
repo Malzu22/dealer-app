@@ -120,8 +120,10 @@ final class Jacket {
         return "Saved in the deal jacket";
     }
 
-    static void remove(Db db, Db.Deal d, String id) throws JSONException {
+    static void remove(Context c, Db db, Db.Deal d, String id) throws JSONException {
+        java.util.Map<String, Integer> before = Papers.used(d.more);
         put(db, d, id, JSONObject.NULL);
+        Papers.tidy(c, before, d);
     }
 
     private static void put(Db db, Db.Deal d, String id, Object entry) throws JSONException {

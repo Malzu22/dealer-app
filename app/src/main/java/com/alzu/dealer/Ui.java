@@ -63,6 +63,7 @@ final class Ui {
     static final int REQ_PICK_COBUYER = 53;
     static final int REQ_SAVE_COPY = 54;
     static final int REQ_PACK = 55;
+    static final int REQ_PAPER = 56;
 
     private Ui() {}
 

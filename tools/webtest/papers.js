@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const WEB = path.join(__dirname, '../../web'), SHOTS = path.join(__dirname, 'shots'), D = 'dealers/TEST';
 fs.mkdirSync(SHOTS, { recursive: true });
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 const m = {}, now = Date.now(), put = (c, id, d) => { m[`${D}/${c}/${id}`] = { updated: now, ...d }; };
 m[D] = { name: 'Example Test Motors LLC', street: '100 Sample Lot Rd', city: 'San Antonio', county: 'Bexar', state: 'TX', zip: '78299', phone: '(210) 555-0100', email: 'office@example.test', license: 'P000000', ownerUid: 'u-google', created: now,
   docFee: 150, taxRate: 6.25, invTaxRate: 0.194164, lateFee: 15, lateDays: 15, complaints: 'Sales manager, (210) 555-0100', addons: {}, vit: { 2026: { factor: 0.00194164 } }, tax: { bhph: true, sfPeriod: 'monthly', entity: 'smllc' }, sfPermit: '00000000000' };
@@ -58,7 +58,13 @@ put('expenses', 'e1', { date: '2026-12-01', category: 'rent', amount: 2500, vend
   for (const [no, name] of [['901', 'cash'], ['902', 'cash-trade'], ['903', 'finance-trade-cobuyer'], ['904', 'inhouse-trade'], ['905', 'wholesale'], ['906', 'rebuilt-out-of-state'], ['907', 'cash-repossessed-car'], ['909', 'cash-rebuilt'], ['911', 'cash-clean'], ['910', 'cash-rebuilt-long-names']]) {
     await go('deals'); await page.click(`tr:has(td.dno:text-is("#${no}"))`); await page.waitForTimeout(250);
     if (no === '904') { await page.screenshot({ path: path.join(SHOTS, '20-deal.png') }); await page.click('#money'); await page.waitForTimeout(300); await page.screenshot({ path: path.join(SHOTS, '21-money.png') }); await page.locator('.modal-back').last().locator('[data-close]').click(); }
-    if (no === '911') await page.screenshot({ path: path.join(SHOTS, '23-cash-deal.png') });
+    if (no === '911') {
+      const shot = async n => { await page.locator('#papers').scrollIntoViewIfNeeded(); await page.waitForTimeout(200); await page.screenshot({ path: path.join(SHOTS, n + '.png') }); };
+      await shot('23-cash-deal');
+      // The dealership's own PDFs (made-up example pages), read and drawn by PDF.js for real.
+      const add = async (spot, f) => { await page.click(`[data-oa="${spot}"]`); await page.setInputFiles('#ownpdf', path.join(__dirname, 'pdf', f)); await page.waitForSelector(`#papers [data-oo="${spot.split(' ')[0]}"]`); };
+      await add('own_bos', 'example-bill.pdf'); await shot('23b-cash-deal-one-added'); await add('own_odo', 'example-odometer.pdf'); await add('own_mvpa', 'example-purchase.pdf'); await shot('23c-cash-deal-all-added');
+    }
     await page.click('#forms'); await page.waitForTimeout(250);
     if (no === '911') {
       await page.screenshot({ path: path.join(SHOTS, '24-cash-print.png') }); await page.click('#mkpack'); await page.fill('#pkf [name=name]', 'My cash deal');
@@ -67,7 +73,9 @@ put('expenses', 'e1', { date: '2026-12-01', category: 'rent', amount: 2500, vend
       await page.click('#pksave'); await page.waitForTimeout(400); await page.screenshot({ path: path.join(SHOTS, '26-my-pack.png') }); await page.check('[data-pk="cash_clean"]');
     }
     if (no === '904') { await page.click('[data-t=check]'); await page.waitForTimeout(200); await page.screenshot({ path: path.join(SHOTS, '22-check.png') }); await page.click('[data-t=packs]'); }
-    await page.click('#go'); await pdf('papers-' + name); await page.locator('.modal-back [data-close]').last().click().catch(() => {}); await page.waitForTimeout(150);
+    await page.click('#go'); await page.waitForSelector('.pf-view');
+    if (no === '911') { const got = await page.evaluate(async () => { const l = [...document.querySelectorAll('.pf-own img')]; await Promise.all(l.map(i => i.decode())); return l.map(i => { const c = document.createElement('canvas'); c.width = c.height = 60; const g = c.getContext('2d'); g.drawImage(i, 0, 0, 60, 60); return i.naturalWidth > 1600 && g.getImageData(0, 0, 60, 60).data.some((v, n) => n % 4 !== 3 && v < 160); }); }); if (got.length !== 5 || got.includes(false)) errors.push('the added PDFs did not draw: ' + got); }
+    await pdf('papers-' + name); await page.locator('.modal-back [data-close]').last().click().catch(() => {}); await page.waitForTimeout(150);
   }
   // Every official form, one after the other, from the deal with the long names.
   await go('deals'); await page.click('tr:has(td.dno:text-is("#908"))'); await page.waitForTimeout(250); await page.click('#forms'); await page.click('[data-t=lib]');

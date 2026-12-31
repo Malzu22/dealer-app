@@ -6,6 +6,8 @@ import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.pdf.PdfDocument;
 
+import org.json.JSONObject;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
@@ -46,6 +48,10 @@ final class Docs {
     static final String COSIGNER_NOTICE = "cosigner_notice";
     static final String CASH_BOS = "cash_bos";
     static final String PURCHASE_AGREEMENT = "purchase_agreement";
+    // Spots for a PDF the dealership printed somewhere else for this deal, see Papers.
+    static final String OWN_BOS = "own_bos";
+    static final String OWN_ODO = "own_odo";
+    static final String OWN_MVPA = "own_mvpa";
 
     // Official forms the app treats by name. The rest of them, with their titles, come from assets/forms/official.json.
     static final String TX_130U = "tx_130u";
@@ -78,7 +84,7 @@ final class Docs {
 
     /** The dealership's own forms by section, in the order they're listed when picking forms for a pack. */
     private static final String[][] SECTIONS = {
-            {"Sale", BUYERS_GUIDE, CASH_BOS, PURCHASE_AGREEMENT, BILL_OF_SALE, WE_OWE, RECEIPT, AS_IS, INSURANCE},
+            {"Sale", BUYERS_GUIDE, OWN_BOS, OWN_ODO, OWN_MVPA, CASH_BOS, PURCHASE_AGREEMENT, BILL_OF_SALE, WE_OWE, RECEIPT, AS_IS, INSURANCE},
             {"Disclosures", ODOMETER, BRAND_ACK, AIRBAG, CONTACT, PRODUCTS},
             {"Trade-in", ODOMETER_TRADE, TRADE_EQUITY, PAYOFF},
             {"Financing", CREDIT_APP, CONTRACT, SCHEDULE, PRIVACY, COSIGNER_NOTICE, CREDIT_DENIAL},
@@ -116,6 +122,9 @@ final class Docs {
         switch (key) {
             case BUYERS_GUIDE: return "Buyers Guide";
             case BILL_OF_SALE: return "Buyer's order and bill of sale";
+            case OWN_BOS: return "Bill of sale (your PDF)";
+            case OWN_ODO: return "Odometer disclosure (your PDF)";
+            case OWN_MVPA: return "Purchase agreement (your PDF)";
             case CASH_BOS: return "Bill of sale (cash deal)";
             case PURCHASE_AGREEMENT: return "Purchase agreement (cash deal)";
             case ODOMETER: return "Odometer disclosure";
@@ -155,6 +164,9 @@ final class Docs {
 
     static String docDesc(String key) {
         switch (key) {
+            case OWN_BOS: return "The one you print from DealerCenter: DC-TX-CASH-BOS";
+            case OWN_ODO: return "The one you print from DealerCenter: DC-Multi-ODS";
+            case OWN_MVPA: return "The one you print from DealerCenter: DC-TX-MVPA, 3 pages";
             case CASH_BOS: return "One page: what was sold, for how much, and who signs";
             case PURCHASE_AGREEMENT: return "Three pages: price, terms and what the buyer initials";
             case WE_OWE: return "What the dealer still owes the buyer after the sale";
@@ -296,13 +308,20 @@ final class Docs {
     /** pack is the pack's name, printed on top, or null for a single form. */
     private static File write(Context c, File f, String key, String pack, List<String> items, Data x, boolean blank) throws Exception {
         P.fonts(appContext);
-        boolean anyOfficial = false;
-        for (String k : items) if (official(k)) anyOfficial = true;
-        if (anyOfficial) {
+        boolean anyOfficial = false, anyOwn = false;
+        for (String k : items) {
+            if (official(k)) anyOfficial = true;
+            JSONObject own = Papers.of(x.d, k);
+            if (own == null) continue;
+            anyOwn = true;
+            if (!Papers.file(c, own.optString("id")).exists()) throw new Exception("\"" + own.optString("name") + "\" isn't on this phone yet. Connect to the internet and try again");
+        }
+        if (anyOfficial || anyOwn) {
             try {
                 makeWithOfficial(c, f, pack, items, x, blank);
                 return f;
             } catch (Throwable t) {
+                if (anyOwn) throw new Exception("one of the PDFs in this pack couldn't be printed (" + t.getMessage() + ")");
                 // If the official forms can't be opened, still print the dealer forms.
                 android.util.Log.w("Docs", "official forms failed", t);
                 officialBroken = true;
@@ -313,7 +332,7 @@ final class Docs {
         if (pack != null) {
             cover(p, x, pack, items);
             for (String k : items) {
-                if (isOfficial(k) || official(k) || (blank && madeFromDeal(k))) continue;
+                if (isOfficial(k) || official(k) || Papers.spot(k) || (blank && madeFromDeal(k))) continue;
                 draw(p, x, k);
             }
             if (officialBroken) {
@@ -348,9 +367,17 @@ final class Docs {
                 cover(cov, x, pack, items);
                 open.add(append(merger, dest, cov, tmp));
             }
+            java.util.Set<String> printed = new java.util.HashSet<>();
             for (String k : items) {
                 if (blank && madeFromDeal(k)) continue;
-                if (official(k)) {
+                if (Papers.spot(k)) {
+                    // Page for page as it was added. One PDF that holds several papers prints once.
+                    JSONObject own = Papers.of(x.d, k);
+                    if (own == null || !printed.add(own.optString("id"))) continue;
+                    com.tom_roush.pdfbox.pdmodel.PDDocument o = com.tom_roush.pdfbox.pdmodel.PDDocument.load(Papers.file(c, own.optString("id")));
+                    open.add(o);
+                    merger.appendDocument(dest, o);
+                } else if (official(k)) {
                     com.tom_roush.pdfbox.pdmodel.PDDocument o = OfficialForms.fill(c, k, x, blank);
                     open.add(o);
                     merger.appendDocument(dest, o);
@@ -404,6 +431,8 @@ final class Docs {
 
     /** True when this deal can use the form. Same rules as applies() in web/js/forms.js; blank forms always print. */
     static boolean applies(String k, Data x) {
+        // An odometer disclosure is only asked for when the car needs one, but one that was added prints.
+        if (Papers.spot(k)) return x.d != null && !x.blank && (!OWN_ODO.equals(k) || Papers.of(x.d, k) != null || applies(ODOMETER, x));
         if (x.blank) return true;
         Db.Deal d = x.d;
         int sale = year(d == null || Fmt.empty(d.date) ? Fmt.today() : d.date);
@@ -443,10 +472,10 @@ final class Docs {
         boolean cash = !x.blank && x.d != null && "cash".equals(x.d.type);
         java.util.LinkedHashSet<String> each = new java.util.LinkedHashSet<>();
         for (String k : items) {
-            // A cash deal has its own bill of sale and purchase agreement, also in a pack from before they were made.
+            // On a cash deal those are the dealership's own PDFs, also in a pack from before there were spots for them.
             if (!mine && cash && BILL_OF_SALE.equals(k)) {
-                each.add(CASH_BOS);
-                each.add(PURCHASE_AGREEMENT);
+                each.add(OWN_BOS);
+                each.add(OWN_MVPA);
             } else {
                 each.add(k);
             }
@@ -458,25 +487,25 @@ final class Docs {
                 l.remove(TX_POA_CO);
                 l.remove(TX_POA_TRADE);
             }
-            return l;
+            return usable(l, x);
         }
         // A pack someone made prints what they picked, nothing added.
         if (mine) return usable(l, x);
         Db.Deal d = x.d;
         boolean trade = x.trade();
-        if (trade && l.contains(ODOMETER) && !l.contains(ODOMETER_TRADE)) l.add(l.indexOf(ODOMETER) + 1, ODOMETER_TRADE);
+        if (trade && (l.contains(ODOMETER) || l.contains(OWN_ODO)) && !l.contains(ODOMETER_TRADE)) l.add(Math.max(l.indexOf(ODOMETER), l.indexOf(OWN_ODO)) + 1, ODOMETER_TRADE);
         // A rebuilt, salvage or flood title needs the buyer's signed disclosure (43 TAC 215.160).
         if (x.v.branded() && !l.contains(BRAND_ACK)) {
-            int at = Math.max(l.indexOf(BILL_OF_SALE), l.indexOf(PURCHASE_AGREEMENT));
+            int at = Math.max(Math.max(l.indexOf(BILL_OF_SALE), l.indexOf(PURCHASE_AGREEMENT)), l.indexOf(OWN_MVPA));
             l.add(at < 0 ? Math.min(1, l.size()) : at + 1, BRAND_ACK);
         }
         if (d != null) {
             // Papers this deal can't go without, added at the end when the pack doesn't have them.
             boolean fin = d.financed(), ws = "wholesale".equals(d.type);
             must(l, !ws, BUYERS_GUIDE);
-            if (!l.contains(cash ? CASH_BOS : BILL_OF_SALE)) l.add(0, cash ? CASH_BOS : BILL_OF_SALE);
-            must(l, cash, PURCHASE_AGREEMENT);
-            must(l, !ws, ODOMETER);
+            if (cash ? !l.contains(CASH_BOS) && !l.contains(OWN_BOS) : !l.contains(BILL_OF_SALE)) l.add(0, cash ? OWN_BOS : BILL_OF_SALE);
+            must(l, cash && !l.contains(PURCHASE_AGREEMENT), OWN_MVPA);
+            must(l, !ws && !l.contains(ODOMETER), cash ? OWN_ODO : ODOMETER);
             must(l, !ws, TX_130U);
             must(l, fin, CREDIT_APP);
             must(l, "bhph".equals(d.type), CONTRACT);
@@ -493,7 +522,7 @@ final class Docs {
                 l.add(at < 0 ? l.size() : at, TRADE_EQUITY);
             }
             // Money was recorded at the sale, so the buyer gets a receipt for it.
-            if (!l.contains(RECEIPT) && !l.contains(CASH_BOS) && receivedAtSale(x) > 0) l.add(RECEIPT);
+            if (!l.contains(RECEIPT) && !l.contains(CASH_BOS) && !l.contains(OWN_BOS) && receivedAtSale(x) > 0) l.add(RECEIPT);
             // A deal with nothing paid at signing needs no receipt.
             if (receiptAmount(x) <= 0) l.remove(RECEIPT);
         }
@@ -1168,7 +1197,8 @@ final class Docs {
         int n = 1;
         for (String k : items) {
             String line = "**" + n + ". " + docName(k) + "**";
-            if (official(k)) line += "  Official form" + (p.blank ? "." : ", filled in from the deal.");
+            if (Papers.spot(k)) line += Papers.of(x.d, k) != null ? "  Your own PDF." : "  NOT ADDED YET. Print it separately.";
+            else if (official(k)) line += "  Official form" + (p.blank ? "." : ", filled in from the deal.");
             else if (isOfficial(k)) line += "  Official form, not in this PDF. Print it from the agency's website.";
             else if (BRAND_ACK.equals(k)) line += "  Buyer signs it separately and gets the original.";
             else if (p.blank && madeFromDeal(k)) line += "  Made from a saved deal in the app, so it's not in the blank pack.";

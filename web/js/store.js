@@ -94,6 +94,12 @@ export function createStore({ S, me, dref, dcol, toast, ask, onVehicle, logActiv
     logActivity(entry ? 'saved in deal jacket' : 'removed from deal jacket', entry ? `${entry.name}, deal ${entry.deal.deal_no || ''}` : dealId);
     return r;
   }
+  /** Puts the dealership's own PDFs in a deal's spots, or empties them (null). The other spots aren't touched. */
+  async function papers(dealId, spots, did) {
+    const r = await settle(F.updateDoc(dref('deals', dealId), stamp(Object.fromEntries(Object.entries(spots).map(([k, v]) => ['papers.' + k, v || null])))), late('The PDF'));
+    logActivity('deal papers', `${did}, deal ${byId('deals', dealId)?.deal_no || ''}`);
+    return r;
+  }
   async function addNote(data) {
     return settle(F.setDoc(F.doc(dcol('notes')), stamp({ by: me(), date: L.today(), at: Date.now(), ...data })), late('The note'));
   }
@@ -112,7 +118,7 @@ export function createStore({ S, me, dref, dcol, toast, ask, onVehicle, logActiv
       progress(i, writes.length);
     }
   }
-  return { save, jacket, remove, restore, afterDeal, addNote, bulk, byId, refresh, stamp };
+  return { save, jacket, papers, remove, restore, afterDeal, addNote, bulk, byId, refresh, stamp };
 }
 
 /** Signs out and clears this device's copy of the data, without losing changes that haven't been sent. */

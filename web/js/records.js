@@ -208,6 +208,8 @@ export function importSummary(p) {
 }
 
 // ---------- backup files ----------
+/** The PDFs a deal points to, in its spots or in its jacket. */
+export const dealPapers = d => new Set([d, ...Object.values(d?.jacket || {}).map(e => e?.deal)].flatMap(o => Object.values(o?.papers || {})).map(p => p?.id).filter(Boolean));
 export const BACKUP_COLS = ['vehicles', 'customers', 'deals', 'notes', 'payments', 'expenses', 'taxperiods'];
 const SETTINGS_SKIP = new Set(['id', 'ownerUid', 'created', 'slug', 'siteEnabled', 'lastBackup', 'rev']);
 export function settingsOf(dealer) { return Object.fromEntries(Object.entries(dealer || {}).filter(([k]) => !SETTINGS_SKIP.has(k))); }

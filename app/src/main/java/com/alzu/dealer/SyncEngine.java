@@ -10,6 +10,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -30,6 +31,14 @@ final class SyncEngine {
         String cover(String name, String small);
 
         void store(String name, String dataUrl) throws Exception;
+
+        /** A deal's own PDF, or null when it isn't on this phone. */
+        default byte[] paper(String id) {
+            return null;
+        }
+
+        default void storePaper(String id, byte[] pdf) throws Exception {
+        }
     }
 
     private static final long WEEK = 7 * 86400000L, SETTINGS_EVERY = 10 * 60000L;
@@ -236,12 +245,16 @@ final class SyncEngine {
                     entries = upload(id, r, changes.getJSONArray("photos"));
                     send.put("photos", entries);
                 }
+                Map<String, Integer> had = "deals".equals(table) && r.base != null ? Papers.used(r.base) : new java.util.HashMap<String, Integer>();
+                if ("deals".equals(table)) sendPapers(r);
                 JSONObject sent = new JSONObject(send.toString());
                 send.put("updated", r.updated > 0 ? r.updated : System.currentTimeMillis());
                 send.put("updated_by", acc.who());
                 if (send.has("deleted")) send.put("deleted_by", send.optLong("deleted") > 0 ? acc.who() : "");
                 String time = cloud.commit(isNew ? Cloud.Write.create(path, send, true) : Cloud.Write.change(path, send, r.cloudTime, true));
                 List<String> dropped = accepted(table, id, r, sent, entries, time);
+                Map<String, Integer> has = Papers.used(r.now);
+                for (String p : had.keySet()) if (!has.containsKey(p)) for (int i = 0; i < had.get(p); i++) dropped.add(p + "_" + i);
                 afterwards(table, id, r, isNew, sent, dropped);
                 return;
             } catch (JSONException e) {
@@ -365,6 +378,53 @@ final class SyncEngine {
         } catch (JSONException ignored) {
         } catch (Cloud.Err e) {
             if (e.kind == Cloud.Err.OFFLINE || e.kind == Cloud.Err.BUSY) throw e;
+        }
+    }
+
+    // ---------- A deal's own PDFs ----------
+
+    private static final String PDF = "data:application/pdf;base64,";
+
+    /** Sends the PDFs this deal points to that the website doesn't have yet, before the deal itself. */
+    private void sendPapers(SyncStore.Row r) throws Cloud.Err, JSONException {
+        for (Map.Entry<String, Integer> p : Papers.used(r.now).entrySet()) {
+            String id = p.getKey();
+            if (Papers.sent(db, id)) continue;
+            byte[] b = files.paper(id);
+            if (b == null) continue; // it came from the website, or its file is gone
+            for (int i = 0; i * Papers.PART < b.length; i++) {
+                int at = i * Papers.PART;
+                JSONObject doc = new JSONObject().put("carId", "deal:" + r.cloudId).put("paper", id).put("part", i)
+                        .put("data", PDF + android.util.Base64.encodeToString(b, at, Math.min(Papers.PART, b.length - at), android.util.Base64.NO_WRAP)).put("at", System.currentTimeMillis()).put("by", acc.who());
+                try {
+                    cloud.commit(Cloud.Write.create(root() + "/photos/" + id + "_" + i, doc, false));
+                } catch (Cloud.Err e) {
+                    if (e.kind != Cloud.Err.EXISTS) throw e;
+                }
+            }
+            Papers.sent(db, id, true);
+        }
+    }
+
+    /** Downloads a PDF that was added on the website or another phone. */
+    boolean fetchPaper(String id, int parts) throws Cloud.Err {
+        if (!Papers.safeId(id)) return false;
+        java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
+        try {
+            for (int i = 0; i < parts; i++) {
+                Cloud.Doc d = cloud.get(root() + "/photos/" + id + "_" + i);
+                String s = d == null ? "" : d.data.optString("data");
+                if (!s.startsWith(PDF)) return false;
+                all.write(android.util.Base64.decode(s.substring(PDF.length()), android.util.Base64.DEFAULT));
+                if (all.size() > Papers.MAX_BYTES) return false;
+            }
+            files.storePaper(id, all.toByteArray());
+            Papers.sent(db, id, true);
+            return true;
+        } catch (Cloud.Err e) {
+            throw e;
+        } catch (Exception e) {
+            return false;
         }
     }
 

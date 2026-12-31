@@ -42,6 +42,9 @@ export const FORMS = {
   bill_of_sale: ["Buyer's order and bill of sale", 'Price, fees, tax, trade and what\'s due'],
   cash_bos: ['Bill of sale (cash deal)', 'One page: what was sold, for how much, and who signs'],
   purchase_agreement: ['Purchase agreement (cash deal)', 'Three pages: price, terms and what the buyer initials'],
+  own_bos: ['Bill of sale (your PDF)', 'The one you print from DealerCenter: DC-TX-CASH-BOS'],
+  own_odo: ['Odometer disclosure (your PDF)', 'The one you print from DealerCenter: DC-Multi-ODS'],
+  own_mvpa: ['Purchase agreement (your PDF)', 'The one you print from DealerCenter: DC-TX-MVPA, 3 pages'],
   brand_ack: ['Rebuilt or branded title disclosure', 'Buyer signs that the car has a rebuilt, salvage or flood title'],
   odometer: ['Odometer disclosure', 'Federal mileage statement'],
   odometer_trade: ['Trade-in odometer disclosure', 'Mileage statement for the car traded in'],
@@ -67,6 +70,13 @@ export const FORMS = {
   window_sticker: ['Window sticker', 'Price, miles and details for the car window'],
   hang_tag: ['Mirror hang tags', 'Four tags per page with stock #, car, miles and price'],
 };
+// Spots in a pack for a PDF the dealership printed somewhere else for this deal (web/js/papers.js). Dealer Desk has no
+// wording of its own for these: a spot prints the file that was added to the deal, as it is, or nothing.
+export const OWN = ['own_bos', 'own_odo', 'own_mvpa'];
+export const ownPaper = (d, k) => { const p = OWN.includes(k) ? d?.papers?.[k] : null; return p?.id ? p : null; };
+export const ownShort = { own_bos: 'bill of sale', own_odo: 'odometer disclosure', own_mvpa: 'purchase agreement' };
+/** The spots in this pack that still wait for their PDF. */
+export const ownMissing = (keys, d) => keys.filter(k => OWN.includes(k) && !ownPaper(d, k));
 // Links for forms that aren't filled in here.
 export const LINKS = {
   tx_all: ['All TxDMV forms', 'https://www.txdmv.gov/forms'],
@@ -86,7 +96,7 @@ export const CATS = ['Title and registration', 'Buyers Guide', 'Sale', 'Disclosu
 const CAT_OF = {
   tx_130u: 0, tx_poa: 0, tx_poa_co: 0, tx_vtn: 0, tx_repo: 0, tx_rebuilt: 0, title_worksheet: 7,
   buyers_guide: 1,
-  bill_of_sale: 2, cash_bos: 2, purchase_agreement: 2, receipt: 2, we_owe: 2, as_is: 2, insurance: 2,
+  own_bos: 2, own_odo: 2, own_mvpa: 2, bill_of_sale: 2, cash_bos: 2, purchase_agreement: 2, receipt: 2, we_owe: 2, as_is: 2, insurance: 2,
   odometer: 3, airbag: 3, contact_consent: 3, optional_products: 3, brand_ack: 3,
   trade_equity: 4, odometer_trade: 4, trade_payoff: 4, tx_poa_trade: 4, tx_vtn_trade: 4,
   credit_app: 5, credit_denial: 5, cosigner_notice: 5, contract: 5, schedule: 5, privacy: 5,
@@ -105,6 +115,8 @@ const NEEDS = { odometer: 'miles', odometer_trade: 'tradeMiles', trade_equity: '
 export const tradeName = d => [+d.trade_year || '', d.trade_make, d.trade_model].filter(Boolean).join(' ') || d.trade_desc || 'Trade-in';
 export const hasTrade = d => !!d && ((!empty(d.trade_desc) && String(d.trade_desc) !== '0') || !empty(d.trade_vin) || +d.trade_allowance > 0 || +d.trade_year > 0 || !empty(d.trade_make));
 function applies(k, x) {
+  // An odometer disclosure is only asked for when the car needs one, but one that was added prints.
+  if (OWN.includes(k)) return !!x.d && !x.blank && (k !== 'own_odo' || !!ownPaper(x.d, k) || applies('odometer', x));
   const n = NEEDS[k];
   if (!n || x.blank) return !['deal', 'bhph'].includes(n) || !x.blank;
   if (n === 'any') return true;
@@ -134,7 +146,7 @@ function applies(k, x) {
 // ---------- Print packs ----------
 // A pack is a named, ordered list of forms. These are the starting packs; each dealership can change them and
 // make its own (mine: true), which print exactly the forms that were picked.
-const CASH_ITEMS = ['tx_130u', 'cash_bos', 'odometer', 'purchase_agreement', 'buyers_guide', 'tx_poa', 'tx_poa_co'];
+const CASH_ITEMS = ['tx_130u', ...OWN, 'buyers_guide', 'tx_poa', 'tx_poa_co'];
 export const DEFAULT_PACKS = [
   { id: 'cash_clean', name: 'Cash deal, clean title', for: 'cash', items: CASH_ITEMS },
   { id: 'cash_rebuilt', name: 'Cash deal, rebuilt title', for: 'cash', brand: true, items: [...CASH_ITEMS, 'brand_ack'] },
@@ -142,17 +154,20 @@ export const DEFAULT_PACKS = [
   { id: 'bhph', name: 'BHPH deal pack', for: 'bhph', items: ['credit_app', 'bill_of_sale', 'trade_equity', 'contract', 'schedule', 'privacy', 'receipt', 'tx_130u', 'tx_poa', 'tx_poa_co', 'insurance', 'odometer', 'airbag', 'contact_consent', 'optional_products', 'buyers_guide', 'we_owe'] },
   { id: 'wholesale', name: 'Wholesale pack', for: 'wholesale', items: ['bill_of_sale', 'odometer', 'tx_14313', 'tx_poa', 'tx_vtn'] },
 ];
-/** Goes up when the starting packs change, so a dealership that saved its packs before gets the new ones, once. */
-export const PACKS_V = 3;
+/** Goes up when the starting packs change, so a dealership that saved its packs before gets the change, once. */
+export const PACKS_V = 4;
 // Starting packs that were replaced. One that was never changed goes away; one that was changed stays.
 const OLD_PACKS = {
   cash: 'bill_of_sale receipt tx_poa_co tx_poa tx_130u insurance odometer airbag optional_products contact_consent buyers_guide we_owe',
   trade: 'tx_130u bill_of_sale as_is odometer odometer_trade trade_payoff tx_poa_trade tx_vtn_trade buyers_guide tx_poa tx_repo',
   basic: 'tx_130u bill_of_sale odometer buyers_guide tx_poa',
 };
+const TO_OWN = { cash_bos: 'own_bos', odometer: 'own_odo', purchase_agreement: 'own_mvpa' };
 export const packsOf = dealer => {
   let list = Array.isArray(dealer?.packs) && dealer.packs.length ? dealer.packs : DEFAULT_PACKS;
-  if (list !== DEFAULT_PACKS && !(dealer.packsV >= PACKS_V)) list = [...DEFAULT_PACKS.filter(p => p.id.startsWith('cash_') && !list.some(o => o.id === p.id)), ...list.filter(p => OLD_PACKS[p.id] !== (p.items || []).join(' '))];
+  if (list !== DEFAULT_PACKS && !(dealer.packsV >= 3)) list = [...DEFAULT_PACKS.filter(p => p.id.startsWith('cash_') && !list.some(o => o.id === p.id)), ...list.filter(p => OLD_PACKS[p.id] !== (p.items || []).join(' '))];
+  // Before version 4 the cash packs held Dealer Desk's own bill of sale, odometer disclosure and purchase agreement.
+  if (list !== DEFAULT_PACKS && !(dealer.packsV >= 4)) list = list.map(p => p.mine || p.for !== 'cash' ? p : { ...p, items: (p.items || []).map(k => TO_OWN[k] || k) });
   return list.map(p => ({ ...p, items: [...new Set((p.items || []).map(k => k === 'buyers_guide_dd' ? 'buyers_guide' : k))].filter(k => FORMS[k] || OFFICIAL[k]) }));
 };
 /** The pack that fits a deal: the newest one the dealership made for its type, else the starting one, and on a cash deal
@@ -169,19 +184,19 @@ export function packItems(items, x, mine = false) {
   const fit = l => l.filter(k => applies(k, x) && !(x.blank && ['tx_poa_co', 'tx_poa_trade'].includes(k) && l.includes('tx_poa')));
   if (mine) return fit(items); // a pack someone made prints what they picked, nothing added
   const d = x.d, cash = d?.type === 'cash' && !x.blank;
-  // A cash deal has its own bill of sale and purchase agreement, also in a pack from before they were made.
-  const l = [...new Set(items.flatMap(k => k === 'bill_of_sale' && cash ? ['cash_bos', 'purchase_agreement'] : [k]))];
-  if (hasTrade(d) && l.includes('odometer') && !l.includes('odometer_trade')) l.splice(l.indexOf('odometer') + 1, 0, 'odometer_trade');
-  if (!x.blank && x.v.brand && !l.includes('brand_ack')) { const at = Math.max(l.indexOf('bill_of_sale'), l.indexOf('purchase_agreement')); l.splice(at < 0 ? Math.min(1, l.length) : at + 1, 0, 'brand_ack'); }
+  // On a cash deal those are the dealership's own PDFs, also in a pack from before there were spots for them.
+  const l = [...new Set(items.flatMap(k => k === 'bill_of_sale' && cash ? ['own_bos', 'own_mvpa'] : [k]))];
+  if (hasTrade(d) && (l.includes('odometer') || l.includes('own_odo')) && !l.includes('odometer_trade')) l.splice(Math.max(l.indexOf('odometer'), l.indexOf('own_odo')) + 1, 0, 'odometer_trade');
+  if (!x.blank && x.v.brand && !l.includes('brand_ack')) { const at = Math.max(l.indexOf('bill_of_sale'), l.indexOf('purchase_agreement'), l.indexOf('own_mvpa')); l.splice(at < 0 ? Math.min(1, l.length) : at + 1, 0, 'brand_ack'); }
   // Papers this deal can't go without, added at the end when the pack doesn't have them.
   if (d && !x.blank) {
     const fin = L.isFinanced(d.type), ws = d.type === 'wholesale';
-    const must = [!ws && !l.includes('buyers_guide_dd') && 'buyers_guide', ...(cash ? ['cash_bos', 'purchase_agreement'] : ['bill_of_sale']), !ws && 'odometer', !ws && 'tx_130u', fin && 'credit_app', d.type === 'bhph' && 'contract', fin && 'privacy', (+d.gap > 0 || +d.service_contract > 0) && 'optional_products', hasTrade(d) && 'odometer_trade', +d.trade_payoff > 0 && 'trade_payoff', x.v.source === 'repo' && 'tx_repo',
+    const must = [!ws && !l.includes('buyers_guide_dd') && 'buyers_guide', ...(cash ? [!l.includes('cash_bos') && 'own_bos', !l.includes('purchase_agreement') && 'own_mvpa'] : ['bill_of_sale']), !ws && !l.includes('odometer') && (cash ? 'own_odo' : 'odometer'), !ws && 'tx_130u', fin && 'credit_app', d.type === 'bhph' && 'contract', fin && 'privacy', (+d.gap > 0 || +d.service_contract > 0) && 'optional_products', hasTrade(d) && 'odometer_trade', +d.trade_payoff > 0 && 'trade_payoff', x.v.source === 'repo' && 'tx_repo',
       ws && 'tx_14313', !ws && d.tax_status === 'out_of_state' && 'tx_14312', x.v.brand === 'salvage' && 'tx_salvage_ack'];
-    for (const k of must) if (k && !l.includes(k)) k === 'bill_of_sale' || k === 'cash_bos' ? l.unshift(k) : l.push(k);
+    for (const k of must) if (k && !l.includes(k)) k === 'bill_of_sale' || k === 'own_bos' ? l.unshift(k) : l.push(k);
   }
   if (hasTrade(d) && L.isFinanced(d.type) && !l.includes('trade_equity')) { const at = l.indexOf('contract'); l.splice(at < 0 ? l.length : at, 0, 'trade_equity'); }
-  if (!x.blank && d && !l.includes('receipt') && !l.includes('cash_bos') && receivedAtSale(x) > 0) l.push('receipt');
+  if (!x.blank && d && !l.includes('receipt') && !l.includes('cash_bos') && !l.includes('own_bos') && receivedAtSale(x) > 0) l.push('receipt');
   if (!x.blank && d && l.includes('receipt') && receiptAmount(x) <= 0) l.splice(l.indexOf('receipt'), 1);
   return fit(l);
 }
@@ -189,7 +204,7 @@ export function packItems(items, x, mine = false) {
 /** Forms to offer on a deal, one at a time. */
 export function dealForms(d, v) {
   const x = { d, v: v || {}, co: d?.cobuyer_id ? {} : null, blank: false };
-  return LIBRARY.filter(k => k !== 'window_sticker' && k !== 'hang_tag' && k !== 'purchase_order' && k !== 'brand_sign' && !(k === 'bill_of_sale' && d?.type === 'cash') && applies(k, x));
+  return LIBRARY.filter(k => k !== 'window_sticker' && k !== 'hang_tag' && k !== 'purchase_order' && k !== 'brand_sign' && !(OWN.includes(k) && !ownPaper(d, k)) && !(k === 'bill_of_sale' && d?.type === 'cash') && applies(k, x));
 }
 
 // ---------- What the forms are filled from ----------
@@ -783,7 +798,7 @@ function cover(x, title, items) {
     ${boxes(['BUYER', 'VEHICLE', 'STOCK #'], [[D.buyer(x), D.cobuyer(x)].filter(Boolean).join(' and '), D.car(x), x.v.stock], [40, 40, 20])}
     ${boxes(['VIN', 'DEAL TYPE'], [x.v.vin, x.d ? L.DEAL_TYPE[x.d.type] || '' : ''], [60, 40])}
     ${bar('IN THIS PACK, IN ORDER')}
-    ${items.map((k, i) => check(false, `**${i + 1}. ${formName(k)}**` + (isOfficial(k) ? '  Official form' : k === 'brand_ack' ? '  Buyer signs it separately and gets the original.' : ''), 10)).join('')}
+    ${items.map((k, i) => check(false, `**${i + 1}. ${formName(k)}**` + (OWN.includes(k) ? (ownPaper(x.d, k) ? '  Your own PDF.' : '  NOT ADDED YET. Print it separately.') : isOfficial(k) ? '  Official form' : k === 'brand_ack' ? '  Buyer signs it separately and gets the original.' : ''), 10)).join('')}
     ${p("Tick each form once it's signed. Signature lines are left blank for the people signing.", 9)}`,
   footFor(x, title + ' checklist'));
 }
@@ -933,6 +948,7 @@ F.hang_tag = x => {
 
 /** HTML for one form. */
 export function build(key, x) {
+  if (OWN.includes(key)) return (x.own?.[ownPaper(x.d, key)?.id] || []).map(src => `<section class="pf-form pf-own"><img src="${esc(src)}" alt="${esc(formName(key))}"></section>`).join('');
   if (isOfficial(key)) return official(key, x);
   if (key === 'buyers_guide') return F.buyers_guide_dd(x);
   if (NEEDS[key] === 'deal' && !x.d) return form(`<p class="pf-p">This form is made from a saved deal.</p>`);
@@ -941,7 +957,7 @@ export function build(key, x) {
 /** HTML for several forms in order, with a checklist on top when there's more than one. */
 export function buildMany(keys, x, title = 'Forms') {
   const items = keys.filter(k => FORMS[k] || OFFICIAL[k] || k === 'buyers_guide');
-  return (items.length > 1 ? cover(x, title, items) : '') + items.map(k => build(k, x)).join('');
+  return (items.length > 1 ? cover(x, title, items) : '') + items.filter((k, i) => { const p = ownPaper(x.d, k); return !p || items.findIndex(o => ownPaper(x.d, o)?.id === p.id) === i; }).map(k => build(k, x)).join(''); // one PDF that holds several papers prints once
 }
 
 /** A blank context: nothing filled in but the dealership. */
@@ -1012,6 +1028,7 @@ const CSS = `
 .pf-bg{font-size:32pt;font-weight:800;margin-bottom:4pt}
 .pf-big{font-size:17pt;font-weight:700;margin-bottom:6pt}
 .pf-cols{display:flex;gap:20pt;margin:6pt 0}.pf-cols>div{flex:1}.pf-defect{margin-bottom:4pt;font-size:8.5pt}.pf-defect div{margin-left:8pt}
+.pf-own{padding:0;height:11in;overflow:hidden;display:flex;align-items:center;justify-content:center}.pf-own img{max-width:100%;max-height:100%;display:block}
 .pf-break{break-after:page;height:0}
 /* Everything filled in: one font, one size, never bold (FILL). */
 .pf-v,.pf-tv,.pf-head>div:first-child,.pf-title span,.pf-kv span:last-child,.pf-money span:last-child,.pf-table td{font:400 10pt/1.2 'Dealer Form',Arial,Helvetica,sans-serif}

@@ -24,6 +24,7 @@ Unit tests that share records with the website need the Firestore emulator jar a
 - Google ML Kit (on-device barcode scanning and text recognition, free) with CameraX for VIN barcodes, the printed VIN and PDF417 license scanning.
 - NHTSA vPIC (free US government API) for VIN details.
 - Deal math ported from In-House Finance.
+- PDF.js by Mozilla (Apache License 2.0), in `web/vendor/pdfjs/`, draws the dealership's own PDFs on the website. The phone app uses PDFBox for the same.
 
 ## Website version (each dealership gets its own account)
 `web/` is the Dealer Desk website on Firebase. Anyone can sign up, create a dealership and invite their team
@@ -66,6 +67,10 @@ the buyer, the co-buyer and the dealership; signature lines stay blank.
   Owners change them in Settings → Print packs.
 - New deals start with the Texas fee lines (title, registration, plate transfer, inspection) from Settings, plus
   sales tax and the optional vehicle inventory tax (VIT).
+
+### The dealership's own PDFs on a deal
+
+The cash packs hold three spots for papers the dealership prints somewhere else for that deal: the bill of sale, the odometer disclosure and the purchase agreement. Each file is kept exactly as it was added and prints page for page in its place. Dealer Desk has no wording of its own in those spots, and says which are still empty. The files are private: in the database they are records beside the car photos that only the dealership's people can read (`web/js/papers.js`), on the phone they are in the app's own storage (`Papers.java`). Never add a real one to this repository: `tools/webtest/pdf/` has made-up examples for the tests. A file can be up to 5 MB and 20 pages.
 
 ### Put it online (one time)
 Live at https://dealer-desk-app.web.app (Firebase project `dealer-desk-app`, free Spark plan).

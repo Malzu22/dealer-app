@@ -52,6 +52,9 @@ public class SyncTest {
         public String thumb(String n) { return "thumb-" + files.get(n); }
         public String cover(String n, String small) { return has(n) ? "cover-" + files.get(n) : small; }
         public void store(String n, String d) { files.put(n, d); }
+        final Map<String, byte[]> papers = new HashMap<>();
+        public byte[] paper(String id) { return papers.get(id); }
+        public void storePaper(String id, byte[] b) { papers.put(id, b); }
     }
 
     /** One phone: its own database, sign-in and photos. */
@@ -778,6 +781,61 @@ public class SyncTest {
         b.sync();
         assertEquals(2, Photos.list(b.car("5YJ3E1EA7KF317000").photos).size());
         assertEquals(0, b.waiting());
+    }
+
+    /** A deal's own PDFs go to the website's private records in parts, come down on another phone, and go when nothing uses them. */
+    @Test
+    public void aDealsPdfsGoUpAndComeDown() throws Exception {
+        Phone a = new Phone("owner@test.example").join(), b = new Phone("sales@test.example").join();
+        a.here();
+        Db.Deal d = new Db.Deal();
+        d.dealNo = "77";
+        byte[] pdf = new byte[Papers.PART + 1000];
+        new java.util.Random(5).nextBytes(pdf);
+        a.photos.papers.put("fileA", pdf);
+        JSONObject line = new JSONObject().put("id", "fileA").put("name", "bill.pdf").put("pages", 1).put("parts", 2);
+        d.set("papers", new JSONObject().put("own_bos", line));
+        a.db.save(d);
+        a.loseAnswer = true; // the first part arrives, its answer doesn't
+        try {
+            a.sync();
+        } catch (Cloud.Err ignored) {
+        }
+        a.sync();
+        assertEquals(0, a.waiting());
+        JSONObject deal = onlyOne("deals"), part = onWeb("photos/fileA_1");
+        assertEquals("bill.pdf", deal.getJSONObject("papers").getJSONObject("own_bos").getString("name"));
+        assertTrue(part.getString("carId").startsWith("deal:") && part.getInt("part") == 1);
+
+        b.sync();
+        b.here();
+        Db.Deal there = b.db.allDeals().get(0);
+        assertEquals("bill.pdf", Papers.of(there, Docs.OWN_BOS).getString("name"));
+        assertTrue(b.engine.fetchPaper("fileA", 2));
+        org.junit.Assert.assertArrayEquals(pdf, b.photos.papers.get("fileA"));
+        assertTrue("one that isn't there says so", !b.engine.fetchPaper("nothing", 1));
+
+        // Each side fills another spot at the same time: both stay.
+        b.photos.papers.put("fileB", new byte[]{1, 2, 3});
+        there.set("papers", new JSONObject(there.more.getJSONObject("papers").toString()).put("own_odo", new JSONObject().put("id", "fileB").put("name", "odo.pdf").put("parts", 1)));
+        b.db.save(there);
+        a.here();
+        d = a.db.allDeals().get(0);
+        a.photos.papers.put("fileC", new byte[]{4});
+        d.set("papers", new JSONObject(d.more.getJSONObject("papers").toString()).put("own_mvpa", new JSONObject().put("id", "fileC").put("name", "buy.pdf").put("parts", 1)));
+        a.db.save(d);
+        b.sync();
+        a.sync();
+        JSONObject all = onlyOne("deals").getJSONObject("papers");
+        assertTrue(all.toString(), all.has("own_bos") && all.has("own_odo") && all.has("own_mvpa"));
+
+        // Taken out again: the file leaves the website too.
+        a.here();
+        d = a.db.allDeals().get(0);
+        d.set("papers", new JSONObject(d.more.getJSONObject("papers").toString()).put("own_bos", JSONObject.NULL));
+        a.db.save(d);
+        a.sync();
+        assertTrue(onWeb("photos/fileA_0") == null && onWeb("photos/fileA_1") == null && onWeb("photos/fileB_0") != null);
     }
 
     @Test

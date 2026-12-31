@@ -10,6 +10,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.util.List;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -351,6 +352,7 @@ final class Sync {
         if (!combine && !p.phoneEmpty()) {
             Db.get(app).wipe();
             Photos.wipe(app);
+            Papers.wipe(app);
         } else if (!back) {
             Connect.combine(db(), p);
         }
@@ -399,6 +401,7 @@ final class Sync {
             if (waitingToSend()) keepCopy("before signing out");
             Db.get(app).wipe();
             Photos.wipe(app);
+            Papers.wipe(app);
             acc.forget();
         } else {
             acc.signOut();
@@ -469,6 +472,36 @@ final class Sync {
 
     private static final ExecutorService PHOTOS = Executors.newFixedThreadPool(2);
     private static final Set<String> FETCHING = new HashSet<>();
+
+    /** Downloads a deal's PDFs that aren't on this phone, then runs done on the screen thread with "" or what went wrong. */
+    static void papers(final List<org.json.JSONObject> want, final Told done) {
+        if (!linked() || app == null) {
+            done.told("they were added on another phone or the website, and this phone isn't connected");
+            return;
+        }
+        PHOTOS.execute(new Runnable() {
+            @Override
+            public void run() {
+                String why = "";
+                try {
+                    for (org.json.JSONObject p : want) if (!engine().fetchPaper(p.optString("id"), Math.max(1, Math.min(20, p.optInt("parts", 1))))) why = "\"" + p.optString("name") + "\" isn't on the website yet. Open the app on the phone it was added on";
+                } catch (Cloud.Err e) {
+                    why = e.getMessage();
+                }
+                final String said = why;
+                MAIN.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        done.told(said);
+                    }
+                });
+            }
+        });
+    }
+
+    interface Told {
+        void told(String problem);
+    }
 
     /** Downloads a photo this phone only has a small copy of, then runs ready on the screen thread. */
     static void photo(final String name, final Runnable ready) {

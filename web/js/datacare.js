@@ -51,6 +51,18 @@ export async function makeBackup(ctx, { photos = true, progress = () => {} } = {
       }
     }
   }
+  let papers = 0;
+  const docs = cols.deals.filter(d => R.dealPapers(d).size);
+  for (const [i, deal] of docs.entries()) {
+    progress(`Adding deal PDFs: deal ${i + 1} of ${docs.length}…`);
+    const s = await F.getDocs(F.query(ctx.dcol('photos'), F.where('carId', '==', 'deal:' + deal.id)));
+    for (const d of s.docs) {
+      const p = d.data(), m = /^data:application\/pdf;base64,(.+)$/.exec(p.data || '');
+      if (!m) { missing++; continue; }
+      zip.file(`papers/${d.id}`, m[1], { base64: true, compression: 'STORE' });
+      index[d.id] = { carId: p.carId, paper: p.paper, part: p.part, at: p.at || 0, by: p.by || '' }; papers++;
+    }
+  }
   const counts = Object.fromEntries(Object.entries(cols).map(([k, v]) => [k, v.length]));
   zip.file('dealer-desk.json', JSON.stringify({ app: 'Dealer Desk', kind: 'website', version: 2, saved: new Date().toISOString(), dealerId: ctx.S.dealer.id,
     dealerName: ctx.S.dealer.name, settings: R.settingsOf(ctx.S.dealer), records, photos: index }, null, 1), { compression: 'DEFLATE' });
@@ -67,14 +79,14 @@ export async function readBackup(file) {
 }
 export async function runRestore(ctx, { zip, json }, plan, { settings = false, progress = () => {} } = {}) {
   await ctx.store.bulk(plan.writes, (a, b) => progress(`Saving records: ${a} of ${b}…`));
-  const cars = new Set(plan.writes.filter(w => w[0] === 'vehicles').map(w => w[1]));
+  const cars = new Set(plan.writes.filter(w => w[0] === 'vehicles' || w[0] === 'deals').map(w => w[0] === 'deals' ? 'deal:' + w[1] : w[1]));
   let photos = 0;
   const want = Object.entries(json.photos || {}).filter(([, p]) => cars.has(p.carId));
   for (const [id, p] of want) {
-    const f = zip.file(`photos/${id}.jpg`);
+    const f = zip.file(p.paper ? `papers/${id}` : `photos/${id}.jpg`);
     if (!f) continue;
     if ((await F.getDoc(ctx.dref('photos', id))).exists()) continue;
-    await F.setDoc(ctx.dref('photos', id), { carId: p.carId, data: 'data:image/jpeg;base64,' + await f.async('base64'), at: p.at || Date.now(), by: p.by || '' });
+    await F.setDoc(ctx.dref('photos', id), { carId: p.carId, ...(p.paper ? { paper: p.paper, part: p.part } : {}), data: (p.paper ? 'data:application/pdf;base64,' : 'data:image/jpeg;base64,') + await f.async('base64'), at: p.at || Date.now(), by: p.by || '' });
     progress(`Saving photos: ${++photos} of up to ${want.length}…`);
   }
   if (settings) await F.updateDoc(ctx.dref(), R.settingsOf(json.settings));

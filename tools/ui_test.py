@@ -21,7 +21,7 @@ ONLY = [x.strip() for x in os.environ.get("UI_ONLY", "").split(",") if x.strip()
 # UI_PART splits the whole walkthrough over four phones that run at once. Every step is in one of them (checked below).
 FIRST = ["Add a car by VIN", "Add a customer", "Desk and save a deal", "Update the app"]
 PARTS = {
-    "start": ["Empty dashboard"] + FIRST + ["Move deal to in transit", "Typed deal prints", "Lists", "Scanners", "Scanner reading", "Settings"],
+    "start": ["Empty dashboard"] + FIRST + ["Move deal to in transit", "Typed deal prints", "Own PDFs on a deal", "Lists", "Scanners", "Scanner reading", "Settings"],
     "lot": FIRST + ["Sample lot", "Documents", "Inventory sort and layouts", "Dark mode"],
     "packs": FIRST + ["Sample lot", "New buyer on a deal", "Deal packs and Documents", "New forms"],
     "deal": FIRST + ["Sample lot", "New buyer on a deal", "Website account", "Deal details", "Credit application", "Leaving a form", "Money and office"],
@@ -694,7 +694,7 @@ def packs():
     shot("blank-cash-clean")
     pages = pdf_pages()
     log("Blank clean title pack pages: %d" % pages)
-    check(ok and pages >= 10, "Blank clean title cash pack prints (%d pages)" % pages)
+    check(ok and 4 <= pages <= 9, "Blank clean title cash pack prints without the papers that come from their own PDFs (%d pages)" % pages)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     time.sleep(1)
     seek("Print blank cash deal, rebuilt title", 12)
@@ -1119,15 +1119,65 @@ def typed_deal_prints():
     n = seek("Print the paperwork", 14)
     name = label(n) if n is not None else ""
     log("Pack button: %r" % name)
-    tap_node(n)
+    shot("cash-papers-to-add")
+    check(seek("3 papers still to add", 4) is not None, "The cash deal says which papers are still to add")
+    tap_node(seek("Print the paperwork", 6))
+    time.sleep(1)
+    shot("cash-papers-missing")
+    check(find("bill of sale, odometer disclosure, purchase agreement") is not None, "Printing asks about the papers that are missing")
+    tap("Print the rest")
     ok = wait_for("Page 1", 30)
     time.sleep(1)
     shot("typed-deal-pack")
     check(ok, "The typed deal's pack prints")
     seen = words_on_paper()
-    for want in ("Maria", "Garcia", "2105550142", "1HGCM82633A004352", "2003", "Honda", "Accord", "168,000", "$4,995.00", "$1,000.00"):
+    for want in ("Maria", "Garcia", "2105550142", "1HGCM82633A004352", "2003", "Honda", "Accord", "168,000", "4,995.00"):
         check(want.lower() in seen.lower().replace("(210) 555-0142", "2105550142"), "What was typed is in the printed pack: " + want)
+    check("NOT ADDED YET" in seen and "BILL OF SALE" not in seen.replace("Bill of sale", ""), "None of our own three papers is in the pack")
     back()
+
+
+def own_pdfs():
+    """Adds a made-up PDF to the cash deal from the phone's files, then prints the pack with it in its place."""
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "webtest", "pdf", "example-all-three.pdf")
+    adb("push", here, "/sdcard/Download/example-all-three.pdf")
+    adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", "external_primary", check=False)
+    time.sleep(3)
+    home()
+    tap("Contracts in transit ")
+    tap("Maria Garcia")
+    time.sleep(1)
+    tap_node(seek("One PDF has all three", 14))
+    time.sleep(3)
+    shot("pick-pdf")
+    n = find("example-all-three.pdf")
+    if n is None:
+        tap("Show roots", exact=True, scrolls=0)
+        time.sleep(1)
+        tap("Downloads", exact=True, scrolls=0)
+        time.sleep(2)
+        shot("pick-pdf-downloads")
+        n = find("example-all-three.pdf")
+    check(n is not None, "The phone's file picker shows the PDF")
+    tap_node(n)
+    time.sleep(2)
+    seek("Other packs", 8)
+    shot("cash-papers-added")
+    check(seek("5 pages", 4) is not None and find("still to add") is None, "The PDF is on the deal and nothing is left to add")
+    tap_node(seek("Print the paperwork", 8))
+    ok = wait_for("Page 1", 30)
+    check(ok, "The pack prints with the PDF")
+    pages = pdf_pages()
+    shot("cash-pack-with-pdf")
+    seen = words_on_paper()
+    at = [seen.find(w) for w in ("Example bill of sale", "Example odometer page", "Example purchase page 1 of 3", "Example purchase page 3 of 3", "BUYERS GUIDE")]
+    check(-1 not in at and at == sorted(at) and seen.count("Example bill of sale") == 1, "Their PDF is in its place in the pack, once: %s, %d pages" % (at, pages))
+    back()
+    tap_node(seek("Deal jacket", 10))
+    time.sleep(1)
+    shot("cash-jacket")
+    check(find("Cash deal, clean title") is not None, "The pack is in the deal jacket")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
 
 def credit_application():
@@ -1202,6 +1252,7 @@ def dark_mode():
 
 STEPS = [("Empty dashboard", empty_dashboard), ("Add a car by VIN", add_car), ("Add a customer", add_customer),
                  ("Desk and save a deal", add_deal), ("Update the app", update_app), ("Move deal to in transit", move_to_transit), ("Typed deal prints", typed_deal_prints), ("Lists", lists),
+                 ("Desk and save a deal", add_deal), ("Update the app", update_app), ("Move deal to in transit", move_to_transit), ("Own PDFs on a deal", own_pdfs), ("Lists", lists),
                  ("Scanners", scanner_opens), ("Scanner reading", scanner_reading), ("Settings", settings), ("Sample lot", sample_lot), ("Documents", documents), ("Inventory sort and layouts", inventory_views), ("New buyer on a deal", deal_new_buyer), ("Deal packs and Documents", packs), ("New forms", new_forms), ("Website account", account), ("Deal details", deal_details), ("Money and office", money_office), ("Credit application", credit_application), ("Leaving a form", leave_form), ("Dark mode", dark_mode)]
 left = {n for n, _ in STEPS} ^ {n for p in PARTS.values() for n in p}
 check(not left, "Every step belongs to a part %s" % (sorted(left) or ""))

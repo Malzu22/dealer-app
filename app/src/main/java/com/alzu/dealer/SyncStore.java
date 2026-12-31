@@ -326,8 +326,8 @@ final class SyncStore {
             } else if (same(l, b)) {
                 out.put(k, w == null ? "" : w);
                 m.tookAny = true;
-            } else if ("jacket".equals(k)) {
-                // Papers put in the deal jacket on both sides all stay.
+            } else if ("jacket".equals(k) || "papers".equals(k)) {
+                // Papers put in the deal jacket, or PDFs in its spots, on both sides all stay.
                 Object both = Jacket.join(b, l, w);
                 out.put(k, both);
                 if (!same(both, w)) m.keptAny = true;

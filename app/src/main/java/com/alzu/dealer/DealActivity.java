@@ -20,6 +20,8 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
 import java.io.File;
 import java.util.List;
 import java.util.Locale;
@@ -42,6 +44,9 @@ public class DealActivity extends Activity {
     private LinearLayout docsList;
     private Button packBtn;
     private TextView packNote;
+    private LinearLayout packRows;
+    /** The spots the PDF being picked goes in. */
+    private List<String> addingTo = new java.util.ArrayList<>();
     private String docsType = "", docsShown = "";
     private Finance.Result last;
     private String originalStage;
@@ -253,6 +258,9 @@ public class DealActivity extends Activity {
         packNote.setLineSpacing(Ui.dp(this, 3), 1f);
         packNote.setPadding(Ui.dp(this, 4), Ui.dp(this, 2), 0, Ui.dp(this, 8));
         docs.addView(packNote);
+        packRows = new LinearLayout(this);
+        packRows.setOrientation(LinearLayout.VERTICAL);
+        docs.addView(packRows);
         packBtn = Ui.primary(this, "Print the paperwork", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -759,12 +767,18 @@ public class DealActivity extends Activity {
         Docs.Data x = onScreen(t);
         Packs.Pack pack = Packs.fits(Packs.all(prefs), t, vehicle);
         List<String> items = Docs.packItems(pack.items(), pack.mine(), x);
-        which.append(' ').append(pack.o).append(items);
+        which.append(' ').append(pack.o).append(items).append(d.more.optJSONObject("papers"));
         if (which.toString().equals(docsShown)) return;
         docsShown = which.toString();
         docsType = t;
         StringBuilder in = new StringBuilder(pack.name());
-        for (int i = 0; i < items.size(); i++) in.append('\n').append(i + 1).append(".  ").append(Docs.docName(items.get(i)));
+        boolean own = false;
+        for (String k : items) own |= Papers.spot(k);
+        List<String> left = Papers.missing(items, d);
+        if (!own) for (int i = 0; i < items.size(); i++) in.append('\n').append(i + 1).append(".  ").append(Docs.docName(items.get(i)));
+        else if (!left.isEmpty()) in.append('\n').append(left.size() == 1 ? "1 paper still to add. Print it in DealerCenter for this deal, save as PDF, and add it here." : left.size() + " papers still to add. Print them in DealerCenter for this deal, save as PDF, and add them here.");
+        packRows.removeAllViews();
+        if (own) showSpots(items, left);
         android.text.SpannableString bold = new android.text.SpannableString(in);
         bold.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, pack.name().length(), 0);
         packNote.setText(bold);
@@ -813,6 +827,164 @@ public class DealActivity extends Activity {
         }));
     }
 
+    // ---------- The dealership's own PDFs on this deal ----------
+
+    private void showSpots(List<String> items, final List<String> left) {
+        java.util.Map<String, String> first = new java.util.HashMap<>();
+        int n = 0;
+        for (final String k : items) {
+            n++;
+            if (!Papers.spot(k)) {
+                TextView t = Ui.text(this, n + ".  " + Docs.docName(k), 14, false);
+                t.setPadding(Ui.dp(this, 4), Ui.dp(this, 7), 0, Ui.dp(this, 7));
+                packRows.addView(t);
+                continue;
+            }
+            final JSONObject p = Papers.of(d, k);
+            LinearLayout r = Ui.row(this);
+            r.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            r.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
+            LinearLayout tx = new LinearLayout(this);
+            tx.setOrientation(LinearLayout.VERTICAL);
+            tx.addView(Ui.text(this, n + ".  " + Docs.docName(k).replace(" (your PDF)", ""), 14, true));
+            String said = Docs.docDesc(k);
+            if (p != null) {
+                String before = first.get(p.optString("id"));
+                said = before != null ? "In the same PDF as the " + Papers.word(before) : p.optString("name") + "  \u00B7  " + (p.optInt("pages") == 1 ? "1 page" : p.optInt("pages") + " pages");
+                if (before == null) first.put(p.optString("id"), k);
+            }
+            TextView sub = Ui.muted(this, said);
+            sub.setTextSize(12.5f);
+            tx.addView(sub);
+            r.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            Button b = Ui.button(this, p == null ? "Add PDF" : "Added", new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (p == null) pickPaper(java.util.Collections.singletonList(k));
+                    else paperChoices(p);
+                }
+            });
+            b.setContentDescription((p == null ? "Add PDF: " : "Added: ") + Papers.word(k));
+            r.addView(b);
+            packRows.addView(r);
+        }
+        if (left.size() > 1) packRows.addView(Ui.button(this, left.size() == 3 ? "One PDF has all three" : "One PDF has both", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pickPaper(left);
+            }
+        }));
+    }
+
+    /** Saves the deal first, so the PDF has a deal to go with. */
+    private void pickPaper(final List<String> spots) {
+        checked(new Runnable() {
+            @Override
+            public void run() {
+                if (!persist()) return;
+                addingTo = new java.util.ArrayList<>(spots);
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf"), Ui.REQ_PAPER);
+                } catch (android.content.ActivityNotFoundException e) {
+                    Toast.makeText(DealActivity.this, "This phone has no app to pick files with.", Toast.LENGTH_LONG).show();
+                }
+            }
+        });
+    }
+
+    private void addPaper(android.net.Uri uri) {
+        if (addingTo.isEmpty()) {
+            Toast.makeText(this, "Tap Add PDF and pick the file again.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String name = fileName(uri);
+        try {
+            Papers.add(this, db, d, addingTo, uri, name);
+            Toast.makeText(this, name + " is on this deal", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, name + " wasn't added: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+        docsShown = "";
+        recalc();
+    }
+
+    private String fileName(android.net.Uri uri) {
+        try {
+            android.database.Cursor q = getContentResolver().query(uri, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null);
+            if (q != null) {
+                try {
+                    if (q.moveToFirst() && !Fmt.empty(q.getString(0))) return q.getString(0);
+                } finally {
+                    q.close();
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Some file apps don't give a name.
+        }
+        return Fmt.empty(uri.getLastPathSegment()) ? "paper.pdf" : uri.getLastPathSegment();
+    }
+
+    private void paperChoices(final JSONObject p) {
+        final List<String> same = new java.util.ArrayList<>();
+        for (String k : Papers.SPOTS) if (Papers.of(d, k) != null && Papers.of(d, k).optString("id").equals(p.optString("id"))) same.add(k);
+        new AlertDialog.Builder(this).setTitle(p.optString("name")).setMessage("It's on this deal as the " + Papers.words(same) + ".")
+                .setPositiveButton("Open", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        withPapers(same, new Runnable() {
+                            @Override
+                            public void run() {
+                                try {
+                                    DocViewActivity.open(DealActivity.this, Papers.copy(DealActivity.this, p), p.optString("name"));
+                                } catch (Exception e) {
+                                    Toast.makeText(DealActivity.this, "Couldn't open it: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                                }
+                            }
+                        });
+                    }
+                }).setNegativeButton("Close", null).setNeutralButton("Take it out", new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface dialog, int which) {
+                checked(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!persist()) return;
+                        try {
+                            Papers.remove(DealActivity.this, db, d, same);
+                            Toast.makeText(DealActivity.this, "Taken out. Packs already printed keep their copy.", Toast.LENGTH_SHORT).show();
+                        } catch (Exception e) {
+                            Toast.makeText(DealActivity.this, "It wasn't taken out: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        }
+                        docsShown = "";
+                        recalc();
+                    }
+                });
+            }
+        }).show();
+    }
+
+    /** Runs then once every PDF these forms need is on this phone. */
+    private void withPapers(List<String> items, final Runnable then) {
+        withPapers(items, d, then);
+    }
+
+    private void withPapers(List<String> items, Db.Deal of, final Runnable then) {
+        List<JSONObject> away = Papers.away(this, items, of);
+        if (away.isEmpty()) {
+            then.run();
+            return;
+        }
+        Toast.makeText(this, "Getting the PDFs for this deal\u2026", Toast.LENGTH_SHORT).show();
+        Sync.papers(away, new Sync.Told() {
+            @Override
+            public void told(String problem) {
+                if (isFinishing()) return;
+                if (problem.isEmpty()) then.run();
+                else Toast.makeText(DealActivity.this, "Couldn't get the PDFs: " + problem, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
     interface Picked {
         void form(String key);
     }
@@ -844,7 +1016,40 @@ public class DealActivity extends Activity {
         checked(new Runnable() {
             @Override
             public void run() {
-                if (persist()) showDoc(key);
+                if (!persist()) return;
+                final Db.Vehicle v = db.vehicle(vehicle.id);
+                final List<String> items = new java.util.ArrayList<>();
+                if (Docs.isPack(key)) {
+                    Packs.Pack pack = Docs.pack(key, d, v, prefs);
+                    Docs.Data x = new Docs.Data(d, v, db.customer(customer.id), prefs);
+                    x.co = d.cobuyerId > 0 ? db.customer(d.cobuyerId) : null;
+                    items.addAll(Docs.packItems(pack.items(), pack.mine(), x));
+                } else {
+                    items.add(key);
+                }
+                final Runnable print = new Runnable() {
+                    @Override
+                    public void run() {
+                        withPapers(items, new Runnable() {
+                            @Override
+                            public void run() {
+                                showDoc(key);
+                            }
+                        });
+                    }
+                };
+                List<String> left = Papers.missing(items, d);
+                if (left.isEmpty()) {
+                    print.run();
+                    return;
+                }
+                new AlertDialog.Builder(DealActivity.this).setTitle("Papers still to add").setMessage("This pack still needs your " + Papers.words(left) + ".")
+                        .setPositiveButton("Print the rest", new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialog, int which) {
+                                print.run();
+                            }
+                        }).setNegativeButton("Go back", null).show();
             }
         });
     }
@@ -898,11 +1103,18 @@ public class DealActivity extends Activity {
                 .setPositiveButton("Open", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
-                        try {
-                            DocViewActivity.open(DealActivity.this, Jacket.open(DealActivity.this, e, d.dealNo), e.name + " \u00B7 Deal #" + d.dealNo);
-                        } catch (Exception x) {
-                            Toast.makeText(DealActivity.this, "Couldn't make the document: " + x.getMessage(), Toast.LENGTH_LONG).show();
-                        }
+                        Db.Deal then = new Db.Deal();
+                        then.more = e.all.optJSONObject("deal");
+                        withPapers(e.items, then, new Runnable() {
+                            @Override
+                            public void run() {
+                                try {
+                                    DocViewActivity.open(DealActivity.this, Jacket.open(DealActivity.this, e, d.dealNo), e.name + " \u00B7 Deal #" + d.dealNo);
+                                } catch (Exception x) {
+                                    Toast.makeText(DealActivity.this, "Couldn't make the document: " + x.getMessage(), Toast.LENGTH_LONG).show();
+                                }
+                            }
+                        });
                     }
                 }).setNegativeButton("Close", null);
         if (Sync.manager()) b.setNeutralButton("Remove", new DialogInterface.OnClickListener() {
@@ -913,7 +1125,7 @@ public class DealActivity extends Activity {
                             @Override
                             public void onClick(DialogInterface d2, int w2) {
                                 try {
-                                    Jacket.remove(db, d, e.id);
+                                    Jacket.remove(DealActivity.this, db, d, e.id);
                                     Toast.makeText(DealActivity.this, "Removed from the deal jacket", Toast.LENGTH_SHORT).show();
                                 } catch (Exception x) {
                                     Toast.makeText(DealActivity.this, "It wasn't removed: " + x.getMessage(), Toast.LENGTH_LONG).show();
@@ -1110,6 +1322,10 @@ public class DealActivity extends Activity {
             return;
         }
         if (res != RESULT_OK || data == null) return;
+        if (req == Ui.REQ_PAPER) {
+            if (data.getData() != null) addPaper(data.getData());
+            return;
+        }
         long id = data.getLongExtra("id", 0);
         if (req == Ui.REQ_PICK_CUSTOMER || req == Ui.REQ_NEW_BUYER) {
             customer = db.customer(id);

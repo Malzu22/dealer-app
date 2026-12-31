@@ -96,13 +96,14 @@ final class Backup {
         return o;
     }
 
-    /** Writes a .zip backup: backup.json plus the car photos. */
+    /** Writes a .zip backup: backup.json plus the car photos and the deals' own PDFs. */
     static void writeZip(Context c, Db db, OutputStream out) throws Exception {
         ZipOutputStream z = new ZipOutputStream(out);
         z.putNextEntry(new ZipEntry("backup.json"));
         z.write(toJson(db).getBytes("UTF-8"));
         z.closeEntry();
         byte[] buf = new byte[16384];
+        java.util.Set<String> papers = new java.util.HashSet<>();
         for (Db.Vehicle v : db.allVehicles()) {
             for (String name : Photos.list(v.photos)) {
                 if (!Photos.safeName(name)) continue;
@@ -119,6 +120,15 @@ final class Backup {
                 z.closeEntry();
             }
         }
+        for (Db.Deal d : db.allDeals()) {
+            for (String id : Papers.used(d.more).keySet()) {
+                File f = Papers.file(c, id);
+                if (!f.exists() || !papers.add(id)) continue;
+                z.putNextEntry(new ZipEntry("papers/" + id + ".pdf"));
+                z.write(Papers.read(new FileInputStream(f), Papers.MAX_BYTES));
+                z.closeEntry();
+            }
+        }
         z.finish();
         z.flush();
     }
@@ -127,7 +137,7 @@ final class Backup {
     static String restoreAny(Context c, Db db, byte[] data) throws Exception {
         if (data.length > 1 && data[0] == 'P' && data[1] == 'K') {
             String json = null;
-            Map<String, byte[]> photos = new HashMap<>();
+            Map<String, byte[]> photos = new HashMap<>(), papers = new HashMap<>();
             long total = 0;
             ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(data));
             try {
@@ -138,7 +148,8 @@ final class Backup {
                     if (e.isDirectory()) continue;
                     boolean isJson = "backup.json".equals(n);
                     String photo = n.startsWith("photos/") ? n.substring(7) : null;
-                    if (!isJson && (photo == null || !Photos.safeName(photo))) continue;
+                    String paper = n.startsWith("papers/") && n.endsWith(".pdf") ? n.substring(7, n.length() - 4) : null;
+                    if (!isJson && (photo == null || !Photos.safeName(photo)) && !Papers.safeId(paper)) continue;
                     ByteArrayOutputStream bo = new ByteArrayOutputStream();
                     int r;
                     while ((r = z.read(buf)) > 0) {
@@ -147,6 +158,7 @@ final class Backup {
                         if (bo.size() > 40L * 1024 * 1024 || total > 1024L * 1024 * 1024) throw new Exception("The backup file is too large.");
                     }
                     if (isJson) json = bo.toString("UTF-8");
+                    else if (paper != null) papers.put(paper, bo.toByteArray());
                     else photos.put(photo, bo.toByteArray());
                 }
             } finally {
@@ -167,6 +179,8 @@ final class Backup {
                 }
             }
             Photos.clearCache();
+            Papers.wipe(c);
+            for (Map.Entry<String, byte[]> en : papers.entrySet()) Papers.write(Papers.file(c, en.getKey()), en.getValue());
             return msg + (photos.isEmpty() ? "" : " with " + photos.size() + " photos");
         }
         return restore(db, new String(data, "UTF-8"));
