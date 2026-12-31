@@ -100,26 +100,16 @@ jobs:
   emulator:
     needs: sign
     if: ${{ !cancelled() && needs.sign.result == 'success' }}
-    permissions: { contents: read, actions: read } # actions: only to read the app file of an earlier run
     timeout-minutes: 60
     strategy: # the whole walkthrough is split over four phones; a tagged run uses one
       fail-fast: false
-      matrix: { part: "${{ fromJSON(contains(github.event.head_commit.message, '[main apk only]') && '[\"deal-a\",\"deal-b\"]' || contains(github.event.head_commit.message, '[deal only]') && '[\"deal\"]' || contains(github.event.head_commit.message, '[pay only]') && '[\"pay1\",\"pay2\",\"pay3\",\"pay4\"]' || contains(github.event.head_commit.message, ' only]') && '[\"tagged\"]' || '[\"start\",\"lot\",\"packs\",\"deal\"]') }}" }
+      matrix: { part: "${{ fromJSON(contains(github.event.head_commit.message, '[deal only]') && '[\"deal\"]' || contains(github.event.head_commit.message, '[pay only]') && '[\"pay1\",\"pay2\",\"pay3\",\"pay4\"]' || contains(github.event.head_commit.message, ' only]') && '[\"tagged\"]' || '[\"start\",\"lot\",\"packs\",\"deal\"]') }}" }
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/download-artifact@v4
         with: { name: DealerDesk-apk-test }
-      - name: The app file from a publishing run, to try that very file
-        if: ${{ contains(github.event.head_commit.message, '[main apk only]') }}
-        uses: actions/download-artifact@v4
-        with: { name: DealerDesk-apk, path: frommain, run-id: 52897529717, github-token: "${{ github.token }}" }
-      - if: ${{ contains(github.event.head_commit.message, '[main apk only]') }}
-        run: |
-          for f in DealerDesk.apk frommain/DealerDesk.apk; do unzip -v "$f" | awk '{print $8, $7, $1}' | sort > "/tmp/$(echo $f | tr / _).list"; done
-          echo "BEGIN-DIFF"; diff /tmp/DealerDesk.apk.list /tmp/frommain_DealerDesk.apk.list || true; echo "END-DIFF"
-          cp frommain/DealerDesk*.apk . && sha256sum DealerDesk*.apk
       - name: The version people have now, to update from
         env: { GH_TOKEN: "${{ github.token }}" }
         run: gh release download latest -R "$GITHUB_REPOSITORY" -p DealerDesk.apk -O DealerDesk-old.apk && sha256sum DealerDesk-old.apk
