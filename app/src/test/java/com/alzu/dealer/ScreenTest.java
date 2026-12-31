@@ -367,6 +367,12 @@ public class ScreenTest {
         Db.Customer ana = buyer("Ana", "Lopez");
         DealActivity a = open(DealActivity.class, new Intent().putExtra("customer_id", ana.id).putExtra("vehicle_id", v.id));
         // A new deal is saved first, then the phone's file picker opens.
+        android.view.View add = described(a.getWindow().getDecorView(), "Add PDF: bill of sale");
+        android.view.ViewGroup spot = (android.view.ViewGroup) add.getParent();
+        float dp = a.getResources().getDisplayMetrics().density;
+        spot.measure(android.view.View.MeasureSpec.makeMeasureSpec((int) (340 * dp), android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED));
+        assertTrue("the paper's name has room beside its button: " + spot.getChildAt(0).getMeasuredWidth() / dp, spot.getChildAt(0).getMeasuredWidth() > 150 * dp);
+        assertTrue("a paper's row is a row, not a tall blank strip", spot.getMeasuredHeight() < 140 * dp);
         tap(a, "Add PDF: bill of sale");
         Db.Deal d = db.allDeals().get(0);
         Intent asked = Shadows.shadowOf(a).getNextStartedActivityForResult().intent;
@@ -879,5 +885,14 @@ public class ScreenTest {
         MainActivity m = open(MainActivity.class, new Intent());
         assertTrue(words(m).contains("Start by adding a car"));
         assertFalse(Sync.linked());
+    }
+
+    private static android.view.View described(android.view.View v, String words) {
+        if (words.contentEquals(v.getContentDescription() == null ? "" : v.getContentDescription())) return v;
+        if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) {
+            android.view.View f = described(((android.view.ViewGroup) v).getChildAt(i), words);
+            if (f != null) return f;
+        }
+        return null;
     }
 }

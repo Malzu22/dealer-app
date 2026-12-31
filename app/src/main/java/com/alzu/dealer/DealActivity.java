@@ -865,7 +865,8 @@ public class DealActivity extends Activity {
                 }
             });
             b.setContentDescription((p == null ? "Add PDF: " : "Added: ") + Papers.word(k));
-            r.addView(b);
+            // As wide as its words: a full-width button would leave no room for the paper's name.
+            r.addView(b, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             packRows.addView(r);
         }
         if (left.size() > 1) packRows.addView(Ui.button(this, left.size() == 3 ? "One PDF has all three" : "One PDF has both", new View.OnClickListener() {
