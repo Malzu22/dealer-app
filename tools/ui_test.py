@@ -26,7 +26,7 @@ PARTS = {
     "packs": FIRST + ["Sample lot", "New buyer on a deal", "Deal packs and Documents", "New forms"],
     "deal": FIRST + ["Sample lot", "New buyer on a deal", "Website account", "Deal details", "Credit application", "Leaving a form", "Money and office"],
 }
-ONLY = ONLY or PARTS.get(os.environ.get("UI_PART", ""), [])
+ONLY = ONLY or PARTS.get(os.environ.get("UI_PART", "").split("-")[0], [])
 os.makedirs(OUT, exist_ok=True)
 report = []
 failures = []
