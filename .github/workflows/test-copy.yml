@@ -103,7 +103,7 @@ jobs:
     timeout-minutes: 60
     strategy: # the whole walkthrough is split over four phones; a tagged run uses one
       fail-fast: false
-      matrix: { part: "${{ fromJSON(contains(github.event.head_commit.message, '[deal only]') && '[\"deal\"]' || contains(github.event.head_commit.message, ' only]') && '[\"tagged\"]' || '[\"start\",\"lot\",\"packs\",\"deal\"]') }}" }
+      matrix: { part: "${{ fromJSON(contains(github.event.head_commit.message, '[deal only]') && '[\"deal\"]' || contains(github.event.head_commit.message, '[pay only]') && '[\"pay1\",\"pay2\",\"pay3\",\"pay4\"]' || contains(github.event.head_commit.message, ' only]') && '[\"tagged\"]' || '[\"start\",\"lot\",\"packs\",\"deal\"]') }}" }
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -125,7 +125,7 @@ jobs:
         env: # a commit message with [typed only] runs just the typed-in steps, [forms only] the paperwork
           OLD_APK: DealerDesk-old.apk
           UI_PART: ${{ matrix.part }}
-          UI_ONLY: ${{ contains(github.event.head_commit.message, '[money only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app,Sample lot,Money and office' || contains(github.event.head_commit.message, '[update only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app' || contains(github.event.head_commit.message, '[forms only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app,Move deal to in transit,Typed deal prints,Own PDFs on a deal,Sample lot,Documents,New buyer on a deal,Deal packs and Documents,New forms,Deal details,Credit application' || contains(github.event.head_commit.message, '[details only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app,Sample lot,New buyer on a deal,Deal details' || contains(github.event.head_commit.message, '[typed only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app,Move deal to in transit,Typed deal prints,Sample lot,New buyer on a deal,Credit application' || '' }}
+          UI_ONLY: ${{ contains(github.event.head_commit.message, '[pay only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app,Sample lot,Website account,Payments again' || contains(github.event.head_commit.message, '[money only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app,Sample lot,Money and office' || contains(github.event.head_commit.message, '[update only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app' || contains(github.event.head_commit.message, '[forms only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app,Move deal to in transit,Typed deal prints,Own PDFs on a deal,Sample lot,Documents,New buyer on a deal,Deal packs and Documents,New forms,Deal details,Credit application' || contains(github.event.head_commit.message, '[details only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app,Sample lot,New buyer on a deal,Deal details' || contains(github.event.head_commit.message, '[typed only]') && 'Add a car by VIN,Add a customer,Desk and save a deal,Update the app,Move deal to in transit,Typed deal prints,Sample lot,New buyer on a deal,Credit application' || '' }}
         with:
           api-level: 34
           target: google_apis

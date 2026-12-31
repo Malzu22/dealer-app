@@ -1007,6 +1007,35 @@ def page(link, words, name, scrolls=12):
     return ok
 
 
+def payments_again():
+    """The payment step many times over, to see what happens when one doesn't show up. Only runs with [pay only]."""
+    adb("shell", "cmd", "connectivity", "airplane-mode", "enable", check=False)
+    for i in range(14):
+        home()
+        tap("Pending deals ")
+        tap("Dana Lopez")
+        time.sleep(1)
+        tap("Money received", exact=True, scrolls=14)
+        wait_for("Money received \u00b7 Deal", 30)
+        time.sleep(1)
+        amount = str(101 + i)
+        web_type("Amount", amount, scrolls=20)
+        shot("pay-%d-typed" % i)
+        before = " / ".join(label(n) for n in nodes() if n.get("class") == "android.widget.EditText")
+        tap("Add", exact=True)
+        shot("pay-%d-after" % i)
+        ok = wait_for("$%s.00" % amount, 10)
+        if not ok:
+            log("  typed: %s" % before)
+            log("  on screen: " + "; ".join(label(n).strip(" |") for n in nodes() if label(n).strip(" |"))[:900])
+            up = seek("$%s.00" % amount, 20) is not None
+            log("  in the list further up or down: %s" % up)
+            shot("pay-%d-missing" % i)
+        check(ok, "Payment %d shows after Add" % (i + 1))
+    home()
+    adb("shell", "cmd", "connectivity", "airplane-mode", "disable", check=False)
+
+
 def money_office():
     """The website's money, paperwork and office pages, on the phone's own records and without the internet."""
     adb("shell", "cmd", "connectivity", "airplane-mode", "enable", check=False)
@@ -1263,11 +1292,11 @@ def dark_mode():
 
 STEPS = [("Empty dashboard", empty_dashboard), ("Add a car by VIN", add_car), ("Add a customer", add_customer),
                  ("Desk and save a deal", add_deal), ("Update the app", update_app), ("Move deal to in transit", move_to_transit), ("Typed deal prints", typed_deal_prints), ("Own PDFs on a deal", own_pdfs), ("Lists", lists),
-                 ("Scanners", scanner_opens), ("Scanner reading", scanner_reading), ("Settings", settings), ("Sample lot", sample_lot), ("Documents", documents), ("Inventory sort and layouts", inventory_views), ("New buyer on a deal", deal_new_buyer), ("Deal packs and Documents", packs), ("New forms", new_forms), ("Website account", account), ("Deal details", deal_details), ("Money and office", money_office), ("Credit application", credit_application), ("Leaving a form", leave_form), ("Dark mode", dark_mode)]
-left = {n for n, _ in STEPS} ^ {n for p in PARTS.values() for n in p}
+                 ("Scanners", scanner_opens), ("Scanner reading", scanner_reading), ("Settings", settings), ("Sample lot", sample_lot), ("Documents", documents), ("Inventory sort and layouts", inventory_views), ("New buyer on a deal", deal_new_buyer), ("Deal packs and Documents", packs), ("New forms", new_forms), ("Website account", account), ("Deal details", deal_details), ("Money and office", money_office), ("Payments again", payments_again), ("Credit application", credit_application), ("Leaving a form", leave_form), ("Dark mode", dark_mode)]
+left = {n for n, _ in STEPS if n != "Payments again"} ^ {n for p in PARTS.values() for n in p}
 check(not left, "Every step belongs to a part %s" % (sorted(left) or ""))
 for name, fn in STEPS:
-    if ONLY and name not in ONLY:
+    if (ONLY and name not in ONLY) or (name == "Payments again" and not ONLY):
         continue
     log("== " + name)
     step(name, fn)
