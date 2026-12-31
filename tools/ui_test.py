@@ -1042,6 +1042,8 @@ def money_office():
     ok = wait_for("Receipt", 10)
     time.sleep(1)
     shot("web-money-saved")
+    if not ok:
+        log("  on screen: " + "; ".join(label(n).strip(" |") for n in nodes() if label(n).strip(" |"))[:900])
     check(ok, "A payment is saved on the deal")
     tap("Receipt", exact=True)
     time.sleep(1.5)
